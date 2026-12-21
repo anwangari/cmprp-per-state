@@ -54,7 +54,7 @@ def test_launch_argv_no_memory_max(tmp_path: Path) -> None:
     deps = make_deps(tmp_path, ids=["abc"])
     assert run(deps, "--key", "k", "--", "echo", "hi") == 0
     argv, env = deps.launch.calls[0]
-    assert argv[:8] == [
+    assert argv[:9] == [
         "systemd-run",
         "--user",
         "--scope",
@@ -62,9 +62,10 @@ def test_launch_argv_no_memory_max(tmp_path: Path) -> None:
         "-p",
         "MemoryAccounting=yes",
         "--unit=memrun-abc",
+        "--expand-environment=no",
         "--",
     ]
-    assert argv[8:] == ["echo", "hi"]
+    assert argv[9:] == ["echo", "hi"]
     assert not any("MemoryMax" in a for a in argv)
     assert env["MEMRUN_RUN_ID"] == "abc"
 

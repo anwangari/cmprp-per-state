@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
 from . import tracker
+
+
+class GuardStateError(Exception):
+    """guard.json exists but cannot be trusted."""
 
 
 class State:
@@ -62,16 +67,33 @@ class State:
         path.write_text(text)
 
     def load_guard(self) -> dict[str, Any] | None:
+        """None when absent; GuardStateError when unreadable or malformed."""
         try:
-            return json.loads(self.guard_file.read_text())
-        except (OSError, ValueError):
+            data = json.loads(self.guard_file.read_text())
+        except FileNotFoundError:
             return None
+        except (OSError, ValueError) as err:
+            raise GuardStateError(f"{self.guard_file}: {err}") from err
+        if not isinstance(data, dict):
+            raise GuardStateError(f"{self.guard_file}: not an object")
+        return data
 
     def save_guard(self, data: dict[str, Any]) -> None:
+        """Write temp, fsync, replace, fsync dir: the state is never half-written."""
         self.root.mkdir(parents=True, exist_ok=True)
         tmp = self.guard_file.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data))
-        tmp.replace(self.guard_file)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+        try:
+            os.write(fd, json.dumps(data).encode())
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.replace(tmp, self.guard_file)
+        dir_fd = os.open(self.root, os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
 
     def clear_guard(self) -> None:
         self.guard_file.unlink(missing_ok=True)

@@ -3,22 +3,91 @@
 
 import json
 import re
+import shlex
 import sys
 
-BOUNDARY = re.compile(r"\$\(|[\n;&|`()]")
-MANAGED = re.compile(r"^memrun\s+(?:\S+\s+)*?--\s+\S")
-PIPELINE = re.compile(r"^(?:\w+=\S*\s+)*(?:uv\s+run\s+)?cmprp\s+(?:fetch|extract)\b")
+PIPELINE = re.compile(
+    r"^(?:\w+=\S*\s+)*(?:\{\s+)?(?:uv\s+run\s+)?cmprp\s+(?:fetch|extract)\b"
+)
 AGENT = re.compile(r"\b(?:codex\s+exec|claude\s+-p)\b")
 MESSAGE = "Blocked: start this through `memrun --no-wait --key K -- CMD` (ADR-012)."
 
 
-def blocked(command: str) -> bool:
-    for segment in BOUNDARY.split(command):
-        segment = segment.strip()
-        if MANAGED.match(segment):
+class Unparsable(Exception):
+    pass
+
+
+def _closing(text: str, start: int, opener: str) -> int:
+    """Index of the character that closes a substitution opened before `start`."""
+    depth = 1
+    i = start
+    while i < len(text):
+        c = text[i]
+        if c == "\\" and opener == "`":
+            i += 1
+        elif opener == "`" and c == "`":
+            return i
+        elif opener == "(":
+            depth += (c == "(") - (c == ")")
+            if depth == 0:
+                return i
+        i += 1
+    raise Unparsable("unterminated substitution")
+
+
+def split_segments(command: str) -> tuple[list[str], list[str]]:
+    """Segments split on unquoted operators; bodies of substitutions outside '...'."""
+    segments, bodies, cur = [], [], []
+    quote, i = "", 0
+    while i < len(command):
+        c = command[i]
+        if quote == "'":
+            quote = "" if c == "'" else quote
+        elif c == "\\":
+            cur.append(command[i : i + 2])
+            i += 2
             continue
-        if PIPELINE.match(segment) or AGENT.search(segment):
+        elif c == "$" and command.startswith("$(", i) or c == "`":
+            opener = "(" if c == "$" else "`"
+            begin = i + (2 if c == "$" else 1)
+            end = _closing(command, begin, opener)
+            bodies.append(command[begin:end])
+            cur.append("X")
+            i = end + 1
+            continue
+        elif quote == '"':
+            quote = "" if c == '"' else quote
+        elif c in "'\"":
+            quote = c
+        elif c in "\n;&|()":
+            segments.append("".join(cur))
+            cur = []
+            i += 1
+            continue
+        cur.append(c)
+        i += 1
+    if quote:
+        raise Unparsable("unterminated quote")
+    segments.append("".join(cur))
+    return segments, bodies
+
+
+def blocked(command: str) -> bool:
+    try:
+        segments, bodies = split_segments(command)
+        if any(blocked(body) for body in bodies):
             return True
+        for segment in segments:
+            tokens = shlex.split(segment)
+            if not tokens:
+                continue
+            if tokens[0] == "memrun" and "--" in tokens[1:-1]:
+                continue
+            text = " ".join(tokens)
+            if PIPELINE.match(text) or AGENT.search(text):
+                return True
+    except (Unparsable, ValueError):
+        return True
     return False
 
 

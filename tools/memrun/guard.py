@@ -15,7 +15,7 @@ from .cgroups import Cgroups
 from .clock import iso
 from .config import GIB, MIB, Config
 from .procs import pidfd_signal
-from .state import State
+from .state import GuardStateError, State
 
 POLLS = 5
 Meta = dict[str, Any]
@@ -38,14 +38,16 @@ def choose_culprit(
     return max(score, key=lambda r: (score[r], meta.get(r, {}).get("started", 0)))
 
 
-Sender = Callable[[int, int, Callable[[], bool]], None]
+Sender = Callable[[int, int, Callable[[], bool]], bool]
+Hook = Callable[[str], None]
 
 
 class Guard:
     """One per memrun process; acts only while it holds guard.lock.
 
-    The target, phase and deadlines live in `.memrun/guard.json`, so a new
-    holder resumes where the last one stopped.
+    Write-ahead: the intended phase and deadlines go to `.memrun/guard.json`
+    before any side effect. Every step is idempotent, so a new holder that
+    finds any phase re-runs that phase's remaining steps.
     """
 
     def __init__(
@@ -55,30 +57,58 @@ class Guard:
         cgroups: Cgroups,
         clock: Any,
         send_signal: Sender = pidfd_signal,
+        step_hook: Hook | None = None,
     ) -> None:
         self.state, self.cfg, self.cg = state, cfg, cgroups
         self.clock, self.send = clock, send_signal
+        self.step_hook = step_hook
         self.lock_fd: int | None = None
         self.history: dict[str, deque[int]] = {}
         self.peaks: dict[str, int] = {}
 
+    def _step(self, name: str) -> None:
+        if self.step_hook:
+            self.step_hook(name)
+
+    def _save(self, g: dict[str, Any], name: str) -> None:
+        self.state.save_guard(g)
+        self._step(f"saved:{name}")
+
     def poll(self, available: int, scopes: dict[str, int]) -> None:
         self._observe(scopes)
         low = available < self.cfg.kill_floor_gb * GIB
+        try:
+            pending = self.state.load_guard()
+        except GuardStateError as err:
+            self._state_error(err)
+            return
         if self.lock_fd is None:
-            if not (low or self.state.load_guard()):
+            if not (low or pending):
                 return
             self.lock_fd = try_lock(self.state.guard_lock)
             if self.lock_fd is None:
                 return
+            try:
+                pending = self.state.load_guard()
+            except GuardStateError as err:
+                self._state_error(err)
+                return
         try:
-            pending = self.state.load_guard()
             if pending:
                 self._tend(pending, available, scopes)
             elif low:
                 self._freeze(available, scopes)
         except OSError as err:
             print(f"memrun guard: {err}", file=sys.stderr)
+
+    def _state_error(self, err: Exception) -> None:
+        print(
+            f"memrun guard: bad guard state, admissions paused: {err}", file=sys.stderr
+        )
+        self.state.pause()
+        self.state.write_report(
+            "guard-state", f"guard state unusable, not overwritten:\n{err}\n"
+        )
 
     def _observe(self, scopes: dict[str, int]) -> None:
         for run_id, cur in scopes.items():
@@ -101,63 +131,102 @@ class Guard:
         culprit = choose_culprit(scopes, active, expected, hist)
         if culprit is None:
             return
-        self.cg.freeze(culprit)
-        pending = {"run_id": culprit, "phase": "freezing", "since": self.clock.time()}
-        self.state.save_guard(pending)
-        self._tend(pending, available, scopes)
+        g = {"run_id": culprit, "phase": "freezing", "since": self.clock.time()}
+        self._save(g, "freezing")
+        self._tend(g, available, scopes)
 
     def _tend(self, g: dict[str, Any], available: int, scopes: dict[str, int]) -> None:
-        run_id, now = g["run_id"], self.clock.time()
-        if run_id not in scopes:
-            self.state.clear_guard()
-        elif g["phase"] == "freezing":
-            self._confirm_freeze(g, available, scopes[run_id], now)
-        elif g["phase"] == "terminating":
-            if now - g["termed_at"] >= self.cfg.grace_seconds:
-                self._signal(run_id, sig.SIGKILL)
-                self.state.clear_guard()
-        else:
-            self._tend_frozen(g, available, scopes, now)
-
-    def _confirm_freeze(
-        self, g: dict[str, Any], available: int, current: int, now: float
-    ) -> None:
         run_id = g["run_id"]
+        if run_id not in scopes:
+            if self.cg.gone(run_id):
+                self.state.clear_guard()
+            return
+        if g["phase"] == "freezing":
+            self._freezing(g, available, scopes[run_id], scopes)
+        elif g["phase"] == "frozen":
+            self._frozen(g, available, scopes[run_id], scopes)
+        else:
+            self._terminating(g, available, scopes[run_id])
+
+    def _freezing(
+        self, g: dict[str, Any], available: int, current: int, scopes: dict[str, int]
+    ) -> None:
+        run_id, now = g["run_id"], self.clock.time()
+        self.cg.freeze(run_id)
+        self._step("freeze")
         if self.cg.is_frozen(run_id):
-            g.update(phase="frozen", below_since=now)
-            self.state.save_guard(g)
-            self._record(run_id, "frozen", available, current)
+            low = available < self.cfg.kill_floor_gb * GIB
+            g.update(phase="frozen", below_since=now if low else None, recorded=False)
+            self._save(g, "frozen")
+            self._frozen(g, available, current, scopes)
         elif now - g["since"] >= self.cfg.grace_seconds:
             self.cg.thaw(run_id)
             self.state.clear_guard()
 
-    def _tend_frozen(
-        self, g: dict[str, Any], available: int, scopes: dict[str, int], now: float
+    def _frozen(
+        self, g: dict[str, Any], available: int, current: int, scopes: dict[str, int]
     ) -> None:
-        run_id = g["run_id"]
+        run_id, now = g["run_id"], self.clock.time()
+        if not g.get("recorded"):
+            self._announce(g, "frozen", available, current)
         if available >= self.cfg.kill_floor_gb * GIB:
             if g["below_since"] is not None:
                 g["below_since"] = None
-                self.state.save_guard(g)
+                self._save(g, "recovered")
             if set(scopes) == {run_id}:
                 self.cg.thaw(run_id)
+                self._step("thaw")
                 self.state.clear_guard()
         elif g["below_since"] is None:
             g["below_since"] = now
-            self.state.save_guard(g)
+            self._save(g, "below")
         elif now - g["below_since"] >= self.cfg.grace_seconds:
-            self._kill(g, available, scopes[run_id], now)
+            g.update(
+                phase="terminating", termed_at=now, term_sent=False, recorded=False
+            )
+            self._save(g, "terminating")
+            self._terminating(g, available, current)
 
-    def _kill(
-        self, g: dict[str, Any], available: int, current: int, now: float
+    def _terminating(self, g: dict[str, Any], available: int, current: int) -> None:
+        run_id, now = g["run_id"], self.clock.time()
+        self.state.mark_killed(run_id)
+        self._step("marked")
+        self.cg.thaw(run_id)
+        self._step("thaw")
+        if not g["term_sent"] and self._signal(run_id, sig.SIGTERM):
+            self._step("sigterm")
+            g.update(term_sent=True, termed_at=now)
+            self._save(g, "termed")
+        if not g.get("recorded"):
+            self._announce(g, "killed", available, current)
+        due = g["term_sent"] and now - g["termed_at"] >= self.cfg.grace_seconds
+        if due and self._kill_hard(run_id):
+            self._step("sigkill")
+            self.state.clear_guard()
+
+    def _announce(
+        self, g: dict[str, Any], action: str, available: int, current: int
     ) -> None:
         run_id = g["run_id"]
-        self.state.mark_killed(run_id)
-        self.cg.thaw(run_id)
-        self._signal(run_id, sig.SIGTERM)
-        g.update(phase="terminating", termed_at=now)
-        self.state.save_guard(g)
-        self._record(run_id, "killed", available, current)
+        self.state.pause()
+        self._step("paused")
+        self._write_report(run_id, action, available, current)
+        self._step("reported")
+        self._record_once(run_id, action, current)
+        self._step("recorded")
+        g["recorded"] = True
+        self._save(g, "announced")
+
+    def _kill_hard(self, run_id: str) -> bool:
+        if self._signal(run_id, sig.SIGKILL):
+            return True
+        try:
+            self.cg.kill(run_id)
+        except FileNotFoundError:
+            return True
+        except OSError:
+            return False
+        return True
 
     def _in_scope(self, run_id: str, pid: int) -> bool:
         try:
@@ -165,32 +234,48 @@ class Guard:
         except OSError:
             return False
 
-    def _signal(self, run_id: str, signum: int) -> None:
+    def _signal(self, run_id: str, signum: int) -> bool:
         try:
             pids = self.cg.procs(run_id)
+        except FileNotFoundError:
+            return True
         except OSError:
-            return
-        for pid in pids:
-            self.send(pid, signum, lambda p=pid: self._in_scope(run_id, p))
+            return False
+        results = [
+            self.send(pid, signum, lambda p=pid: self._in_scope(run_id, p)) is not False
+            for pid in pids
+        ]
+        return all(results)
 
-    def _record(self, run_id: str, action: str, available: int, current: int) -> None:
+    def _record_once(self, run_id: str, action: str, current: int) -> None:
+        killed = action == "killed"
+        for row in self.state.records():
+            if (
+                row["status"] == "guard"
+                and row["run_id"] == run_id
+                and row["killed"] == killed
+            ):
+                return
         meta = self.state.active().get(run_id, {})
-        hist = self.history.get(run_id) or deque([current])
         peak = max(self.peaks.get(run_id, 0), current)
-        key = meta.get("key", "")
         self.state.append(
             tracker.make_record(
-                run_id=run_id, key=key, issue=meta.get("issue"), role=meta.get("role"),
-                provider=meta.get("provider"), cmd=meta.get("cmd", ""),
-                started=iso(meta.get("started", 0)), ended=iso(self.clock.time()),
-                peak_mb=peak // MIB, exit_code=None, cls="high", status="guard",
-                killed=action == "killed",
+                run_id=run_id, key=meta.get("key", ""), issue=meta.get("issue"),
+                role=meta.get("role"), provider=meta.get("provider"),
+                cmd=meta.get("cmd", ""), started=iso(meta.get("started", 0)),
+                ended=iso(self.clock.time()), peak_mb=peak // MIB, exit_code=None,
+                cls="high", status="guard", killed=killed,
             )
         )  # fmt: skip
-        self.state.pause()
+
+    def _write_report(
+        self, run_id: str, action: str, available: int, current: int
+    ) -> None:
+        meta = self.state.active().get(run_id, {})
+        hist = self.history.get(run_id) or deque([current])
         lines = [
             f"run_id: {run_id}",
-            f"key: {key}",
+            f"key: {meta.get('key', '')}",
             f"issue: {meta.get('issue')}",
             f"action: {action}",
             f"MemAvailable_mb: {available // MIB}",

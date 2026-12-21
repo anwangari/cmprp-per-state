@@ -42,6 +42,11 @@ def bash(command: str) -> subprocess.CompletedProcess[str]:
         "memrun claude -p x",
         "echo ok &\nuv run cmprp fetch",
         "FOO=1 cmprp extract",
+        'echo "memrun --key k -- x; claude -p y"',
+        "echo 'x'; claude -p y",
+        'memrun --key k -- echo "$(claude -p x)"',
+        "memrun --key k -- echo `codex exec -`",
+        "memrun --key k -- true; echo 'unterminated",
     ],
 )
 def test_blocked(command: str) -> None:
@@ -58,6 +63,10 @@ def test_blocked(command: str) -> None:
         "memrun --key x -- codex exec -s read-only -",
         "uv run cmprp build",
         "git status && uv run ruff check .",
+        'memrun --key k -- claude -p "line one\nline two; x & y | z"',
+        "memrun --key k -- claude -p 'a\nb && c'",
+        "memrun --key k -- echo '$(date)'",
+        'memrun --key k -- echo "$(date)"',
     ],
 )
 def test_allowed(command: str) -> None:

@@ -19,10 +19,10 @@ def meta(started: float) -> dict:
             "started": started}  # fmt: skip
 
 
-def test_rule1_older_run_wins_on_score() -> None:
-    cur = {"old": 5 * GIB, "new": 3 * GIB}
-    exp = {"old": 1 * GIB, "new": 2 * GIB}
-    assert choose_culprit(cur, {"old": meta(1), "new": meta(9)}, exp, {}) == "old"
+def test_rule1_winner_is_not_the_largest_run() -> None:
+    cur = {"big": 9 * GIB, "small": 3 * GIB}
+    exp = {"big": 8 * GIB, "small": 1 * GIB}
+    assert choose_culprit(cur, {"big": meta(9), "small": meta(1)}, exp, {}) == "small"
 
 
 def test_rule1_ignores_runs_without_history() -> None:
@@ -31,11 +31,11 @@ def test_rule1_ignores_runs_without_history() -> None:
     assert choose_culprit(cur, {"a": meta(9), "b": meta(2)}, exp, {}) == "b"
 
 
-def test_rule2_older_run_wins_on_growth() -> None:
-    cur = {"old": 5 * GIB, "new": 5 * GIB}
-    hist = {"old": [1 * GIB, 5 * GIB], "new": [4 * GIB, 5 * GIB]}
-    exp = {"old": None, "new": None}
-    assert choose_culprit(cur, {"old": meta(1), "new": meta(9)}, exp, hist) == "old"
+def test_rule2_winner_is_not_the_largest_run() -> None:
+    cur = {"big": 9 * GIB, "grow": 5 * GIB}
+    hist = {"big": [9 * GIB, 9 * GIB], "grow": [1 * GIB, 5 * GIB]}
+    exp = {"big": None, "grow": None}
+    assert choose_culprit(cur, {"big": meta(9), "grow": meta(1)}, exp, hist) == "grow"
 
 
 def test_tie_goes_to_newest() -> None:
@@ -78,22 +78,27 @@ class Rig:
     def __init__(self, tmp_path: Path) -> None:
         self.state = State(tmp_path / "state")
         self.root = tmp_path / "cg"
-        self.root.mkdir()
+        self.root.mkdir(parents=True)
         self.clock = FakeClock()
         self.log: list[tuple] = []
         self.cg = LoggingCgroups(self.root, self.log)
+        self.send_failures = 0
         self.guard = self.new_guard()
 
-    def new_guard(self) -> Guard:
-        def send(pid: int, sig: int, verify) -> None:
+    def new_guard(self, step_hook=None) -> Guard:
+        def send(pid: int, sig: int, verify) -> bool:
+            if self.send_failures > 0:
+                self.send_failures -= 1
+                return False
             self.log.append(("sig", pid, sig))
+            return True
 
-        return Guard(self.state, CFG, self.cg, self.clock, send)
+        return Guard(self.state, CFG, self.cg, self.clock, send, step_hook)
 
-    def new_holder(self) -> None:
+    def new_holder(self, step_hook=None) -> None:
         if self.guard.lock_fd is not None:
             os.close(self.guard.lock_fd)
-        self.guard = self.new_guard()
+        self.guard = self.new_guard(step_hook)
 
     def run(self, run_id: str, current: int, started: float) -> Path:
         self.state.register(run_id, meta(started))
@@ -160,7 +165,7 @@ def test_delayed_freeze_ack_is_tracked(tmp_path: Path) -> None:
     r.poll(LOW)
     assert r.state.paused.exists()
     assert r.state.records()[-1]["status"] == "guard"
-    assert r.log == [("freeze", "a")]
+    assert set(r.log) == {("freeze", "a")}
 
 
 def test_unacked_freeze_is_abandoned_after_grace(tmp_path: Path) -> None:
@@ -170,7 +175,8 @@ def test_unacked_freeze_is_abandoned_after_grace(tmp_path: Path) -> None:
     r.poll(LOW)
     r.clock.sleep(30)
     r.poll(LOW)
-    assert r.log == [("freeze", "a"), ("thaw", "a")]
+    assert set(r.log) == {("freeze", "a"), ("thaw", "a")}
+    assert r.log[-1] == ("thaw", "a")
     assert r.state.load_guard() is None
 
 
@@ -240,10 +246,11 @@ def test_kill_order_thaw_term_then_kill(tmp_path: Path) -> None:
     assert r.log[1:] == [("thaw", "b"), ("sig", 111, signal.SIGTERM)]
     r.clock.sleep(29)
     r.poll(LOW)
-    assert len(r.log) == 3
+    assert ("sig", 111, signal.SIGKILL) not in r.log
     r.clock.sleep(1)
     r.poll(LOW)
-    assert r.log[3:] == [("sig", 111, signal.SIGKILL)]
+    assert r.log[:3] == [("freeze", "b"), ("thaw", "b"), ("sig", 111, signal.SIGTERM)]
+    assert r.log[-1] == ("sig", 111, signal.SIGKILL)
     assert (r.state.root / "killed" / "b").exists()
     assert "action: killed" in (r.state.root / "reports" / "b.md").read_text()
     assert r.state.records()[-1]["killed"] is True
@@ -269,7 +276,8 @@ def test_successor_sends_sigkill_after_holder_exit(tmp_path: Path) -> None:
     r.new_holder()
     r.clock.sleep(29)
     r.poll(OK)
-    assert r.log[-1] == ("sig", 111, signal.SIGTERM)
+    assert ("sig", 111, signal.SIGTERM) in r.log
+    assert ("sig", 111, signal.SIGKILL) not in r.log
     r.clock.sleep(1)
     r.poll(OK)
     assert r.log[-1] == ("sig", 111, signal.SIGKILL)
@@ -298,19 +306,28 @@ def test_guard_row_keeps_max_peak(tmp_path: Path) -> None:
     assert "memory.current_mb: 3072" in report
 
 
-def test_growth_sample_ages_out_of_window(tmp_path: Path) -> None:
+def feed(r: Rig, old: list[float], new: list[float]) -> None:
+    for o, n in zip(old, new, strict=True):
+        r.set_current("old", int(o * GIB))
+        r.set_current("new", int(n * GIB))
+        r.poll(OK)
+    r.poll(LOW)
+
+
+def test_window_drops_early_jump_newer_wins(tmp_path: Path) -> None:
     r = Rig(tmp_path)
     r.run("old", GIB, 1)
     r.run("new", GIB, 9)
-    steps = [(1, 1), (6, 2), (6, 3), (6, 4), (6, 5), (6, 5.5), (6, 6)]
-    for old, new in steps:
-        r.set_current("old", int(old * GIB))
-        r.set_current("new", int(new * GIB))
-        r.poll(OK)
-    r.set_current("old", 6 * GIB)
-    r.set_current("new", 6 * GIB)
-    r.poll(LOW)
+    feed(r, [1, 8, 8, 8, 8, 8, 8], [1, 2, 3, 4, 5, 5.5, 6])
     assert r.log == [("freeze", "new")]
+
+
+def test_window_drops_early_jump_older_wins(tmp_path: Path) -> None:
+    r = Rig(tmp_path)
+    r.run("old", GIB, 1)
+    r.run("new", GIB, 9)
+    feed(r, [1, 2, 3, 4, 5, 6, 7], [1, 9, 9, 9, 9, 9, 9])
+    assert r.log == [("freeze", "old")]
 
 
 def test_vanished_scope_does_not_abort(tmp_path: Path) -> None:
@@ -378,3 +395,204 @@ def test_pidfd_verify_runs_after_pidfd_open(sleeper: subprocess.Popen) -> None:
     finally:
         os.pidfd_open = real
     assert order == ["open", "verify"]
+
+
+class Crash(Exception):
+    pass
+
+
+def crash_at(n: int):
+    count = {"i": -1}
+
+    def hook(name: str) -> None:
+        count["i"] += 1
+        if count["i"] == n:
+            raise Crash(name)
+
+    return hook
+
+
+def freeze_scenario(r: Rig) -> None:
+    r.run("a", GIB, 1)
+    r.run("b", 3 * GIB, 2)
+    r.poll(LOW)
+
+
+def kill_scenario(r: Rig) -> None:
+    freeze_scenario(r)
+    r.clock.sleep(30)
+    r.poll(LOW)
+    r.clock.sleep(30)
+    r.poll(LOW)
+
+
+def step_names(tmp_path: Path, scenario) -> list[str]:
+    r = Rig(tmp_path / "dry")
+    seen: list[str] = []
+    r.new_holder(seen.append)
+    scenario(r)
+    return seen
+
+
+def test_freeze_survives_crash_at_every_step(tmp_path: Path) -> None:
+    steps = step_names(tmp_path, freeze_scenario)
+    assert len(steps) >= 4
+    for n in range(len(steps)):
+        r = Rig(tmp_path / f"f{n}")
+        r.new_holder(crash_at(n))
+        with pytest.raises(Crash):
+            freeze_scenario(r)
+        r.new_holder()
+        r.poll(LOW)
+        r.poll(LOW)
+        rows = [x for x in r.state.records() if x["status"] == "guard"]
+        assert [(x["run_id"], x["killed"]) for x in rows] == [("b", False)], steps[n]
+        assert r.state.paused.exists(), steps[n]
+        assert r.cg.is_frozen("b"), steps[n]
+        assert (r.state.root / "reports" / "b.md").exists(), steps[n]
+        assert (r.state.load_guard() or {}).get("recorded") is True, steps[n]
+
+
+def test_kill_survives_crash_at_every_step(tmp_path: Path) -> None:
+    steps = step_names(tmp_path, kill_scenario)
+    assert {"sigterm", "sigkill"} <= set(steps)
+    for n in range(len(steps)):
+        r = Rig(tmp_path / f"k{n}")
+        r.new_holder(crash_at(n))
+        try:
+            kill_scenario(r)
+        except Crash:
+            pass
+        else:
+            pytest.fail(f"no crash at step {n} {steps[n]}")
+        r.new_holder()
+        for _ in range(6):
+            r.clock.sleep(31)
+            r.poll(LOW)
+            if ("sig", 111, signal.SIGKILL) in r.log and r.state.load_guard() is None:
+                break
+        sigs = [e[2] for e in r.log if e[0] == "sig"]
+        assert signal.SIGTERM in sigs and signal.SIGKILL in sigs, steps[n]
+        assert sigs.index(signal.SIGTERM) < sigs.index(signal.SIGKILL), steps[n]
+        killed = [
+            x for x in r.state.records() if x["status"] == "guard" and x["killed"]
+        ]
+        assert len(killed) == 1, steps[n]
+        assert (r.state.root / "killed" / "b").exists(), steps[n]
+        assert r.state.load_guard() is None, steps[n]
+
+
+def test_missing_sample_keeps_target_until_scope_gone(tmp_path: Path) -> None:
+    r = Rig(tmp_path)
+    r.run("a", GIB, 1)
+    r.run("b", 3 * GIB, 2)
+    r.poll(LOW)
+    r.guard.poll(OK, {"a": GIB})
+    assert r.state.load_guard() is not None
+    r.end("b")
+    r.poll(OK)
+    assert r.state.load_guard() is None
+
+
+def test_ack_above_floor_does_not_start_kill_timer(tmp_path: Path) -> None:
+    r = Rig(tmp_path)
+    r.cg.auto_ack = False
+    r.run("a", GIB, 1)
+    r.run("b", 3 * GIB, 2)
+    r.poll(LOW)
+    r.cg.ack("b")
+    r.clock.sleep(5)
+    r.poll(OK)
+    assert r.state.load_guard()["below_since"] is None
+    r.clock.sleep(100)
+    r.poll(LOW)
+    r.clock.sleep(29)
+    r.poll(LOW)
+    assert ("sig", 111, signal.SIGTERM) not in r.log
+    r.clock.sleep(1)
+    r.poll(LOW)
+    assert ("sig", 111, signal.SIGTERM) in r.log
+
+
+def test_failed_sigkill_keeps_deadline_and_retries(tmp_path: Path) -> None:
+    r = kill_rig(tmp_path)
+    r.clock.sleep(30)
+    r.poll(LOW)
+    r.clock.sleep(30)
+    r.send_failures = 1
+
+    def deny(run_id: str) -> None:
+        raise PermissionError
+
+    r.cg.kill = deny  # type: ignore[method-assign]
+    r.poll(LOW)
+    assert r.state.load_guard()["phase"] == "terminating"
+    assert ("sig", 111, signal.SIGKILL) not in r.log
+    r.clock.sleep(2)
+    r.poll(LOW)
+    assert ("sig", 111, signal.SIGKILL) in r.log
+    assert r.state.load_guard() is None
+
+
+def test_sigkill_falls_back_to_cgroup_kill(tmp_path: Path) -> None:
+    r = kill_rig(tmp_path)
+    r.clock.sleep(30)
+    r.poll(LOW)
+    r.clock.sleep(30)
+    r.send_failures = 1
+    r.poll(LOW)
+    assert (r.root / "memrun-b.scope" / "cgroup.kill").read_text() == "1"
+    assert r.state.load_guard() is None
+
+
+def test_malformed_guard_state_is_not_overwritten(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    r = Rig(tmp_path)
+    r.run("a", 3 * GIB, 1)
+    r.state.root.mkdir(parents=True, exist_ok=True)
+    r.state.guard_file.write_text("{not json")
+    r.poll(LOW)
+    assert r.state.guard_file.read_text() == "{not json"
+    assert r.log == []
+    assert r.state.paused.exists()
+    assert (r.state.root / "reports" / "guard-state.md").exists()
+    assert "guard" in capsys.readouterr().err
+
+
+def test_unreadable_guard_state_is_an_error_not_missing(tmp_path: Path) -> None:
+    r = Rig(tmp_path)
+    r.run("a", 3 * GIB, 1)
+    r.state.guard_file.mkdir(parents=True)
+    r.poll(LOW)
+    assert r.log == [] and r.state.paused.exists()
+
+
+def test_missing_guard_state_is_no_state(tmp_path: Path) -> None:
+    r = Rig(tmp_path)
+    r.run("a", GIB, 1)
+    r.poll(OK)
+    assert r.state.load_guard() is None and not r.state.paused.exists()
+
+
+def test_save_guard_is_atomic_and_durable(tmp_path: Path) -> None:
+    st = State(tmp_path)
+    st.save_guard({"x": 1})
+    assert st.load_guard() == {"x": 1}
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_pidfd_other_errors_are_delivery_failures(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def deny(pid: int) -> int:
+        raise PermissionError
+
+    monkeypatch.setattr(os, "pidfd_open", deny)
+    assert pidfd_signal(1, signal.SIGTERM, lambda: True) is False
+
+    def gone(pid: int) -> int:
+        raise ProcessLookupError
+
+    monkeypatch.setattr(os, "pidfd_open", gone)
+    assert pidfd_signal(1, signal.SIGTERM, lambda: True) is True

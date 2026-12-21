@@ -36,7 +36,7 @@ class Deps:
     cgroup_root: Any
     clock: Any
     launch: Callable[[list[str], dict[str, str]], Proc]
-    signal: Callable[[int, int, Callable[[], bool]], None]
+    signal: Callable[[int, int, Callable[[], bool]], bool]
     env: Mapping[str, str]
     new_id: Callable[[], str]
 
@@ -58,7 +58,7 @@ def popen(argv: list[str], env: dict[str, str]) -> Proc:
 def systemd_argv(run_id: str, cmd: list[str]) -> list[str]:
     return [
         "systemd-run", "--user", "--scope", "--slice=memrun.slice",
-        "-p", "MemoryAccounting=yes", f"--unit=memrun-{run_id}", "--", *cmd,
+        "-p", "MemoryAccounting=yes", f"--unit=memrun-{run_id}", "--expand-environment=no", "--", *cmd,
     ]  # fmt: skip
 
 

@@ -53,3 +53,17 @@ class Cgroups:
     def is_frozen(self, run_id: str) -> bool:
         events = (self._scope(run_id) / "cgroup.events").read_text()
         return "frozen 1" in events.splitlines()
+
+    def kill(self, run_id: str) -> None:
+        """SIGKILL every process in the scope via cgroup.kill."""
+        (self._scope(run_id) / "cgroup.kill").write_text("1")
+
+    def gone(self, run_id: str) -> bool:
+        """True only when the scope dir is confirmed absent."""
+        try:
+            os.stat(self._scope(run_id))
+        except FileNotFoundError:
+            return True
+        except OSError:
+            return False
+        return False
