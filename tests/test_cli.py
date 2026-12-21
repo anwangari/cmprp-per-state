@@ -25,7 +25,7 @@ def test_help_lists_subcommands() -> None:
         assert name in result.stdout
 
 
-@pytest.mark.parametrize("name", COMMANDS)
+@pytest.mark.parametrize("name", [c for c in COMMANDS if c != "fetch"])
 def test_stub_not_implemented(name: str) -> None:
     result = run(name)
     assert result.returncode == 1

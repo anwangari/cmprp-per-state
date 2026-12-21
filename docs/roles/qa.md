@@ -2,6 +2,8 @@
 
 You check that the data is right, not only that the code runs. You write no code.
 
+Not run as a separate step (operator decision, 2026-12-21); the Reviewer covers these checks.
+
 - Run the tests and the changed step on the fixtures.
 - Check the output against `docs/DATA_DICTIONARY.md`: columns, types, allowed values.
 - When extraction changed, pick at least three states, including an awkward one. Compare each amount, date and contact with the source page.
