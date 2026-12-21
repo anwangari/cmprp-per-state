@@ -85,7 +85,7 @@ Before labelling anything `BLOCKED_HUMAN`, classify it. Only Tier 2 gets `BLOCKE
 
 ## Review convergence
 
-- Codex labels each finding blocker, major or minor (definitions in `docs/roles/reviewer.md`). Only blocker and major fail a PR.
+- The Reviewer labels each finding blocker, major or minor (definitions in `docs/roles/reviewer.md`). Only blocker and major fail a PR.
 - Round 2+ reviews only the fix commits and regressions. A new finding must be in changed lines or be a blocker.
 - Minor and out-of-scope findings become follow-up issues. They never block a merge.
 - If fixes keep adding recovery or hardening code, the orchestrator simplifies the design (Tier 0) instead.
@@ -110,13 +110,13 @@ When only Tier 2 items remain, the orchestrator posts the digest once, schedules
 
 - **Self-contained issues.** The PM links the exact spec and dictionary sections an issue needs; builders read the issue and those links, not every doc.
 - **Tests first.** The builder writes tests from the acceptance criteria before the code.
-- **Model by role.**
-  - Haiku: grooming and mechanical edits.
-  - Sonnet: most building.
-  - Opus: systems and concurrency issues (process control, locks, workflows), and the first escalation after round 3.
-  - Reviewer: Codex.
-  - QA: the operator dropped the separate QA agent (2026-12-21). Codex review covers it; data spot-checks go in the review prompt.
-  - The `Builder:`/`Reviewer:` comments show where cheap works.
+- **Model by tier.** Each provider maps the same three ordered tiers to its own model IDs in configuration; role docs never name a model.
+  - Tier 1 (cheapest capable): grooming and mechanical edits.
+  - Tier 2 (default builder): most building.
+  - Tier 3 (strongest): systems and concurrency issues (process control, locks, workflows), and the first escalation after round 3.
+  - Reviewer: a provider different from the builder.
+  - QA: the operator dropped the separate QA agent (2026-12-21). The Reviewer covers it; data spot-checks go in the review prompt.
+  - The `Builder:`/`Reviewer:` comments show which provider/model did the work.
 
 ## Rules
 

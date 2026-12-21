@@ -37,7 +37,12 @@ The prompt is `docs/templates/review_prompt.md`.
 
 ### 3. Model tiers
 
-Haiku for grooming and mechanical edits; Sonnet for most building; Opus for systems and concurrency work and as the first escalation; Codex reviews. The separate QA agent is dropped; its checks move into the review prompt.
+Three ordered tiers are mapped to each provider's model IDs in configuration, not in role docs:
+- Tier 1 (cheapest capable): grooming and mechanical edits.
+- Tier 2 (default builder): most building.
+- Tier 3 (strongest): systems and concurrency work and the first escalation after round 3.
+
+The Reviewer runs on a provider different from the builder. The separate QA agent is dropped; its checks move into the review prompt.
 
 ### 4. Operator queue
 
@@ -48,5 +53,5 @@ One pinned issue, "Operator queue", lists every Tier 1 and Tier 2 item with its 
 - The loop keeps running past decisions the operator does not need to make. The cost is more orchestrator judgment; the `Decision:` comments make it auditable and reversible.
 - A Tier 1 default may be overturned after downstream work built on it. That work is redone; the gate bounds the damage to unmerged branches.
 - Review ends in a bounded number of rounds. Minor findings accumulate as follow-up issues and need grooming.
-- Without QA, data spot-checks depend on the review prompt's `{focus}` and on Codex doing them.
+- Without QA, data spot-checks depend on the review prompt's `{focus}` and on the configured Reviewer doing them.
 - Systems issues need explicit out-of-scope failure modes (`docs/roles/pm.md`), or "done" has no boundary.
