@@ -26,6 +26,9 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/cmprp", "tools/memrun"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"docs/DATA_DICTIONARY.md" = "cmprp/schema/DATA_DICTIONARY.md"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [

@@ -55,7 +55,7 @@ def _columns(body: str) -> dict[str, tuple[str, str]]:
 
 def _values(text: str) -> list[str]:
     # Only vocabulary tokens, excluding file references such as manifest.json.
-    return re.findall(r"`(\w+)`", text)
+    return re.findall(r"`([\w-]+)`", text)
 
 
 def _vocabulary(table, columns, listed):

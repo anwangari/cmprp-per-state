@@ -8,7 +8,9 @@ import duckdb
 from .ddl import generate_ddl
 
 _DIR = Path(__file__).parent
-_DICTIONARY = _DIR.resolve().parents[2] / "docs" / "DATA_DICTIONARY.md"
+_DICTIONARY = _DIR / "DATA_DICTIONARY.md"
+if not _DICTIONARY.is_file():
+    _DICTIONARY = _DIR.resolve().parents[2] / "docs" / _DICTIONARY.name
 
 
 def load_extraction_schema() -> dict:

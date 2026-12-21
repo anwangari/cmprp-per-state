@@ -90,7 +90,7 @@ def parse_vocab_list(text: str) -> dict[str, set[str]]:
     for line in section.group(1).splitlines():
         m = re.match(r"- `(\w+)`: (.*)", line)
         if m:
-            vocab[m.group(1)] = set(re.findall(r"`(\w+)`", m.group(2)))
+            vocab[m.group(1)] = set(re.findall(r"`([\w-]+)`", m.group(2)))
     return vocab
 
 
@@ -104,7 +104,7 @@ def dd_vocab(text: str) -> dict[tuple[str, str], set[str]]:
             if (table, col) in SAME_AS:
                 out[(table, col)] = out[(table, SAME_AS[(table, col)])]
                 continue
-            inline = set(re.findall(r"`(\w+)`", meanings[col]))
+            inline = set(re.findall(r"`([\w-]+)`", meanings[col]))
             if col in listed:
                 assert not inline or inline == listed[col], (
                     f"{col}: DD disagrees with itself"
@@ -228,6 +228,30 @@ def test_generate_ddl_tracks_column_edits(dd_text):
         assert ddl_columns(db)["opportunities"] == expected_ddl(
             parse_dd(edited)["opportunities"]
         )
+
+
+@pytest.mark.parametrize(
+    "column, marker, value",
+    [
+        ("eligible_applicants", "- `eligible_applicants`:", "commercial-vendor"),
+        ("application_method", "`email`,", "in-person"),
+    ],
+)
+def test_hyphenated_vocabulary_changes_check(dd_text, conn, column, marker, value):
+    edited = dd_text.replace(marker, f"{marker} `{value}`,", 1)
+    key = ("opportunities", column)
+    original = ddl_vocab(conn, *key)
+    assert value not in original
+    expected = original | {value}
+    assert dd_vocab(edited)[key] == expected
+    insert = f"INSERT INTO opportunities (opportunity_id, {column}) VALUES (?, ?)"
+    with duckdb.connect(":memory:") as db:
+        db.execute(generate_ddl(edited))
+        assert ddl_vocab(db, *key) == expected
+        is_list = column == "eligible_applicants"
+        db.execute(insert, ["valid", [value] if is_list else value])
+        with pytest.raises(duckdb.ConstraintException):
+            db.execute(insert, ["invalid", ["bogus"] if is_list else "bogus"])
 
 
 def test_conflicting_inline_and_listed_values_fail(dd_text):
