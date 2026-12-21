@@ -1,0 +1,336 @@
+"""Drift test: docs/DATA_DICTIONARY.md vs tables.sql vs extraction.schema.json."""
+
+import re
+from pathlib import Path
+
+import duckdb
+import pytest
+
+from cmprp.schema import create_tables, load_extraction_schema
+
+ROOT = Path(__file__).resolve().parent.parent
+DD_PATH = ROOT / "docs" / "DATA_DICTIONARY.md"
+TABLES = ["opportunities", "requirements", "states", "federal_caps", "evidence"]
+SQL_TYPES = {
+    "text": "VARCHAR",
+    "list of text": "VARCHAR[]",
+    "date": "DATE",
+    "number (USD)": "DECIMAL(14,2)",
+    "integer": "INTEGER",
+    "boolean": "BOOLEAN",
+}
+# DD columns whose allowed values are listed in the meaning text or Vocabularies.
+VOCAB_COLUMNS = {
+    "opportunities": [
+        "eligible_applicants",
+        "intake_type",
+        "open_date_basis",
+        "close_date_basis",
+        "status",
+        "funding_basis",
+        "funding_source",
+        "application_method",
+        "review_status",
+    ],
+    "requirements": ["scope", "kind"],
+    "states": ["fetch_status"],
+}
+# extraction-schema location of each LLM vocabulary
+SCHEMA_VOCAB = {
+    ("opportunities", "eligible_applicants"),
+    ("opportunities", "intake_type"),
+    ("opportunities", "funding_basis"),
+    ("opportunities", "application_method"),
+    ("requirements", "kind"),
+}
+STATE_ABB_TABLES = ["opportunities", "requirements", "states"]
+TOP_KEY = {
+    "opportunities": "opportunities",
+    "requirements": "requirements",
+    "states": "state",
+    "federal_caps": "federal_caps",
+    "evidence": "evidence",
+}
+
+
+# ---- parsers (take text so tests can feed drifted copies) -------------------
+
+
+def parse_dd(text: str) -> dict[str, list[dict]]:
+    """table -> [{name, type, filled_by, meaning}] in DD order."""
+    out: dict[str, list[dict]] = {}
+    for m in re.finditer(r"^## \d+\. `(\w+)`\s*\n(.*?)(?=^## |\Z)", text, re.M | re.S):
+        rows = []
+        for line in m.group(2).splitlines():
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if len(cells) == 4 and cells[0].startswith("`"):
+                rows.append(
+                    {
+                        "name": cells[0].strip("`"),
+                        "type": cells[1],
+                        "filled_by": cells[2],
+                        "meaning": cells[3],
+                    }
+                )
+        out[m.group(1)] = rows
+    return out
+
+
+def parse_vocab_list(text: str) -> dict[str, set[str]]:
+    section = re.search(r"^## Vocabularies.*?\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    vocab = {}
+    for line in section.group(1).splitlines():
+        m = re.match(r"- `(\w+)`: (.*)", line)
+        if m:
+            vocab[m.group(1)] = set(re.findall(r"`(\w+)`", m.group(2)))
+    return vocab
+
+
+def dd_vocab(text: str) -> dict[tuple[str, str], set[str]]:
+    """(table, column) -> allowed values, from the list and the inline meaning text."""
+    dd, listed = parse_dd(text), parse_vocab_list(text)
+    out = {}
+    for table, cols in VOCAB_COLUMNS.items():
+        meanings = {r["name"]: r["meaning"] for r in dd[table]}
+        for col in cols:
+            inline = set(re.findall(r"`(\w+)`", meanings[col]))
+            if col in listed:
+                assert not inline or inline == listed[col], f"{col}: DD disagrees with itself"
+                out[(table, col)] = listed[col]
+            else:
+                out[(table, col)] = inline
+    return out
+
+
+def ddl_columns(sql_conn) -> dict[str, list[tuple[str, str]]]:
+    rows = sql_conn.execute(
+        "SELECT table_name, column_name, data_type FROM information_schema.columns "
+        "WHERE table_schema = 'main' ORDER BY table_name, ordinal_position"
+    ).fetchall()
+    out: dict[str, list[tuple[str, str]]] = {}
+    for t, c, d in rows:
+        out.setdefault(t, []).append((c, d))
+    return out
+
+
+def ddl_checks(conn) -> dict[str, list[str]]:
+    rows = conn.execute(
+        "SELECT table_name, expression FROM duckdb_constraints() "
+        "WHERE constraint_type = 'CHECK'"
+    ).fetchall()
+    out: dict[str, list[str]] = {}
+    for t, e in rows:
+        out.setdefault(t, []).append(e)
+    return out
+
+
+def ddl_vocab(conn, table: str, column: str) -> set[str] | None:
+    """Values enforced by CHECKs that mention the column; None if no CHECK does."""
+    hits = [
+        e
+        for e in ddl_checks(conn).get(table, [])
+        if re.search(rf"\b{column}\b", e) and "'" in e
+    ]
+    if not hits:
+        return None
+    return {v for e in hits for v in re.findall(r"'([^']*)'", e)}
+
+
+# ---- schema navigation -------------------------------------------------------
+
+
+def schema_props(schema: dict, table: str) -> dict:
+    top = schema["properties"][TOP_KEY[table]]
+    node = top if top["type"] == "object" else top["items"]
+    return node["properties"]
+
+
+def enum_values(prop: dict) -> set[str]:
+    node = prop["items"] if "items" in prop else prop
+    return {v for v in node["enum"] if v is not None}
+
+
+# ---- fixtures ----------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def dd_text() -> str:
+    return DD_PATH.read_text()
+
+
+@pytest.fixture(scope="module")
+def conn():
+    c = duckdb.connect(":memory:")
+    create_tables(c)
+    return c
+
+
+@pytest.fixture(scope="module")
+def schema() -> dict:
+    return load_extraction_schema()
+
+
+# ---- DDL columns ---------------------------------------------------------------
+
+
+def test_dd_parses_all_five_tables(dd_text):
+    dd = parse_dd(dd_text)
+    assert list(dd) == TABLES
+    assert all(dd[t] for t in TABLES)
+
+
+def expected_ddl(dd_rows):
+    return [(r["name"], SQL_TYPES[r["type"]]) for r in dd_rows]
+
+
+def test_ddl_columns_match_dd_names_order_types(dd_text, conn):
+    dd, ddl = parse_dd(dd_text), ddl_columns(conn)
+    for table in TABLES:
+        assert ddl[table] == expected_ddl(dd[table]), table
+
+
+def test_drift_is_detected_in_ddl(dd_text, conn):
+    dd = parse_dd(dd_text)
+    rows = dd["opportunities"]
+    swapped = [rows[1], rows[0], *rows[2:]]
+    assert expected_ddl(swapped) != ddl_columns(conn)["opportunities"]
+    assert expected_ddl(rows[:-1]) != ddl_columns(conn)["opportunities"]
+    retyped = [dict(rows[0], type="integer"), *rows[1:]]
+    assert expected_ddl(retyped) != ddl_columns(conn)["opportunities"]
+
+
+# ---- vocabularies ---------------------------------------------------------------
+
+
+def test_every_dd_vocabulary_has_a_check_with_same_values(dd_text, conn):
+    for (table, col), values in dd_vocab(dd_text).items():
+        assert values, f"{table}.{col}: no values parsed from DD"
+        assert ddl_vocab(conn, table, col) == values, f"{table}.{col}"
+
+
+def test_state_abb_checked_in_ddl(conn):
+    checks = ddl_checks(conn)
+    for table in STATE_ABB_TABLES:
+        exprs = [e for e in checks[table] if "state_abb" in e]
+        assert any("length" in e.lower() and "2" in e for e in exprs), table
+        assert any("upper" in e.lower() for e in exprs), table
+
+
+def test_vocab_drift_is_detected(dd_text, conn):
+    drifted = dd_text.replace("`one_time`", "`one_time`, `monthly`")
+    assert dd_vocab(drifted) != dd_vocab(dd_text)
+    assert dd_vocab(drifted)[("opportunities", "intake_type")] != ddl_vocab(
+        conn, "opportunities", "intake_type"
+    )
+
+
+def test_schema_enums_match_dd(dd_text, schema):
+    vocab = dd_vocab(dd_text)
+    for table, col in SCHEMA_VOCAB:
+        assert enum_values(schema_props(schema, table)[col]) == vocab[(table, col)], col
+
+
+# ---- extraction schema keys -----------------------------------------------------
+
+
+def llm_columns(dd_rows) -> list[str]:
+    return [r["name"] for r in dd_rows if r["filled_by"].startswith("LLM")]
+
+
+def test_schema_keys_equal_dd_llm_columns(dd_text, schema):
+    dd = parse_dd(dd_text)
+    for table in TABLES:
+        props = schema_props(schema, table)
+        assert set(props) == set(llm_columns(dd[table])), table
+
+
+def test_all_llm_keys_required_and_objects_closed(schema):
+    assert set(schema["required"]) == set(TOP_KEY.values())
+    assert schema["additionalProperties"] is False
+    for table in TABLES:
+        top = schema["properties"][TOP_KEY[table]]
+        node = top if top["type"] == "object" else top["items"]
+        assert node["additionalProperties"] is False
+        assert set(node["required"]) == set(node["properties"]), table
+
+
+def test_drift_is_detected_in_schema(dd_text, schema):
+    dd = parse_dd(dd_text)
+    cols = llm_columns(dd["opportunities"])
+    assert set(schema_props(schema, "opportunities")) != set(cols + ["opportunity_id"])
+    assert set(schema_props(schema, "opportunities")) != set(cols[:-1])
+
+
+NON_NULLABLE = {
+    ("opportunities", "title"),
+    ("requirements", "kind"),
+    ("requirements", "requirement"),
+    ("requirements", "evidence_quote"),
+    ("evidence", "field"),
+    ("evidence", "quote"),
+    ("federal_caps", "category"),
+}
+SCHEMA_TYPES = {
+    "text": ("string", {}),
+    "number (USD)": ("number", {"minimum": 0}),
+    "integer": ("integer", {"minimum": 0}),
+}
+
+
+def type_names(prop: dict) -> list:
+    t = prop["type"]
+    return t if isinstance(t, list) else [t]
+
+
+def test_types_and_nullability_follow_dd(dd_text, schema):
+    dd = parse_dd(dd_text)
+    for table in TABLES:
+        for row in dd[table]:
+            if not row["filled_by"].startswith("LLM"):
+                continue
+            prop = schema_props(schema, table)[row["name"]]
+            key = (table, row["name"])
+            want_null = key not in NON_NULLABLE
+            assert ("null" in type_names(prop)) == want_null, key
+            base = [t for t in type_names(prop) if t != "null"]
+            if row["type"] == "list of text":
+                assert base == ["array"], key
+                assert prop["items"]["type"] == "string", key
+                continue
+            want, extra = SCHEMA_TYPES[row["type"]]
+            assert base == [want], key
+            for k, v in extra.items():
+                assert prop[k] == v, key
+            if "enum" in prop and want_null:
+                assert None in prop["enum"], key
+
+
+def test_quote_fields_have_min_length(schema):
+    assert schema_props(schema, "requirements")["evidence_quote"]["minLength"] == 1
+    assert schema_props(schema, "evidence")["quote"]["minLength"] == 1
+
+
+def test_no_person_or_staff_fields_anywhere(schema):
+    names = set()
+
+    def walk(node):
+        if isinstance(node, dict):
+            names.update(node.get("properties", {}))
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+
+    walk(schema)
+    bad = [n for n in names if re.search(r"name|staff|person|direct|individual", n)]
+    assert bad == []
+
+
+def test_evidence_field_enum_names_real_dd_columns(dd_text, schema):
+    dd = parse_dd(dd_text)
+    real = {r["name"] for t in ("opportunities", "states") for r in dd[t]}
+    fields = enum_values(schema_props(schema, "evidence")["field"])
+    assert fields <= real
+    assert {"open_date", "close_date", "funding_max", "application_contact"} <= fields
+    assert len(fields) == 15

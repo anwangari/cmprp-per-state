@@ -3,7 +3,10 @@ name = "cmprp"
 version = "0.1.0"
 description = "Open dataset of every state's CMPRP grant."
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = [
+    "duckdb>=2.0.1",
+    "jsonschema>=4.26.0",
+]
 
 [project.scripts]
 cmprp = "cmprp.cli:main"
