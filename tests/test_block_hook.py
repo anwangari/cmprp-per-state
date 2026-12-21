@@ -1,0 +1,84 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+HOOK = ROOT / ".claude" / "hooks" / "block_unmanaged_runs.py"
+
+
+def call(stdin: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(HOOK)],
+        input=stdin,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def bash(command: str) -> subprocess.CompletedProcess[str]:
+    return call(json.dumps({"tool_name": "Bash", "tool_input": {"command": command}}))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "codex exec -C ../x -s read-only -",
+        'claude -p "hi"',
+        "uv run cmprp fetch",
+        "cd x && cmprp extract",
+        "ls | codex exec -",
+        "true; claude -p x",
+        "false || uv run cmprp extract --state OH",
+        'echo "claude -p"',
+    ],
+)
+def test_blocked(command: str) -> None:
+    r = bash(command)
+    assert r.returncode == 2
+    assert "memrun" in r.stderr
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "memrun --no-wait --key extract -- uv run cmprp extract",
+        "uv run pytest -q",
+        "memrun --key x -- codex exec -s read-only -",
+        "uv run cmprp build",
+        "git status && uv run ruff check .",
+    ],
+)
+def test_allowed(command: str) -> None:
+    assert bash(command).returncode == 0
+
+
+@pytest.mark.parametrize(
+    "stdin",
+    ["", "not json", "[]", '{"tool_input": {}}', '{"tool_input": {"command": 5}}'],
+)
+def test_malformed_fails_closed(stdin: str) -> None:
+    assert call(stdin).returncode == 2
+
+
+def test_settings_wires_only_the_hook() -> None:
+    cfg = json.loads((ROOT / ".claude" / "settings.json").read_text())
+    assert cfg == {
+        "hooks": {
+            "PreToolUse": [
+                {
+                    "matcher": "Bash",
+                    "hooks": [
+                        {
+                            "type": "command",
+                            "command": '"$CLAUDE_PROJECT_DIR"/.claude/hooks/block_unmanaged_runs.py',
+                        }
+                    ],
+                }
+            ]
+        }
+    }
+    assert HOOK.stat().st_mode & 0o111

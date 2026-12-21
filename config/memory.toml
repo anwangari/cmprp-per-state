@@ -1,0 +1,6 @@
+total_gb      = 16
+admit_min_gb  = 2
+high_peak_gb  = 6
+kill_floor_gb = 0.5
+poll_seconds  = 2
+grace_seconds = 30
