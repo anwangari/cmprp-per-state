@@ -145,7 +145,11 @@ def ddl_vocab(conn, table: str, column: str) -> set[str] | None:
     ]
     if not hits:
         return None
-    return {v for e in hits for v in re.findall(r"'([^']*)'", e)}
+    values: set[str] = set()
+    for e in hits:
+        for lit in re.findall(r"IN \((.*?)\)|list_value\((.*?)\)", e):
+            values |= set(re.findall(r"'([^']*)'", "".join(lit)))
+    return values
 
 
 # ---- schema navigation -------------------------------------------------------
@@ -360,3 +364,16 @@ def test_every_dd_vocabulary_list_entry_is_enforced(dd_text, conn, schema):
                     schema_props(schema, table)[col].get("items")
                     or schema_props(schema, table)[col]
                 ), f"{table}.{col}: no schema enum"
+
+
+def test_check_allowed_sets_equal_dd_exactly(dd_text, conn):
+    for (table, col), values in dd_vocab(dd_text).items():
+        assert ddl_vocab(conn, table, col) == values, f"{table}.{col}"
+
+
+def test_schema_enum_sets_equal_dd_exactly(dd_text, schema):
+    vocab = dd_vocab(dd_text)
+    for table, col in SCHEMA_VOCAB:
+        assert enum_values(schema_props(schema, table)[col]) == vocab[(table, col)], (
+            f"{table}.{col}"
+        )
