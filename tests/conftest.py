@@ -2,6 +2,7 @@ import fcntl
 import socket
 import struct
 import threading
+import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -40,6 +41,7 @@ class Route:
     headers: dict[str, str] = field(default_factory=dict)
     delay: float = 0.0
     statuses: list[int] | None = None  # per-request statuses, last one repeats
+    split_at: int | None = None  # send body in two writes, split here
 
 
 class FixtureServer:
@@ -74,8 +76,6 @@ def make_handler(server: FixtureServer) -> type[BaseHTTPRequestHandler]:
                 self.end_headers()
                 return
             if route.delay:
-                import time
-
                 time.sleep(route.delay)
             status = route.status
             if route.statuses:
@@ -87,7 +87,13 @@ def make_handler(server: FixtureServer) -> type[BaseHTTPRequestHandler]:
                     self.send_header(k, v)
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
-                self.wfile.write(body)
+                if route.split_at:
+                    self.wfile.write(body[: route.split_at])
+                    self.wfile.flush()
+                    time.sleep(0.1)
+                    self.wfile.write(body[route.split_at :])
+                else:
+                    self.wfile.write(body)
             except (BrokenPipeError, ConnectionResetError):
                 pass
 

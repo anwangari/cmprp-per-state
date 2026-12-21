@@ -2,8 +2,12 @@
 
 import argparse
 import json
+import logging
 import sys
 from pathlib import Path
+
+# Library log lines stay off stderr: on failure it must hold one JSON object.
+logging.getLogger("cmprp").addHandler(logging.NullHandler())
 
 COMMANDS = ("fetch", "extract", "build", "gate", "release", "eval")
 

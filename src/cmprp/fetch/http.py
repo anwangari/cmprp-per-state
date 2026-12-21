@@ -1,7 +1,7 @@
 """Polite HTTP download: identifying user agent, redirects, retries, size caps."""
 
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
 from itertools import chain
@@ -25,6 +25,8 @@ BACKOFF = (1, 2)
 MAX_REDIRECTS = 10
 MAX_HTML_BYTES = 5 * 1024 * 1024
 MAX_PDF_BYTES = 25 * 1024 * 1024
+CHUNK_BYTES = 64 * 1024
+SNIFF_BYTES = 4
 
 
 @dataclass
@@ -39,17 +41,29 @@ class Download:
 def read_limited(
     chunks: Iterable[bytes], limit: int, url: str, deadline: float | None
 ) -> bytes:
-    """Read the body, stopping as soon as it passes `limit` bytes."""
+    """Read the body; more than `limit` bytes (limit + 1) raises too_large."""
     parts: list[bytes] = []
     size = 0
     for chunk in chunks:
-        parts.append(chunk)
         size += len(chunk)
         if size > limit:
             raise FetchError("too_large", url)
+        parts.append(chunk)
         if deadline is not None and time.monotonic() > deadline:
             raise FetchError("timeout", url)
     return b"".join(parts)
+
+
+def split_head(
+    chunks: Iterator[bytes], size: int = SNIFF_BYTES
+) -> tuple[bytes, Iterator[bytes]]:
+    """Consume chunks until at least `size` bytes are buffered (or the body ends)."""
+    head = b""
+    for chunk in chunks:
+        head += chunk
+        if len(head) >= size:
+            break
+    return head, chunks
 
 
 def _split_content_type(header: str) -> tuple[str, str | None]:
@@ -72,13 +86,23 @@ def _status_error(status: int, url: str) -> FetchError | None:
     return None
 
 
-def _attempt(client: httpx.Client, url: str, total: float) -> Download:
+def _attempt(
+    client: httpx.Client,
+    url: str,
+    total: float,
+    read_timeout: float,
+    connect_timeout: float,
+) -> Download:
     deadline = time.monotonic() + total
     current, hops = url, 0
     while True:
         if time.monotonic() > deadline:
             raise FetchError("timeout", url)
-        with client.stream("GET", current) as resp:
+        remaining = max(deadline - time.monotonic(), 0.001)
+        timeout = httpx.Timeout(
+            min(read_timeout, remaining), connect=min(connect_timeout, remaining)
+        )
+        with client.stream("GET", current, timeout=timeout) as resp:
             if resp.is_redirect and resp.headers.get("location"):
                 if hops >= MAX_REDIRECTS:
                     raise FetchError("redirect_loop", url)
@@ -91,11 +115,11 @@ def _attempt(client: httpx.Client, url: str, total: float) -> Download:
             if error:
                 raise error
             media, charset = _split_content_type(resp.headers.get("content-type", ""))
-            chunks = resp.iter_bytes()
-            first = next(chunks, b"")
-            is_pdf = media == "application/pdf" or first.startswith(b"%PDF")
+            chunks = resp.iter_bytes(chunk_size=CHUNK_BYTES)
+            head, chunks = split_head(chunks)
+            is_pdf = media == "application/pdf" or head.startswith(b"%PDF")
             limit = MAX_PDF_BYTES if is_pdf else MAX_HTML_BYTES
-            body = read_limited(chain([first], chunks), limit, url, deadline)
+            body = read_limited(chain([head], chunks), limit, url, deadline)
             return Download(
                 str(resp.url),
                 "application/pdf" if is_pdf else media,
@@ -125,7 +149,9 @@ def download(
                     backoff[min(attempt - 1, len(backoff) - 1)] if backoff else 0
                 )
             try:
-                return _attempt(client, url, total_timeout)
+                return _attempt(
+                    client, url, total_timeout, read_timeout, connect_timeout
+                )
             except FetchError as exc:
                 if exc.kind not in ("http_5xx", "timeout", "connect"):
                     raise

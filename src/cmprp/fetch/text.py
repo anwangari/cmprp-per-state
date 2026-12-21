@@ -1,5 +1,6 @@
 """Turn HTML or PDF bytes into clean text, and list linked PDFs."""
 
+import codecs
 import re
 from io import BytesIO
 from urllib.parse import urldefrag, urljoin, urlparse
@@ -59,17 +60,16 @@ META_CHARSET = re.compile(
 
 
 def decode_html(body: bytes, header_charset: str | None) -> str:
-    """Declared charset (header, then <meta>), else UTF-8 with replacement."""
-    candidates = [header_charset]
+    """Declared charset (header, then <meta>), else UTF-8. Bad bytes become U+FFFD."""
     meta = META_CHARSET.search(body[:4096])
-    candidates.append(meta.group(1).decode("ascii") if meta else None)
-    for name in candidates:
+    for name in (header_charset, meta.group(1).decode("ascii") if meta else None):
         if not name:
             continue
         try:
-            return body.decode(name)
-        except (LookupError, UnicodeDecodeError):
+            codecs.lookup(name)
+        except LookupError:
             continue
+        return body.decode(name, errors="replace")
     return body.decode("utf-8", errors="replace")
 
 
@@ -82,6 +82,8 @@ def html_to_text(html: str) -> str:
     soup = BeautifulSoup(html, "html.parser")
     for tag in soup.find_all(DROP_TAGS):
         tag.decompose()
+    for tag in soup.find_all(attrs={"hidden": True}):
+        tag.decompose()
     for tag in soup.find_all(BLOCK_TAGS):
         tag.insert_before(BLOCK)
         tag.insert_after(BLOCK)
@@ -89,10 +91,22 @@ def html_to_text(html: str) -> str:
 
 
 def linked_pdfs(html: str, base_url: str) -> list[str]:
+    soup = BeautifulSoup(html, "html.parser")
+    base = base_url
+    base_tag = soup.find("base", href=True)
+    if base_tag:
+        try:
+            base = urljoin(base_url, base_tag["href"].strip())
+        except ValueError:
+            pass
     seen: dict[str, None] = {}
-    for a in BeautifulSoup(html, "html.parser").find_all("a", href=True):
-        url, _ = urldefrag(urljoin(base_url, a["href"].strip()))
-        if urlparse(url).path.lower().endswith(".pdf"):
+    for a in soup.find_all("a", href=True):
+        try:
+            url, _ = urldefrag(urljoin(base, a["href"].strip()))
+            is_pdf = urlparse(url).path.lower().endswith(".pdf")
+        except ValueError:
+            continue
+        if is_pdf:
             seen.setdefault(url)
     return list(seen)
 

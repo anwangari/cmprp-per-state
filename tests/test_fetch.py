@@ -1,5 +1,6 @@
 import json
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -53,7 +54,7 @@ def test_result_fields(srv, snap):
     assert r.url == srv.url("/basic") == r.final_url
     assert r.content_type == "text/html"
     assert r.method == "http"
-    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", r.fetched_at)
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z", r.fetched_at)
     assert len(r.sha256) == 64
     assert isinstance(r.snapshot_path, Path)
 
@@ -151,16 +152,21 @@ def test_renderer_failure_leaves_thin_page_empty(srv, snap):
 @pytest.mark.browser
 def test_real_browser_renders_js_shell(srv, snap):
     pytest.importorskip("playwright")
-    from cmprp.fetch import render_with_browser
+    from playwright.sync_api import sync_playwright
 
-    try:
-        render_with_browser("about:blank")
-    except Exception as exc:  # noqa: BLE001 - any launch failure means no Chromium
-        pytest.skip(f"chromium unavailable: {exc}")
+    with sync_playwright() as p:
+        if not Path(p.chromium.executable_path).exists():
+            pytest.skip("chromium not installed")
     srv.file("/js", "js_shell.html", HTML)
     r = get(srv, "/js", snap)
-    assert r.method == "browser"
+    assert r.method == "browser" and r.final_url == srv.url("/js")
     assert "Applications open each spring" in r.text
+    raw = (r.snapshot_path / "page.html").read_bytes()
+    assert raw == (FIXTURES / "js_shell.html").read_bytes()
+    assert (
+        b"Applications open each spring"
+        in (r.snapshot_path / "rendered.html").read_bytes()
+    )
 
 
 # --- PDFs --------------------------------------------------------------------
@@ -241,6 +247,26 @@ def test_body_read_stops_at_limit_plus_one():
         fetch_mod.http.read_limited(chunks(), 250, "u", deadline=None)
     assert info.value.kind == "too_large"
     assert len(seen) == 3  # stops on the chunk that passes 250 bytes
+
+
+def test_cap_boundary_exact():
+    read = fetch_mod.http.read_limited
+    assert read([b"x" * 250], 250, "u", None) == b"x" * 250
+    assert read([b"x" * 100, b"x" * 150], 250, "u", None) == b"x" * 250
+    with pytest.raises(FetchError) as info:
+        read([b"x" * 251], 250, "u", None)
+    assert info.value.kind == "too_large"
+    with pytest.raises(FetchError):
+        read([b"x" * 200, b"x" * 51], 250, "u", None)
+
+
+def test_http_body_exactly_at_cap_ok_and_one_over_fails(srv, snap, monkeypatch):
+    html = b"<p>" + b"word " * 100 + b"</p>"
+    monkeypatch.setattr(fetch_mod.http, "MAX_HTML_BYTES", len(html))
+    srv.routes["/at"] = Route(html, headers={"Content-Type": HTML})
+    srv.routes["/over"] = Route(html + b" ", headers={"Content-Type": HTML})
+    assert get(srv, "/at", snap).method == "http"
+    assert err(srv, "/over", snap).kind == "too_large"
 
 
 # --- Redirects and status ----------------------------------------------------
@@ -328,20 +354,30 @@ def test_timeout_hit_three_times(srv, snap):
 
 def test_total_timeout_per_attempt(srv, snap):
     srv.routes["/slow"] = Route(b"x", delay=0.6)
+    start = time.monotonic()
     e = err(srv, "/slow", snap, total_timeout=0.2, read_timeout=5)
     assert e.kind == "timeout"
+    assert time.monotonic() - start < 1.0  # 3 attempts x 0.2 s, not 3 x 0.6 s
 
 
-def test_connect_error_retried_then_raised(snap):
+def test_connect_error_retried_then_raised(snap, monkeypatch):
     import socket
 
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]
     s.close()
+    calls: list[int] = []
+    real = fetch_mod.http._attempt
+
+    def counting(*a, **kw):
+        calls.append(1)
+        return real(*a, **kw)
+
+    monkeypatch.setattr(fetch_mod.http, "_attempt", counting)
     with pytest.raises(FetchError) as info:
         fetch_page(f"http://127.0.0.1:{port}/", snapshot_dir=snap, backoff=(0, 0))
-    assert info.value.kind == "connect"
+    assert info.value.kind == "connect" and len(calls) == 3
 
 
 # --- Snapshots ---------------------------------------------------------------
@@ -352,7 +388,8 @@ def test_snapshot_written(srv, snap):
 
     r = get(srv, "/basic", snap)
     key = hashlib.sha256(srv.url("/basic").encode()).hexdigest()
-    assert r.snapshot_path == snap / key / r.fetched_at
+    assert r.snapshot_path.parent == snap / key
+    assert r.snapshot_path.name.startswith(r.fetched_at + "-")
     assert (r.snapshot_path / "page.html").read_bytes() == (
         FIXTURES / "basic.html"
     ).read_bytes()
@@ -403,3 +440,150 @@ def test_copy_snapshot_rejects_path_names(srv, snap, tmp_path):
     r = get(srv, "/basic", snap)
     with pytest.raises(ValueError):
         copy_snapshot_to_fixture(r.snapshot_path, "../x", fixtures_dir=tmp_path)
+
+
+# --- Review round 1 ----------------------------------------------------------
+
+
+def test_sniff_buffers_four_bytes_across_chunks():
+    head, rest = fetch_mod.http.split_head(iter([b"%P", b"D", b"F-1.4", b"tail"]), 4)
+    assert head == b"%PDF-1.4" and list(rest) == [b"tail"]
+
+
+def test_sniff_short_body_returns_what_exists():
+    head, rest = fetch_mod.http.split_head(iter([b"%P"]), 4)
+    assert head == b"%P" and list(rest) == []
+
+
+def test_pdf_signature_split_across_writes(srv, snap):
+    pdf = (FIXTURES / "sample.pdf").read_bytes()
+    srv.routes["/split"] = Route(pdf, headers={"Content-Type": "text/html"}, split_at=2)
+    r = get(srv, "/split", snap)
+    assert r.method == "pdf" and "Applications are due" in r.text
+
+
+def test_valid_charset_kept_when_one_byte_undecodable(srv, snap):
+    body = (
+        b"<html><body><p>"
+        + "It’s a grant — really. ".encode("cp1252") * 20
+        + b"bad\x81byte</p>"
+    )
+    srv.routes["/mixed"] = Route(
+        body, headers={"Content-Type": "text/html; charset=windows-1252"}
+    )
+    t = get(srv, "/mixed", snap).text
+    assert "It’s a grant — really." in t and "\ufffd" in t
+
+
+def test_hidden_attribute_text_does_not_count(srv, snap):
+    page = (
+        "<html><body><p>Short.</p><div hidden>"
+        + "secret hidden words. " * 30
+        + "</div></body></html>"
+    )
+    srv.routes["/hid"] = Route(page.encode(), headers={"Content-Type": HTML})
+    calls: list[str] = []
+    rendered = (FIXTURES / "shell_rendered.html").read_text()
+    r = get(srv, "/hid", snap, renderer=fake_renderer(rendered, calls))
+    assert calls and r.method == "browser" and "secret hidden" not in r.text
+    assert "secret hidden" not in html_text("<p>x</p><div hidden>secret hidden</div>")
+
+
+def html_text(html: str) -> str:
+    from cmprp.fetch.text import html_to_text
+
+    return html_to_text(html)
+
+
+def test_base_href_used_for_pdf_links_and_bad_href_skipped():
+    from cmprp.fetch.text import linked_pdfs
+
+    html = '<base href="https://example.org/docs/"><a href="a.pdf">a</a><a href="http://[bad.pdf">b</a>'
+    assert linked_pdfs(html, "https://example.org/page") == [
+        "https://example.org/docs/a.pdf"
+    ]
+
+
+def test_render_404_is_rejected(srv, snap):
+    from cmprp.fetch.render import Rendered
+
+    srv.file("/thin", "thin.html", HTML)
+    html = (FIXTURES / "shell_rendered.html").read_text()
+    e = err(srv, "/thin", snap, renderer=lambda u: Rendered(html, u, 404))
+    assert e.kind == "empty"
+
+
+def test_render_final_url_used_for_result_and_links(srv, snap):
+    from cmprp.fetch.render import Rendered
+
+    srv.file("/thin", "thin.html", HTML)
+    html = (FIXTURES / "shell_rendered.html").read_text() + '<a href="x.pdf">x</a>'
+    r = get(
+        srv,
+        "/thin",
+        snap,
+        renderer=lambda u: Rendered(html, "https://example.org/a/b", 200),
+    )
+    assert r.method == "browser" and r.final_url == "https://example.org/a/b"
+    assert r.linked_pdfs == ["https://example.org/a/x.pdf"]
+
+
+def test_browser_snapshot_keeps_raw_and_rendered(srv, snap, tmp_path):
+    from cmprp.fetch.snapshot import fixture_html
+
+    srv.file("/shell", "shell.html", HTML)
+    rendered = (FIXTURES / "shell_rendered.html").read_text()
+    r = get(srv, "/shell", snap, renderer=fake_renderer(rendered))
+    assert (r.snapshot_path / "page.html").read_bytes() == (
+        FIXTURES / "shell.html"
+    ).read_bytes()
+    assert (r.snapshot_path / "rendered.html").read_bytes() == rendered.encode("utf-8")
+    dest = copy_snapshot_to_fixture(r.snapshot_path, "b", fixtures_dir=tmp_path)
+    assert sorted(p.name for p in dest.iterdir()) == [
+        "meta.json",
+        "page.html",
+        "rendered.html",
+        "text.txt",
+    ]
+    assert fixture_html(dest) == rendered.encode("utf-8")
+
+
+def test_http_snapshot_has_no_rendered_file(srv, snap):
+    assert not (get(srv, "/basic", snap).snapshot_path / "rendered.html").exists()
+
+
+def test_snapshots_never_overwrite(srv, snap, monkeypatch):
+    monkeypatch.setattr(fetch_mod, "_now", lambda: "2026-01-01T00:00:00.000000Z")
+    srv.routes["/v"] = Route(
+        lambda n: b"<p>" + (b"version %d words. " % n) * 40 + b"</p>",
+        headers={"Content-Type": HTML},
+    )
+    a, b = get(srv, "/v", snap), get(srv, "/v", snap)
+    assert a.snapshot_path != b.snapshot_path
+    assert "version 1" in (a.snapshot_path / "text.txt").read_text()
+    assert "version 2" in (b.snapshot_path / "text.txt").read_text()
+
+
+def test_identical_content_same_instant_still_distinct(srv, snap, monkeypatch):
+    monkeypatch.setattr(fetch_mod, "_now", lambda: "2026-01-01T00:00:00.000000Z")
+    a, b = get(srv, "/basic", snap), get(srv, "/basic", snap)
+    assert a.snapshot_path != b.snapshot_path and b.snapshot_path.exists()
+
+
+def test_snapshot_write_failure_is_fetch_error(srv, tmp_path):
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    e = err(srv, "/basic", blocker)
+    assert e.kind == "snapshot_write" and e.url == srv.url("/basic")
+
+
+def test_render_failure_log_has_no_url(srv, snap, caplog):
+    srv.file("/thin", "thin.html", HTML)
+
+    def boom(url: str) -> str:
+        raise RuntimeError(f"failed {url}")
+
+    with caplog.at_level("DEBUG", logger="cmprp"):
+        err(srv, "/thin", snap, renderer=boom)
+    records = [r for r in caplog.records if r.name.startswith("cmprp")]
+    assert records and all("127.0.0.1" not in r.getMessage() for r in records)

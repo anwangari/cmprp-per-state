@@ -9,11 +9,11 @@ from pathlib import Path
 
 from . import http
 from .errors import FetchError
-from .render import render_with_browser
+from .render import Rendered, render_with_browser
 from .snapshot import (
     DEFAULT_SNAPSHOT_DIR,
     copy_snapshot_to_fixture,
-    snapshot_folder,
+    new_snapshot_folder,
     write_snapshot,
 )
 from .text import decode_html, html_to_text, linked_pdfs, pdf_to_text
@@ -43,19 +43,29 @@ class PageResult:
     linked_pdfs: list[str]
 
 
-def _render(renderer: Callable[[str], str], url: str) -> str | None:
+def _now() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def _render(renderer: Callable[[str], str | Rendered], url: str) -> Rendered | None:
+    """Run the renderer; any failure keeps the HTTP text. Logs no URL (may hold personal data)."""
     try:
-        return renderer(url)
-    except Exception as exc:  # noqa: BLE001 - browser missing or crashed: keep HTTP text
-        log.warning("render failed for %s: %s", url, exc)
+        out = renderer(url)
+    except Exception as exc:  # noqa: BLE001 - browser missing or crashed
+        log.warning("render failed: %s", type(exc).__name__)
         return None
+    rendered = out if isinstance(out, Rendered) else Rendered(out)
+    if rendered.status is not None and rendered.status >= 400:
+        log.warning("render rejected: status %s", rendered.status)
+        return None
+    return rendered
 
 
 def fetch_page(
     url: str,
     *,
     snapshot_dir: Path | None = None,
-    renderer: Callable[[str], str] | None = render_with_browser,
+    renderer: Callable[[str], str | Rendered] | None = render_with_browser,
     backoff: Sequence[float] = http.BACKOFF,
     connect_timeout: float = http.CONNECT_TIMEOUT,
     read_timeout: float = http.READ_TIMEOUT,
@@ -69,9 +79,11 @@ def fetch_page(
         read_timeout=read_timeout,
         total_timeout=total_timeout,
     )
-    raw, raw_name, links = dl.body, "page.html", []
+    raw_name = "page.pdf" if dl.is_pdf else "page.html"
+    files = {raw_name: dl.body}
+    final_url, links = dl.final_url, []
     if dl.is_pdf:
-        method, text, raw_name = "pdf", pdf_to_text(dl.body, url), "page.pdf"
+        method, text = "pdf", pdf_to_text(dl.body, url)
         if not text:
             raise FetchError("empty", url)
     else:
@@ -79,17 +91,19 @@ def fetch_page(
         method, text = "http", html_to_text(html)
         if len(text) < MIN_TEXT_CHARS and renderer is not None:
             rendered = _render(renderer, dl.final_url)
-            rendered_text = html_to_text(rendered) if rendered else ""
-            if len(rendered_text) > len(text):
-                method, text, html = "browser", rendered_text, rendered or ""
-                raw = html.encode("utf-8")
+            rendered_text = html_to_text(rendered.html) if rendered else ""
+            if rendered and len(rendered_text) > len(text):
+                method, text, html = "browser", rendered_text, rendered.html
+                final_url = rendered.final_url or final_url
+                files["rendered.html"] = html.encode("utf-8")
         if len(text) < MIN_TEXT_CHARS:
             raise FetchError("empty", url)
-        links = linked_pdfs(html, dl.final_url)
-    fetched_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        links = linked_pdfs(html, final_url)
+    files["text.txt"] = text.encode("utf-8")
+    fetched_at = _now()
     result = PageResult(
         url=url,
-        final_url=dl.final_url,
+        final_url=final_url,
         content_type=dl.content_type,
         method=method,
         text=text,
@@ -98,9 +112,14 @@ def fetch_page(
         snapshot_path=Path(),
         linked_pdfs=links,
     )
-    folder = snapshot_folder(snapshot_dir or DEFAULT_SNAPSHOT_DIR, url, fetched_at)
-    result.snapshot_path = folder
-    meta = {k: v for k, v in asdict(result).items() if k != "text"}
-    meta["snapshot_path"] = str(folder)
-    write_snapshot(folder, raw, raw_name, text, meta)
+    try:
+        folder = new_snapshot_folder(
+            snapshot_dir or DEFAULT_SNAPSHOT_DIR, url, fetched_at, dl.body
+        )
+        result.snapshot_path = folder
+        meta = {k: v for k, v in asdict(result).items() if k != "text"}
+        meta["snapshot_path"] = str(folder)
+        write_snapshot(folder, files, meta)
+    except OSError as exc:
+        raise FetchError("snapshot_write", url) from exc
     return result

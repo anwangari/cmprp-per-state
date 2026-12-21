@@ -10,6 +10,7 @@ KINDS = (
     "too_large",
     "empty",
     "pdf_parse",
+    "snapshot_write",
 )
 
 

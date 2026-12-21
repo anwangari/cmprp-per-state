@@ -18,7 +18,9 @@ KEYS = {
 }
 
 
-def run(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def run(
+    tmp_path: Path, *args: str, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     exe = Path(sys.executable).parent / "cmprp"
     return subprocess.run(
         [str(exe), "fetch", *args],
@@ -26,6 +28,7 @@ def run(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
         text=True,
         cwd=tmp_path,
         check=False,
+        env=env,
     )
 
 
@@ -64,3 +67,25 @@ def test_help_still_lists_fetch(tmp_path: Path) -> None:
 
 def test_fixtures_exist() -> None:
     assert (FIXTURES / "basic.html").exists()
+
+
+def test_cli_snapshot_write_error(server: FixtureServer, tmp_path: Path) -> None:
+    server.file("/basic", "basic.html", "text/html; charset=utf-8")
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    result = run(tmp_path, server.url("/basic"), "--snapshot-dir", str(blocker))
+    assert result.returncode == 1
+    assert json.loads(result.stderr)["error"] == "snapshot_write"
+
+
+def test_cli_stderr_is_one_json_when_render_unavailable(
+    server: FixtureServer, tmp_path: Path
+) -> None:
+    import os
+
+    server.file("/thin", "thin.html", "text/html; charset=utf-8")
+    env = {**os.environ, "PLAYWRIGHT_BROWSERS_PATH": str(tmp_path / "none")}
+    result = run(tmp_path, server.url("/thin"), env=env)
+    assert result.returncode == 1
+    assert result.stderr.count("\n") == 1
+    assert json.loads(result.stderr) == {"error": "empty", "url": server.url("/thin")}
