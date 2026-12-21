@@ -1,9 +1,9 @@
 # Review prompt template
 
-Fill the placeholders, save as `prompt.md`, run from the repo root:
+Fill the placeholders and save as `prompt.md`. Replace each `NN` with the issue number and run from the repo root.
 
 ```bash
-codex exec -C ../cmprp-bNN -s read-only - < prompt.md
+memrun --no-wait --key review --issue NN --role reviewer --provider codex -- codex exec -C ../cmprp-bNN -s read-only - < prompt.md
 ```
 
 ---
@@ -18,7 +18,7 @@ You are the Code Reviewer. Follow `docs/roles/reviewer.md`. Change nothing.
 
 **Decisions already made (do not reopen):** {decisions}
 
-**Focus (include data spot-checks from `docs/roles/qa.md` when extraction or data changed):** {focus}
+**Focus (include all checks from `docs/roles/qa.md` when extraction or built data changes):** {focus}
 
 **Earlier findings (round 2+ only):** {earlier_findings}
 
@@ -34,6 +34,16 @@ Only blocker and major fail the PR. Do not report a hardening idea as major.
 
 - Round 1: the whole diff in {range}.
 - Round 2+: only the fix commits in {range} and regressions they cause. A new finding must be in changed lines or be a blocker. Do not re-raise a finding the fix resolved or a decision listed above.
+
+## Data QA
+
+When extraction or built data changes, run all checks in `docs/roles/qa.md`.
+
+- Run the tests and the changed step on fixtures. Rerun with the same input and compare outputs.
+- Check columns, types and allowed values against `docs/DATA_DICTIONARY.md`.
+- For at least three states, including an awkward one, compare every amount, date and contact with the source page. Verify each quote appears there and supports the value.
+- Check for missing grants, rules or deadlines and for named staff, personal emails or direct lines.
+- Report differences as specified in `docs/roles/qa.md`. Mark anything you could not check as NOT CHECKED.
 
 ## Output
 

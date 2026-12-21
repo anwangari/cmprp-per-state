@@ -29,9 +29,9 @@ Only Tier 2 gets `BLOCKED_HUMAN`. Details in `docs/process.md`.
 
 - Reviewer labels findings blocker, major or minor; only blocker and major fail a PR.
 - Round 2+ reviews only fix commits and regressions.
-- Minor and out-of-scope findings become follow-up issues.
+- Minor and out-of-scope findings become follow-up issues. They never block a merge.
 - If fixes keep adding recovery or hardening code, the orchestrator simplifies the design.
-- After round 3 the builder moves up one model tier for one round. Then merge with follow-ups, unless a blocker remains; that goes to the operator.
+- If round 3 fails, raise the builder by one model tier (maximum Tier 3) for one final round. Merge only on PASS with no blocker or major finding. Send any unresolved blocker or major to the operator via the queue with a recommendation.
 
 The prompt is `docs/templates/review_prompt.md`.
 
@@ -42,7 +42,7 @@ Three ordered tiers are mapped to each provider's model IDs in configuration, no
 - Tier 2 (default builder): most building.
 - Tier 3 (strongest): systems and concurrency work and the first escalation after round 3.
 
-The Reviewer runs on a provider different from the builder. The separate QA agent is dropped; its checks move into the review prompt.
+The Reviewer runs on a provider different from the builder. If only one provider is available, use a fresh session and say so on the issue. The Reviewer takes over all checks in `docs/roles/qa.md` when extraction or built data changes.
 
 ### 4. Operator queue
 
@@ -53,5 +53,5 @@ One pinned issue, "Operator queue", lists every Tier 1 and Tier 2 item with its 
 - The loop keeps running past decisions the operator does not need to make. The cost is more orchestrator judgment; the `Decision:` comments make it auditable and reversible.
 - A Tier 1 default may be overturned after downstream work built on it. That work is redone; the gate bounds the damage to unmerged branches.
 - Review ends in a bounded number of rounds. Minor findings accumulate as follow-up issues and need grooming.
-- Without QA, data spot-checks depend on the review prompt's `{focus}` and on the configured Reviewer doing them.
+- The Reviewer must report any QA checks left undone as NOT CHECKED.
 - Systems issues need explicit out-of-scope failure modes (`docs/roles/pm.md`), or "done" has no boundary.
