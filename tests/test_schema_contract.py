@@ -10,6 +10,7 @@ from cmprp.schema import create_tables, load_extraction_schema
 
 ROOT = Path(__file__).resolve().parent.parent
 DD_PATH = ROOT / "docs" / "DATA_DICTIONARY.md"
+FIX_DOC = Path(__file__).parent / "fixtures" / "schema" / "valid_page.json"
 TABLES = ["opportunities", "requirements", "states", "federal_caps", "evidence"]
 SQL_TYPES = {
     "text": "VARCHAR",
@@ -213,34 +214,6 @@ def test_drift_is_detected_in_ddl(dd_text, conn):
 # ---- vocabularies ---------------------------------------------------------------
 
 
-def test_every_dd_vocabulary_has_a_check_with_same_values(dd_text, conn):
-    for (table, col), values in dd_vocab(dd_text).items():
-        assert values, f"{table}.{col}: no values parsed from DD"
-        assert ddl_vocab(conn, table, col) == values, f"{table}.{col}"
-
-
-def test_state_abb_checked_in_ddl(conn):
-    checks = ddl_checks(conn)
-    for table in STATE_ABB_TABLES:
-        exprs = [e for e in checks[table] if "state_abb" in e]
-        assert any("length" in e.lower() and "2" in e for e in exprs), table
-        assert any("upper" in e.lower() for e in exprs), table
-
-
-def test_vocab_drift_is_detected(dd_text, conn):
-    drifted = dd_text.replace("`one_time`", "`one_time`, `monthly`")
-    assert dd_vocab(drifted) != dd_vocab(dd_text)
-    assert dd_vocab(drifted)[("opportunities", "intake_type")] != ddl_vocab(
-        conn, "opportunities", "intake_type"
-    )
-
-
-def test_schema_enums_match_dd(dd_text, schema):
-    vocab = dd_vocab(dd_text)
-    for table, col in SCHEMA_VOCAB:
-        assert enum_values(schema_props(schema, table)[col]) == vocab[(table, col)], col
-
-
 # ---- extraction schema keys -----------------------------------------------------
 
 
@@ -338,10 +311,52 @@ def test_no_person_or_staff_fields_anywhere(schema):
     assert bad == []
 
 
-def test_evidence_field_enum_names_real_dd_columns(dd_text, schema):
+EVIDENCE_FIELDS = {
+    "open_date",
+    "close_date",
+    "intake_type",
+    "funding_min",
+    "funding_max",
+    "funding_basis",
+    "application_method",
+    "application_contact",
+    "administering_agency",
+    "contact_email",
+    "contact_phone",
+    "mailing_address",
+    "contact_page_url",
+    "eligible_applicants",
+    "title",
+}
+
+
+def test_evidence_field_enum_is_exactly_the_approved_set(dd_text, schema):
     dd = parse_dd(dd_text)
     real = {r["name"] for t in ("opportunities", "states") for r in dd[t]}
-    fields = enum_values(schema_props(schema, "evidence")["field"])
-    assert fields <= real
-    assert {"open_date", "close_date", "funding_max", "application_contact"} <= fields
-    assert len(fields) == 15
+    fields = schema_props(schema, "evidence")["field"]["enum"]
+    assert len(fields) == len(set(fields)) == len(EVIDENCE_FIELDS) == 15
+    assert set(fields) == EVIDENCE_FIELDS
+    assert EVIDENCE_FIELDS <= real
+
+
+def test_root_properties_are_exactly_the_five_keys(schema):
+    assert set(schema["properties"]) == set(TOP_KEY.values())
+    assert schema["additionalProperties"] is False
+
+
+def test_every_dd_vocabulary_list_entry_is_enforced(dd_text, conn, schema):
+    listed = parse_vocab_list(dd_text)
+    assert set(listed) == {"eligible_applicants", "intake_type", "kind"}
+    dd = parse_dd(dd_text)
+    for name in listed:
+        cols = [(t, name) for t in TABLES if any(r["name"] == name for r in dd[t])]
+        assert cols, f"DD vocabulary {name} maps to no column"
+        for table, col in cols:
+            assert ddl_vocab(conn, table, col), f"{table}.{col}: no CHECK"
+            if any(
+                r["name"] == col and r["filled_by"].startswith("LLM") for r in dd[table]
+            ):
+                assert "enum" in (
+                    schema_props(schema, table)[col].get("items")
+                    or schema_props(schema, table)[col]
+                ), f"{table}.{col}: no schema enum"

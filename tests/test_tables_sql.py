@@ -69,6 +69,8 @@ def test_status_pending_rejected(conn):
         ("review_status", "approved"),
         ("state_abb", "ky"),
         ("state_abb", "KEN"),
+        ("state_abb", "1?"),
+        ("eligible_applicants", ["qio", None]),
         ("eligible_applicants", ["nonprofit", "bogus"]),
     ],
 )

@@ -3,11 +3,11 @@
 
 CREATE TABLE IF NOT EXISTS opportunities (
     opportunity_id VARCHAR PRIMARY KEY,
-    state_abb VARCHAR CHECK (length(state_abb) = 2 AND state_abb = upper(state_abb)),
+    state_abb VARCHAR CHECK (regexp_full_match(state_abb, '[A-Z]{2}')),
     state_name VARCHAR,
     title VARCHAR,
     administering_agency VARCHAR,
-    eligible_applicants VARCHAR[] CHECK (list_has_all(['nursing_facility', 'resident_or_family_council', 'ombudsman_program', 'nonprofit', 'academic_institution', 'qio', 'government_agency', 'other'], eligible_applicants)),
+    eligible_applicants VARCHAR[] CHECK (list_has_all(['nursing_facility', 'resident_or_family_council', 'ombudsman_program', 'nonprofit', 'academic_institution', 'qio', 'government_agency', 'other'], eligible_applicants) AND len(eligible_applicants) = list_aggregate(eligible_applicants, 'count')),
     intake_type VARCHAR CHECK (intake_type IN ('rolling', 'annual_cycle', 'recurring_windows', 'one_time')),
     open_date DATE,
     close_date DATE,
@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS opportunities (
 CREATE TABLE IF NOT EXISTS requirements (
     requirement_id VARCHAR PRIMARY KEY,
     opportunity_id VARCHAR,
-    state_abb VARCHAR CHECK (length(state_abb) = 2 AND state_abb = upper(state_abb)),
+    state_abb VARCHAR CHECK (regexp_full_match(state_abb, '[A-Z]{2}')),
     scope VARCHAR CHECK (scope IN ('federal', 'state')),
     kind VARCHAR CHECK (kind IN ('eligibility', 'allowable_use', 'unallowable_use', 'required_document', 'submission_rule', 'budget_rule', 'reporting', 'other')),
     requirement VARCHAR,
@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS requirements (
 );
 
 CREATE TABLE IF NOT EXISTS states (
-    state_abb VARCHAR PRIMARY KEY CHECK (length(state_abb) = 2 AND state_abb = upper(state_abb)),
+    state_abb VARCHAR PRIMARY KEY CHECK (regexp_full_match(state_abb, '[A-Z]{2}')),
     state_name VARCHAR,
     has_public_page BOOLEAN,
     program_page_url VARCHAR,
