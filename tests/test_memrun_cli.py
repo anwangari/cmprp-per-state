@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import time
+from contextlib import ExitStack
 from pathlib import Path
 
 import pytest
@@ -366,6 +367,59 @@ def test_leftover_guard_state_halts_before_launch(tmp_path: Path) -> None:
     report = (deps.state.root / "reports" / "guard-halted.md").read_text()
     assert "interrupted" in report and "old" in report
     assert lines(deps)[-1]["status"] == "not_started"
+
+
+@pytest.mark.parametrize("busy_high", [False, True], ids=["low-memory", "busy-high"])
+@pytest.mark.parametrize(
+    ("mode", "dies_on_retry"),
+    [("--wait", False), ("--wait", True), ("--no-wait", False)],
+)
+def test_denied_admission_halts_for_dead_guard(
+    tmp_path: Path, busy_high: bool, mode: str, dies_on_retry: bool
+) -> None:
+    from cmprp.locks import high_lock, try_lock
+
+    deps = make_deps(tmp_path, available=16 * GIB if busy_high else GIB)
+    state = deps.state
+    scope = add_scope(deps.cgroup_root, "old", GIB, frozen=True)
+    (scope / "cgroup.freeze").write_text("1")
+    state.save_guard({"run_id": "old", "action": "frozen"})
+    saved = state.guard_file.read_bytes()
+    deps.signal = lambda *_: pytest.fail("signalled frozen run")
+    fake_sleep = deps.clock.sleep
+
+    with ExitStack() as stack:
+        if busy_high:
+            state.append(rec("k", "guard"))
+            stack.enter_context(high_lock(state.root, env={}))
+        before = len(lines(deps))
+        holder = stack.enter_context(ExitStack())
+        if dies_on_retry:
+            fd = try_lock(state.guard_lock)
+            assert fd is not None
+            holder.callback(os.close, fd)
+
+        def sleep(seconds: float) -> None:
+            assert dies_on_retry and not deps.clock.sleeps, "slept after guard died"
+            assert not state.paused.exists()
+            fake_sleep(seconds)
+            holder.close()
+
+        deps.clock.sleep = sleep
+        assert run(deps, mode, "--key", "k", "--", "x") == 75
+
+    assert deps.clock.sleeps == ([CFG.poll_seconds] if dies_on_retry else [])
+    assert deps.launch.calls == []
+    (line,) = lines(deps)[before:]
+    assert (line["status"], line["exit"], line["killed"]) == ("not_started", 75, False)
+    assert state.paused.exists()
+    assert "old" in (state.root / "reports" / "guard-halted.md").read_text()
+    assert state.guard_file.read_bytes() == saved
+    assert (scope / "cgroup.freeze").read_text() == "1"
+    assert not (scope / "cgroup.kill").exists()
+    fd = try_lock(state.guard_lock)
+    assert fd is not None
+    os.close(fd)
 
 
 def test_live_holder_state_does_not_block_launch(tmp_path: Path) -> None:

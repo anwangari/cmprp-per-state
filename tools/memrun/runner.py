@@ -76,15 +76,14 @@ def _admit(deps: Deps, job: Job, guard: Guard) -> Decision:
         decision = admit(
             deps.state, deps.config, available_bytes(deps.meminfo), job.key
         )
-        if decision.admitted:
-            return _recheck(deps, guard, decision)
-        if not job.wait or decision.reason == "paused":
+        decision = _recheck(deps, guard, decision)
+        if decision.admitted or not job.wait or decision.reason == "paused":
             return decision
         deps.clock.sleep(deps.config.poll_seconds)
 
 
 def _recheck(deps: Deps, guard: Guard, decision: Decision) -> Decision:
-    """Last check before launch, after high.lock: a dead guard's action halts."""
+    """Check for a dead guard before retry or return, after any high.lock acquisition."""
     guard.preflight()
     if not deps.state.paused.exists():
         return decision
