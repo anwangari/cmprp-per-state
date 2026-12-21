@@ -1,0 +1,16 @@
+{
+  "approved": false,
+  "expected": {
+    "opportunities": [],
+    "requirements": [],
+    "state": {
+      "agency": null,
+      "contact_email": null,
+      "contact_phone": null,
+      "mailing_address": null,
+      "contact_page_url": null
+    },
+    "evidence": [],
+    "federal_caps": []
+  }
+}

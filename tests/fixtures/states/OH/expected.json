@@ -1,0 +1,66 @@
+{
+  "approved": false,
+  "expected": {
+    "opportunities": [
+      {
+        "title": "Civil Money Penalty Reinvestment Program (CMP-RP), Nursing Facility Grant Program",
+        "administering_agency": "Ohio Department of Medicaid",
+        "eligible_applicants": null,
+        "intake_type": "annual_cycle",
+        "funding_min": null,
+        "funding_max": null,
+        "funding_basis": null,
+        "application_method": "online",
+        "application_contact": null
+      }
+    ],
+    "requirements": [
+      {
+        "kind": "required_document",
+        "requirement": "Ohio CMP Reinvestment Program Application Budget (xlsx. Format)",
+        "evidence_quote": "Ohio CMP Reinvestment Program Application Budget (xlsx. Format)"
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Letters of support (LOS) from all participating nursing facilities (pdf/docx format)",
+        "evidence_quote": "Letters of support (LOS) from all participating nursing facilities (pdf/docx format)"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "ODM will only accept applications and supporting documentation, including letters of support, through Alchemer",
+        "evidence_quote": "ODM will only accept applications and supporting documentation, including letters of support, through Alchemer"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Partial applications may be denied funding.",
+        "evidence_quote": "Partial applications may be denied funding."
+      }
+    ],
+    "state": {
+      "agency": "Ohio Department of Medicaid",
+      "contact_email": null,
+      "contact_phone": null,
+      "mailing_address": null,
+      "contact_page_url": null
+    },
+    "evidence": [
+      {
+        "field": "title",
+        "quote": "Civil Money Penalty Reinvestment Program (CMP-RP), Nursing Facility Grant Program"
+      },
+      {
+        "field": "administering_agency",
+        "quote": "The Ohio Department of Medicaid"
+      },
+      {
+        "field": "intake_type",
+        "quote": "at least one time per year, Ohio will solicit CMP-Reinvestment Program grant applications"
+      },
+      {
+        "field": "application_method",
+        "quote": "ODM will only accept applications and supporting documentation, including letters of support, through Alchemer"
+      }
+    ],
+    "federal_caps": []
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "content_type": "text/html",
+  "fetched_at": "2026-12-21T08:03:12.503703Z",
+  "final_url": "https://dphhs.mt.gov/SLTC/cmp/",
+  "linked_pdfs": [
+    "https://dphhs.mt.gov/assets/detd/QualifiedSignLanguageInterpreterList.pdf",
+    "https://www.cms.gov/files/document/2020-examples-allowable-uses-cmp-funds.pdf",
+    "https://dphhs.mt.gov/assets/sltc/CMP/ExamplesNonAllowableUsesCMPReinvestmentFunds.pdf",
+    "https://dphhs.mt.gov/assets/sltc/CMP/MT-CMP-Reinvestment-State-Plan.pdf",
+    "https://dphhs.mt.gov/assets/sltc/CMP/CMPRPApplicationHandbook1.pdf",
+    "https://dphhs.mt.gov/assets/sltc/CMP/YouthtoHelpSeniorsShareTheirStories.pdf",
+    "https://dphhs.mt.gov/assets/sltc/CMP/RemovesPressuretoRememberThroughStorytelling.pdf",
+    "https://dphhs.mt.gov/assets/sltc/CMP/ReducePolypharmacyinNursingHomes.pdf",
+    "https://mt.gov/1240-X06.pdf"
+  ],
+  "method": "http",
+  "sha256": "be553d4f4d4fdf06d78af169d6a3aa5d5ca5513a23ea98fecd54d5ab26ddb272",
+  "snapshot_path": "/tmp/claude-1000/s/213630705874/scratchpad/snaps/7ac9fc60f10821dbe94d735498afd3aebaf31fe075d9c187e359e372d1a0cc4d/2026-12-21T08:03:12.503703Z-d0caeff7",
+  "url": "https://dphhs.mt.gov/SLTC/cmp"
+}

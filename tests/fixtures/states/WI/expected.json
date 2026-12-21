@@ -1,0 +1,79 @@
+{
+  "approved": false,
+  "expected": {
+    "opportunities": [
+      {
+        "title": "Civil Money Penalty Reinvestment Program Nursing Home Grant Program",
+        "administering_agency": "Division of Quality Assurance",
+        "eligible_applicants": [
+          "nursing_facility",
+          "resident_or_family_council",
+          "government_agency",
+          "academic_institution",
+          "other"
+        ],
+        "intake_type": "rolling",
+        "funding_min": null,
+        "funding_max": null,
+        "funding_basis": null,
+        "application_method": "email",
+        "application_contact": "dhsdqacmprp@dhs.wisconsin.gov"
+      }
+    ],
+    "requirements": [
+      {
+        "kind": "required_document",
+        "requirement": "Prepare the required CMPRP budget spreadsheet with Wisconsin contract requirements in mind.",
+        "evidence_quote": "Prepare the required CMPRP budget spreadsheet with Wisconsin contract requirements in mind."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Complete applications must be received at least one month prior to a QAIC meeting in order to be considered by the committee",
+        "evidence_quote": "Complete applications must be received at least one month prior to a QAIC meeting in order to be considered by the committee"
+      },
+      {
+        "kind": "reporting",
+        "requirement": "CMPRP grant recipients will be required to make project reports to the committee at least every three months for the duration of the project, unless the committee decides otherwise.",
+        "evidence_quote": "CMPRP grant recipients will be required to make project reports to the committee at least every three months for the duration of the project, unless the committee decides otherwise."
+      }
+    ],
+    "state": {
+      "agency": "Division of Quality Assurance",
+      "contact_email": "dhsdqacmprp@dhs.wisconsin.gov",
+      "contact_phone": null,
+      "mailing_address": null,
+      "contact_page_url": null
+    },
+    "evidence": [
+      {
+        "field": "title",
+        "quote": "Division of Quality Assurance Civil Money Penalty Reinvestment Program Nursing Home Grant Program"
+      },
+      {
+        "field": "administering_agency",
+        "quote": "The Division of Quality Assurance (DQA) reviews the project proposal"
+      },
+      {
+        "field": "intake_type",
+        "quote": "Wisconsin accepts CMPRP grant applications throughout the year"
+      },
+      {
+        "field": "eligible_applicants",
+        "quote": "Examples of eligible organizations may include federally certified nursing homes, consumer advocacy organizations, resident or family councils, state agencies, and academic institutions."
+      },
+      {
+        "field": "application_method",
+        "quote": "Email complete applications to the Division of Quality Assurance Civil Money Penalty Reinvestment Program Nursing Home Grant Program at dhsdqacmprp@dhs.wisconsin.gov"
+      },
+      {
+        "field": "application_contact",
+        "quote": "dhsdqacmprp@dhs.wisconsin.gov"
+      },
+      {
+        "field": "contact_email",
+        "quote": "dhsdqacmprp@dhs.wisconsin.gov"
+      }
+    ],
+    "federal_caps": []
+  }
+}

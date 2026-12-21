@@ -1,0 +1,66 @@
+{
+  "approved": false,
+  "expected": {
+    "opportunities": [
+      {
+        "title": "North Dakota’s Civil Money Penalty Reinvestment Program (CMPRP)",
+        "administering_agency": "North Dakota Department of Health and Human Services",
+        "eligible_applicants": [
+          "nursing_facility",
+          "nonprofit",
+          "resident_or_family_council",
+          "academic_institution",
+          "other"
+        ],
+        "intake_type": "rolling",
+        "funding_min": null,
+        "funding_max": null,
+        "funding_basis": null,
+        "application_method": null,
+        "application_contact": null
+      }
+    ],
+    "requirements": [
+      {
+        "kind": "required_document",
+        "requirement": "Applicants are required to submit a detailed project description, measurable goals, a budget and letters of support from participating nursing facilities.",
+        "evidence_quote": "Applicants are required to submit a detailed project description, measurable goals, a budget and letters of support from participating nursing facilities."
+      },
+      {
+        "kind": "eligibility",
+        "requirement": "Projects must align with federal CMS guidelines",
+        "evidence_quote": "Projects must align with federal CMS guidelines"
+      }
+    ],
+    "state": {
+      "agency": "North Dakota Department of Health and Human Services",
+      "contact_email": "ndcmp@nd.gov",
+      "contact_phone": null,
+      "mailing_address": null,
+      "contact_page_url": null
+    },
+    "evidence": [
+      {
+        "field": "title",
+        "quote": "North Dakota’s Civil Money Penalty Reinvestment Program (CMPRP)"
+      },
+      {
+        "field": "administering_agency",
+        "quote": "Copyright 2026 North Dakota Department of Health and Human Services"
+      },
+      {
+        "field": "intake_type",
+        "quote": "accepts applications year-round"
+      },
+      {
+        "field": "eligible_applicants",
+        "quote": "Eligible applicants may include nursing homes, nonprofit organizations, resident and family councils, academic institutions and other entities partnering with North Dakota facilities."
+      },
+      {
+        "field": "contact_email",
+        "quote": "Additional questions and inquiries can be sent to ndcmp@nd.gov."
+      }
+    ],
+    "federal_caps": []
+  }
+}

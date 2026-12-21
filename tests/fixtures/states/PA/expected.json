@@ -1,0 +1,98 @@
+{
+  "approved": false,
+  "expected": {
+    "opportunities": [
+      {
+        "title": "Pennsylvania's Long-Term Care Grant Program",
+        "administering_agency": null,
+        "eligible_applicants": [
+          "nursing_facility",
+          "resident_or_family_council",
+          "government_agency",
+          "academic_institution",
+          "qio",
+          "other"
+        ],
+        "intake_type": "rolling",
+        "funding_min": null,
+        "funding_max": 6000,
+        "funding_basis": "facility",
+        "application_method": "email",
+        "application_contact": "ra-pwcmpgrants@pa.gov"
+      }
+    ],
+    "requirements": [
+      {
+        "kind": "required_document",
+        "requirement": "Itemized Excel budget sheet",
+        "evidence_quote": "Itemized Excel budget sheet"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Applications will not be accepted via fax or hardcopy.",
+        "evidence_quote": "Applications will not be accepted via fax or hardcopy."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Applications shall be limited to no more than 20 pages, including appendices and the actual CMP application form.",
+        "evidence_quote": "Applications shall be limited to no more than 20 pages, including appendices and the actual CMP application form."
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "General operations or administrative salaries;",
+        "evidence_quote": "General operations or administrative salaries;"
+      },
+      {
+        "kind": "reporting",
+        "requirement": "the grantee shall submit quarterly reports on the status of the project to the CMP grant committee",
+        "evidence_quote": "the grantee shall submit quarterly reports on the status of the project to the CMP grant committee"
+      }
+    ],
+    "state": {
+      "agency": "Department of Health",
+      "contact_email": "ra-pwcmpgrants@pa.gov",
+      "contact_phone": null,
+      "mailing_address": null,
+      "contact_page_url": null
+    },
+    "evidence": [
+      {
+        "field": "title",
+        "quote": "Pennsylvania's Long-Term Care Grant Program"
+      },
+      {
+        "field": "intake_type",
+        "quote": "applications will be accepted anytime throughout the year"
+      },
+      {
+        "field": "funding_max",
+        "quote": "Maximum project funding per nursing home per year: $6,000"
+      },
+      {
+        "field": "funding_basis",
+        "quote": "Maximum project funding per nursing home per year"
+      },
+      {
+        "field": "application_method",
+        "quote": "Applications must be submitted electronically to: ra-pwcmpgrants@pa.gov"
+      },
+      {
+        "field": "application_contact",
+        "quote": "Applications must be submitted electronically to: ra-pwcmpgrants@pa.gov"
+      },
+      {
+        "field": "contact_email",
+        "quote": "Completed applications may be submitted to the Office of Long-Term Living at RA-PWCMPGrants@pa.gov"
+      },
+      {
+        "field": "administering_agency",
+        "quote": "Long-Term Care Grant | Department of Health | Commonwealth of Pennsylvania"
+      },
+      {
+        "field": "eligible_applicants",
+        "quote": "Examples of eligible organizations, included but not limited to:"
+      }
+    ],
+    "federal_caps": []
+  }
+}

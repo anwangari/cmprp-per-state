@@ -61,9 +61,23 @@ def main(argv: list[str] | None = None) -> int:
         if name == "fetch":
             p.add_argument("url")
             p.add_argument("--snapshot-dir", type=Path, default=None)
+        if name == "eval":
+            p.add_argument("--predictions", type=Path, required=True)
+            p.add_argument("--report", type=Path, default=None)
+            p.add_argument("--fixtures", type=Path, default=None)
+            p.add_argument("--write-baseline", action="store_true")
     args = parser.parse_args(argv)
     if args.command == "fetch":
         return _fetch(args.url, args.snapshot_dir)
+    if args.command == "eval":
+        from .eval import DEFAULT_FIXTURES, run_eval
+
+        return run_eval(
+            args.predictions,
+            args.fixtures or DEFAULT_FIXTURES,
+            args.report,
+            args.write_baseline,
+        )
     print(f"{args.command}: not implemented", file=sys.stderr)
     return 1
 

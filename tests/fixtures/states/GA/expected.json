@@ -1,0 +1,97 @@
+{
+  "approved": false,
+  "expected": {
+    "opportunities": [
+      {
+        "title": "CMP REINVESTMENT FUNDS GRANT",
+        "administering_agency": "Healthcare Facility Regulation Division",
+        "eligible_applicants": [
+          "nursing_facility",
+          "academic_institution",
+          "government_agency",
+          "nonprofit",
+          "other"
+        ],
+        "intake_type": "recurring_windows",
+        "funding_min": null,
+        "funding_max": null,
+        "funding_basis": null,
+        "application_method": "email",
+        "application_contact": null
+      },
+      {
+        "title": "CMP REINVESTMENT FUNDS GRANT, EMERGENCY RESPONSE",
+        "administering_agency": "Healthcare Facility Regulation Division",
+        "eligible_applicants": [
+          "nursing_facility"
+        ],
+        "intake_type": null,
+        "funding_min": null,
+        "funding_max": null,
+        "funding_basis": null,
+        "application_method": "email",
+        "application_contact": null
+      }
+    ],
+    "requirements": [
+      {
+        "kind": "submission_rule",
+        "requirement": "All requests must be submitted electronically to [email protected] utilizing the CMP Funds Grant Application",
+        "evidence_quote": "All requests must be submitted electronically to [email protected] utilizing the CMP Funds Grant Application"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Submitted applications for projects that are planned over a continuous time period should not exceed 3 years (36) months.",
+        "evidence_quote": "Submitted applications for projects that are planned over a continuous time period should not exceed 3 years (36) months."
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "Pay for capital improvements to a nursing facility or to build a nursing facility.",
+        "evidence_quote": "Pay for capital improvements to a nursing facility or to build a nursing facility."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Signed attestation statement.",
+        "evidence_quote": "Signed attestation statement."
+      }
+    ],
+    "state": {
+      "agency": "Georgia Department of Community Health",
+      "contact_email": null,
+      "contact_phone": null,
+      "mailing_address": null,
+      "contact_page_url": null
+    },
+    "evidence": [
+      {
+        "field": "title",
+        "quote": "CMP REINVESTMENT FUNDS GRANT"
+      },
+      {
+        "field": "intake_type",
+        "quote": "January 1 - February 15"
+      },
+      {
+        "field": "intake_type",
+        "quote": "October 1 - November 15"
+      },
+      {
+        "field": "administering_agency",
+        "quote": "The Healthcare Facility Regulation Division (HFRD) is responsible for the oversight and administration of the Civil Money Penalty Reinvestment Program (CMPRP)"
+      },
+      {
+        "field": "application_method",
+        "quote": "Submit completed application electronically to"
+      },
+      {
+        "field": "eligible_applicants",
+        "quote": "Certified nursing facilities Academic or research institutions State, local, or tribal governments Profit or not-for-profit"
+      },
+      {
+        "field": "title",
+        "quote": "CMP REINVESTMENT FUNDS GRANT, EMERGENCY RESPONSE"
+      }
+    ],
+    "federal_caps": []
+  }
+}

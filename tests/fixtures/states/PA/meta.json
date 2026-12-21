@@ -1,0 +1,15 @@
+{
+  "content_type": "text/html",
+  "fetched_at": "2026-12-21T08:03:05.605315Z",
+  "final_url": "https://www.pa.gov/agencies/health/facilities/long-term-care-grant",
+  "linked_pdfs": [
+    "https://www.pa.gov/content/dam/copapwp-pagov/en/health/documents/topics/documents/facilities-and-licensing/CMPRP%20Application%20Form%20Template.pdf",
+    "https://www.pa.gov/content/dam/copapwp-pagov/en/health/documents/topics/documents/facilities-and-licensing/CMPRP%20Application%20Handbook.pdf",
+    "https://www.pa.gov/content/dam/copapwp-pagov/en/health/documents/topics/documents/facilities-and-licensing/LTC%20Application%20Addendum.pdf"
+  ],
+  "method": "http",
+  "redacted": "Replaced the governor surname in social media links.",
+  "sha256": "75bec0b08f8a44eb7c3b81a06cff074c49b9f8320a35a7eddca32a87cc706ebf",
+  "snapshot_path": "/tmp/claude-1000/s/213630705874/scratchpad/snaps/2d29d6f39f8b92d1ad2cd3363107c6e579afcfbf03a2586bc5a853966b8e4e04/2026-12-21T08:03:05.605315Z-e630cdd9",
+  "url": "https://www.pa.gov/agencies/health/facilities/long-term-care-grant.html"
+}
