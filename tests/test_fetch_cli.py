@@ -110,7 +110,11 @@ def test_quiet_pypdf_restores_level() -> None:
     from cmprp.cli import quiet_pypdf
 
     logger = logging.getLogger("pypdf")
+    old = logger.level
     logger.setLevel(logging.WARNING)
-    with quiet_pypdf():
-        assert logger.level == logging.CRITICAL
-    assert logger.level == logging.WARNING
+    try:
+        with quiet_pypdf():
+            assert logger.level == logging.CRITICAL
+        assert logger.level == logging.WARNING
+    finally:
+        logger.setLevel(old)

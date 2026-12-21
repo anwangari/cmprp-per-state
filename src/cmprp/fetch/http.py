@@ -3,10 +3,11 @@
 import socket
 import threading
 import time
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
 from itertools import chain
+from typing import Any
 from urllib.parse import urljoin
 
 import httpx
@@ -87,20 +88,17 @@ def _status_error(status: int, url: str) -> FetchError | None:
     return None
 
 
-def _abort(resp: httpx.Response) -> None:
-    """Wake a blocked read (shutdown on the socket), then close the response."""
+def _abort(sock: socket.socket) -> None:
+    """Wake a blocked read. HTTPX closes the connection on exit."""
     try:
-        stream = resp.extensions.get("network_stream")
-        sock = stream.get_extra_info("socket") if stream else None
-        if sock is not None:
-            sock.shutdown(socket.SHUT_RDWR)
-    except (OSError, AttributeError):
+        sock.shutdown(socket.SHUT_RDWR)
+    except OSError:
         pass
-    resp.close()
 
 
 def _attempt(
     client: httpx.Client,
+    sockets: list[socket.socket],
     url: str,
     total: float,
     read_timeout: float,
@@ -109,19 +107,27 @@ def _attempt(
     """One attempt. A timer armed before the first request closes whatever is open at the deadline."""
     deadline = time.monotonic() + total
     expired = threading.Event()
-    open_resp: list[httpx.Response] = []
+
+    def trace(event: str, info: dict[str, Any]) -> None:
+        # HTTPX exposes the socket before headers arrive, and replaces it on TLS.
+        if event.endswith((".connect_tcp.complete", ".start_tls.complete")):
+            sock = info["return_value"].get_extra_info("socket")
+            if sock is not None:
+                sockets.append(sock)
+                if expired.is_set():
+                    _abort(sock)
 
     def expire() -> None:
         expired.set()
-        for resp in open_resp:
-            _abort(resp)
+        for sock in sockets.copy():
+            _abort(sock)
 
     timer = threading.Timer(total, expire)
     timer.daemon = True
     timer.start()
     try:
         return _follow(
-            client, url, deadline, read_timeout, connect_timeout, expired, open_resp
+            client, url, deadline, read_timeout, connect_timeout, expired, trace
         )
     except FetchError:
         raise
@@ -131,6 +137,7 @@ def _attempt(
         raise
     finally:
         timer.cancel()
+        timer.join()
 
 
 def _follow(
@@ -140,7 +147,7 @@ def _follow(
     read_timeout: float,
     connect_timeout: float,
     expired: threading.Event,
-    open_resp: list[httpx.Response],
+    trace: Callable[[str, dict[str, Any]], None],
 ) -> Download:
     current, hops = url, 0
     while True:
@@ -150,10 +157,10 @@ def _follow(
         timeout = httpx.Timeout(
             min(read_timeout, remaining), connect=min(connect_timeout, remaining)
         )
-        with client.stream("GET", current, timeout=timeout) as resp:
-            open_resp[:] = [resp]
-            if expired.is_set():
-                _abort(resp)
+        with client.stream(
+            "GET", current, timeout=timeout, extensions={"trace": trace}
+        ) as resp:
+            if expired.is_set() or time.monotonic() >= deadline:
                 raise FetchError("timeout", url)
             result = _handle(resp, url, hops, deadline, expired)
         if isinstance(result, str):
@@ -201,6 +208,8 @@ def download(
 ) -> Download:
     timeout = httpx.Timeout(read_timeout, connect=connect_timeout)
     headers = {"User-Agent": USER_AGENT}
+    # Redirects and retries can reuse any connection in this client’s pool.
+    sockets: list[socket.socket] = []
     last: FetchError | None = None
     with httpx.Client(
         timeout=timeout, headers=headers, follow_redirects=False
@@ -212,7 +221,7 @@ def download(
                 )
             try:
                 return _attempt(
-                    client, url, total_timeout, read_timeout, connect_timeout
+                    client, sockets, url, total_timeout, read_timeout, connect_timeout
                 )
             except FetchError as exc:
                 if exc.kind not in ("http_5xx", "timeout", "connect"):
