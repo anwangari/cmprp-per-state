@@ -26,10 +26,10 @@ Any role can run on any provider. Two rules:
 
 ```bash
 # Build: edits files in the worktree only
-codex exec -C ../cmprp-b12 -s workspace-write - < prompt.md
+memrun --no-wait --key build --issue 12 --role builder --provider codex -- codex exec -C ../cmprp-b12 -s workspace-write - < prompt.md
 
 # Review: changes nothing
-codex exec -C ../cmprp-b12 -s read-only - < review-prompt.md
+memrun --no-wait --key review --issue 12 --role reviewer --provider codex -- codex exec -C ../cmprp-b12 -s read-only - < prompt.md
 ```
 
 The prompt holds the role file's path, the full issue text and, for a review, the base branch and test results. Assume Codex has no network or write access to Git: the orchestrator commits, pushes, opens the PR and posts its output.
@@ -67,12 +67,36 @@ Every agent run starts through `memrun` (ADR-012), with `--no-wait`.
 
 1. Pick the next open issue whose Needs are closed.
 2. PM grooms it.
-3. If it needs the operator, label it `BLOCKED_HUMAN` and continue with independent issues.
+3. Classify anything that needs the operator (see Decision rights). Only Tier 2 is labelled `BLOCKED_HUMAN`; continue with independent issues.
 4. Data Engineer builds it: one PR, `Closes #<n>`.
-5. Data QA checks it.
-6. The Reviewer, on another provider, reviews it.
-7. On any FAIL, it goes back to the builder. After three failed rounds, label it `BLOCKED_HUMAN` with a summary.
-8. When both pass, the orchestrator merges.
+5. The Reviewer reviews it (see Providers).
+6. On FAIL, it goes back to the builder (see Review convergence).
+7. On PASS, the orchestrator merges after any required approval.
+
+## Decision rights
+
+| Tier | Who decides | Covers | What happens |
+|---|---|---|---|
+| 0 | Orchestrator | Review triage, fix strategy, design within an accepted ADR, defaults where an ADR is silent, simplifying a design | Post a `Decision:` comment the operator can overturn, and continue |
+| 1 | Default now, operator approves at the gate | The items in "The operator approves" that concern content: schema, expected answers, test states, vocabulary | Build fully on the proposed default. Downstream work may build on it. Only the merge or publish waits |
+| 2 | Operator, hard stop | Secrets and credentials, spending limits, content only the operator has, edits to the data dictionary, first publish and DOI | Only work that depends on the item waits |
+
+Before labelling anything `BLOCKED_HUMAN`, classify it. Only Tier 2 gets `BLOCKED_HUMAN`.
+
+## Review convergence
+
+- The Reviewer labels each finding blocker, major or minor (definitions in `docs/roles/reviewer.md`). Only blocker and major fail a PR.
+- Round 2+ reviews only the fix commits and regressions. A new finding must be in changed lines or be a blocker.
+- Minor and out-of-scope findings become follow-up issues. They never block a merge.
+- If fixes keep adding recovery or hardening code, the orchestrator simplifies the design (Tier 0) instead.
+- If round 3 fails, raise the builder by one model tier (maximum Tier 3) for one final round. Merge only on PASS with no blocker or major finding. Send any unresolved blocker or major to the operator via the queue with a recommendation.
+- Use `docs/templates/review_prompt.md` for every review.
+
+## Operator queue
+
+One pinned issue titled "Operator queue" holds every Tier 1 and Tier 2 item, each with its default and a one-word reply. Update it in place. The operator gets one notice when it changes, never a repeat per loop tick.
+
+When no work can continue without operator approval or a decision, the orchestrator posts the digest once, schedules a quiet check, and stops.
 
 ## The operator approves
 
@@ -86,7 +110,13 @@ Every agent run starts through `memrun` (ADR-012), with `--no-wait`.
 
 - **Self-contained issues.** The PM links the exact spec and dictionary sections an issue needs; builders read the issue and those links, not every doc.
 - **Tests first.** The builder writes tests from the acceptance criteria before the code.
-- **Model by role.** Cheaper models for PM and QA, the strongest for builder and Reviewer. The `Builder:`/`Reviewer:` comments show where cheap works.
+- **Model by tier.** Each provider maps the same three ordered tiers to its own model IDs in configuration; role docs never name a model.
+  - Tier 1 (cheapest capable): grooming and mechanical edits.
+  - Tier 2 (default builder): most building.
+  - Tier 3 (strongest): systems and concurrency issues (process control, locks, workflows), and the first escalation after round 3.
+  - Reviewer: follow the provider rule and fallback under Providers.
+  - QA: the operator dropped the separate QA agent (2026-12-21). The Reviewer runs all checks in `docs/roles/qa.md` when extraction or built data changes.
+  - The `Builder:`/`Reviewer:` comments show which provider/model did the work.
 
 ## Rules
 
@@ -98,4 +128,4 @@ Every agent run starts through `memrun` (ADR-012), with `--no-wait`.
 
 ## Stopping
 
-Stop when the goal is met or every remaining issue is `BLOCKED_HUMAN`. Then summarize the work completed, issues closed, issues blocked, and what the operator must do.
+Stop when the goal is met or no work can continue without operator approval or a decision, including a Tier 1 merge or publish approval. Update the Operator queue before stopping. Then summarize the work completed, issues closed, issues blocked, and what the operator must do.

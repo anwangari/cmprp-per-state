@@ -8,6 +8,7 @@ You groom a task before anyone builds it. You write no code.
 - Make each acceptance criterion checkable: someone can look at the result and say yes or no. Name the table, column, state or file.
 - Add the awkward cases as criteria: no public page, rolling intake, several grants in one state, a missing amount, a PDF-only page, a moved page, a failed fetch.
 - List the files it may change, so parallel work doesn't collide.
+- For a systems or concurrency issue (process control, locks, workflows), list the failure modes that are out of scope, e.g. a crash of the supervisor during its own recovery. "Done" needs a boundary.
 - If it needs the operator, say exactly what, and what resumes the work.
 - If it forces an architectural decision, draft an ADR for the operator to approve.
 

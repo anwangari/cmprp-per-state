@@ -2,6 +2,7 @@
 
 import itertools
 import json
+from unittest.mock import Mock
 
 import duckdb
 import pytest
@@ -86,10 +87,19 @@ def test_state_abb_accepts(table, good):
     insert(fresh(), table, "state_abb", good)
 
 
-def test_ddl_drift_would_be_caught():
-    """A value added to the DD but not the DDL must fail the behavioural check."""
+@pytest.mark.parametrize(("table", "col"), CASES)
+def test_create_tables_tracks_dictionary_edits(table, col, monkeypatch):
+    path = Mock(spec=type(DD_PATH))
+    monkeypatch.setattr("cmprp.schema._DICTIONARY", path)
+    original = DD_PATH.read_text()
+    removed = min(DD_VOCAB[table, col])
+    path.read_text.return_value = original
+    insert(fresh(), table, col, wrap(col, removed))
+
+    path.read_text.return_value = original.replace(f"`{removed}`", f"`{BAD}`")
+    insert(fresh(), table, col, wrap(col, BAD))
     with pytest.raises(duckdb.ConstraintException):
-        insert(fresh(), "opportunities", "intake_type", "monthly")
+        insert(fresh(), table, col, wrap(col, removed))
 
 
 def schema_errors(doc):

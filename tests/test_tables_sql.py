@@ -1,8 +1,12 @@
 import duckdb
 import pytest
+from test_schema_contract import DD_PATH, dd_vocab
 
 from cmprp.schema import create_tables
 
+VOCAB = {
+    col: sorted(values) for (_, col), values in dd_vocab(DD_PATH.read_text()).items()
+}
 TABLES = ["opportunities", "requirements", "states", "federal_caps", "evidence"]
 
 
@@ -31,7 +35,7 @@ def test_empty_tables_after_create(conn):
 
 
 def insert_opp(conn, **over):
-    row = {"opportunity_id": "o1", "state_abb": "KY", "status": "open"}
+    row = {"opportunity_id": "o1", "state_abb": "KY", "status": VOCAB["status"][0]}
     row.update(over)
     cols = ", ".join(row)
     marks = ", ".join("?" for _ in row)
@@ -43,10 +47,10 @@ def insert_opp(conn, **over):
 def test_valid_opportunity_inserts(conn):
     insert_opp(
         conn,
-        eligible_applicants=["nursing_facility", "qio"],
-        intake_type="rolling",
-        funding_basis="group",
-        application_method="online",
+        eligible_applicants=VOCAB["eligible_applicants"][:2],
+        intake_type=VOCAB["intake_type"][0],
+        funding_basis=VOCAB["funding_basis"][0],
+        application_method=VOCAB["application_method"][0],
         funding_max="12345.67",
     )
     assert conn.execute("SELECT count(*) FROM opportunities").fetchone() == (1,)
@@ -70,8 +74,8 @@ def test_status_pending_rejected(conn):
         ("state_abb", "ky"),
         ("state_abb", "KEN"),
         ("state_abb", "1?"),
-        ("eligible_applicants", ["qio", None]),
-        ("eligible_applicants", ["nonprofit", "bogus"]),
+        ("eligible_applicants", [VOCAB["eligible_applicants"][0], None]),
+        ("eligible_applicants", [VOCAB["eligible_applicants"][0], "bogus"]),
     ],
 )
 def test_opportunity_vocab_rejected(conn, col, bad):
@@ -91,23 +95,26 @@ def test_duplicate_primary_key_rejected(conn):
 
 def test_requirements_checks(conn):
     q = "INSERT INTO requirements (requirement_id, state_abb, scope, kind) VALUES (?, ?, ?, ?)"
-    conn.execute(q, ["r1", "US", "federal", "eligibility"])
-    for args in (["r2", "US", "county", "eligibility"], ["r3", "US", "state", "bogus"]):
+    conn.execute(q, ["r1", "US", VOCAB["scope"][0], VOCAB["kind"][0]])
+    for args in (
+        ["r2", "US", "county", VOCAB["kind"][0]],
+        ["r3", "US", VOCAB["scope"][0], "bogus"],
+    ):
         with pytest.raises(duckdb.ConstraintException):
             conn.execute(q, args)
     with pytest.raises(duckdb.ConstraintException):
-        conn.execute(q, ["r1", "US", "state", "other"])
+        conn.execute(q, ["r1", "US", VOCAB["scope"][0], VOCAB["kind"][0]])
 
 
 def test_states_checks(conn):
     q = "INSERT INTO states (state_abb, fetch_status) VALUES (?, ?)"
-    conn.execute(q, ["KY", "no_public_page"])
+    conn.execute(q, ["KY", VOCAB["fetch_status"][0]])
     with pytest.raises(duckdb.ConstraintException):
         conn.execute(q, ["OH", "pending"])
     with pytest.raises(duckdb.ConstraintException):
-        conn.execute(q, ["Oh", "ok"])
+        conn.execute(q, ["Oh", VOCAB["fetch_status"][0]])
     with pytest.raises(duckdb.ConstraintException):
-        conn.execute(q, ["KY", "ok"])
+        conn.execute(q, ["KY", VOCAB["fetch_status"][0]])
 
 
 def test_federal_caps_pk_and_decimal(conn):

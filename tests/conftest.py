@@ -1,6 +1,7 @@
 import fcntl
 import socket
 import struct
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -9,6 +10,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+
+
+@pytest.fixture
+def tmp_path() -> Iterator[Path]:
+    """Private dir per test. pytest's shared basetemp is pruned by concurrent sessions."""
+    with tempfile.TemporaryDirectory(prefix="cmprp-test-") as d:
+        yield Path(d).resolve()
+
 
 FIXTURES = Path(__file__).parent / "fixtures" / "fetch"
 SIOCGIFFLAGS, SIOCSIFFLAGS, IFF_UP = 0x8913, 0x8914, 0x1
@@ -43,6 +52,8 @@ class Route:
     statuses: list[int] | None = None  # per-request statuses, last one repeats
     split_at: int | None = None  # send body in two writes, split here
     drip: float = 0.0  # seconds between single bytes of the body
+    header_drip: float = 0.0  # seconds between header fragments
+    disconnected: threading.Event = field(default_factory=threading.Event)
 
 
 class FixtureServer:
@@ -84,6 +95,11 @@ def make_handler(server: FixtureServer) -> type[BaseHTTPRequestHandler]:
             body = route.body(n) if callable(route.body) else route.body
             try:
                 self.send_response(status)
+                if route.header_drip:
+                    self.flush_headers()
+                    for _ in range(11):
+                        self.wfile.write(b"X-Fragment: x\r\n")
+                        time.sleep(route.header_drip)
                 for k, v in route.headers.items():
                     self.send_header(k, v)
                 self.send_header("Content-Length", str(len(body)))
@@ -101,7 +117,7 @@ def make_handler(server: FixtureServer) -> type[BaseHTTPRequestHandler]:
                 else:
                     self.wfile.write(body)
             except (BrokenPipeError, ConnectionResetError):
-                pass
+                route.disconnected.set()
 
     return Handler
 
