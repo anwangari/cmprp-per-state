@@ -44,6 +44,10 @@ def split_segments(command: str) -> tuple[list[str], list[str]]:
         word_start, at_word_start = at_word_start, False
         if quote == "'":
             quote = "" if c == "'" else quote
+        elif c == "\\" and command.startswith("\\\n", i):
+            at_word_start = word_start
+            i += 2
+            continue
         elif c == "\\":
             cur.append(command[i : i + 2])
             i += 2

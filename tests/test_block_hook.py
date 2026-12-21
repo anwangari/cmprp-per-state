@@ -79,6 +79,7 @@ def test_blocked(command: str) -> None:
         'memrun --key k -- echo "$(date)"',
         "uv run pytest -q # don't run claude -p here",
         "memrun --key k -- echo a#b",
+        "uv run pytest -q \\\n# don't run claude -p here",
         "memrun --key k -- echo x;# claude -p x",
         "memrun --key k -- echo x\t# claude -p x",
         "memrun --key k -- echo '# not a comment'; uv run pytest",

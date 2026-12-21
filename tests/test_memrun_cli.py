@@ -317,11 +317,11 @@ def test_sigterm_to_memrun_removes_active_file(tmp_path: Path) -> None:
     tests = str(Path(__file__).parent)
     p = subprocess.Popen([sys.executable, "-c", SIGTERM_SCRIPT, str(tmp_path), tests])
     active = tmp_path / "state" / "active"
-    for _ in range(500):
-        if list(active.glob("*.json")):
-            break
-        time.sleep(0.01)
     try:
+        for _ in range(500):
+            if list(active.glob("*.json")):
+                break
+            time.sleep(0.01)
         assert list(active.glob("*.json"))
         p.send_signal(signal.SIGTERM)
         assert p.wait(timeout=10) == 128 + signal.SIGTERM
@@ -380,3 +380,19 @@ def test_live_holder_state_does_not_block_launch(tmp_path: Path) -> None:
         assert held is not None
         os.close(held)
     assert not deps.state.paused.exists()
+
+
+def test_wait_rechecks_leftover_state_before_launch(tmp_path: Path) -> None:
+    deps = make_deps(tmp_path, available=GIB)
+    real_sleep = deps.clock.sleep
+
+    def sleep(seconds: float) -> None:
+        real_sleep(seconds)
+        deps.state.save_guard({"run_id": "dead", "action": "freezing"})
+        write_meminfo(deps.meminfo, 8 * GIB)
+
+    deps.clock.sleep = sleep  # type: ignore[method-assign]
+    assert run(deps, "--wait", "--key", "k", "--", "x") == 75
+    assert deps.launch.calls == []
+    assert deps.state.paused.exists()
+    assert "dead" in (deps.state.root / "reports" / "guard-halted.md").read_text()

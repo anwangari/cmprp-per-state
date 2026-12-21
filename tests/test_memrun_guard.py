@@ -201,6 +201,50 @@ def test_unconfirmed_freeze_halts_without_signals(tmp_path: Path) -> None:
     assert_halted(r, "b", "not confirmed")
 
 
+def test_unconfirmed_freeze_halts_even_if_memory_recovered(tmp_path: Path) -> None:
+    r = Rig(tmp_path)
+    r.cg.auto_ack = False
+    r.run("a", 3 * GIB, 1)
+    r.poll(LOW)
+    r.clock.sleep(30)
+    r.poll(OK)
+    assert ("thaw", "a") not in r.log
+    assert r.state.guard_file.exists()
+    assert_halted(r, "a", "not confirmed")
+
+
+def test_lock_open_error_halts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import memrun.guard
+
+    r = Rig(tmp_path)
+    r.run("a", 3 * GIB, 1)
+
+    def deny(path: Path) -> int:
+        raise PermissionError("guard.lock")
+
+    monkeypatch.setattr(memrun.guard, "try_lock", deny)
+    r.poll(LOW)
+    assert r.log == []
+    monkeypatch.undo()
+    assert_halted(r, "guard.lock")
+
+
+def test_kill_row_keeps_metadata_after_runner_unregisters(tmp_path: Path) -> None:
+    r = kill_rig(tmp_path)
+    real = r.cg.thaw
+
+    def thaw_and_exit(run_id: str) -> None:
+        real(run_id)
+        r.state.unregister(run_id)
+
+    r.cg.thaw = thaw_and_exit  # type: ignore[method-assign]
+    r.clock.sleep(30)
+    r.poll(LOW)
+    row = r.state.records()[-1]
+    assert (row["killed"], row["key"], row["issue"]) == (True, "k", 1)
+    assert "issue: 1" in (r.state.root / "reports" / "b.md").read_text()
+
+
 def test_kill_timer_starts_at_freeze_ack(tmp_path: Path) -> None:
     r = Rig(tmp_path)
     r.cg.auto_ack = False

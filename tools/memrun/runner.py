@@ -71,8 +71,9 @@ def _record(deps: Deps, job: Job, run_id: str, cls: str, **kw: Any) -> None:
     )  # fmt: skip
 
 
-def _admit(deps: Deps, job: Job) -> Decision:
+def _admit(deps: Deps, job: Job, guard: Guard) -> Decision:
     while True:
+        guard.preflight(guard.cg.scopes())
         decision = admit(
             deps.state, deps.config, available_bytes(deps.meminfo), job.key
         )
@@ -86,8 +87,7 @@ def run(job: Job, deps: Deps) -> int:
     cgroups = Cgroups(deps.cgroup_root)
     deps.state.prune_active(cgroups.gone)
     guard = Guard(deps.state, deps.config, cgroups, deps.clock, deps.signal)
-    guard.preflight(cgroups.scopes())
-    decision = _admit(deps, job)
+    decision = _admit(deps, job, guard)
     started = deps.clock.time()
     if not decision.admitted:
         stamp = iso(started)

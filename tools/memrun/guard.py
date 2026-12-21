@@ -68,6 +68,7 @@ class Guard:
         self.clock, self.send = clock, send_signal
         self.lock_fd: int | None = None
         self.target: str | None = None
+        self.meta: Meta = {}
         self.action = ""
         self.since: float | None = None
         self.history: dict[str, deque[int]] = {}
@@ -85,30 +86,33 @@ class Guard:
 
     def preflight(self, scopes: dict[str, int]) -> None:
         """Before launch: an action left by a dead holder halts now."""
-        if self.state.guard_left() and self._acquire():
-            self._safely(lambda: self._check_leftovers(scopes))
+        if self.state.guard_left():
+            self._safely(lambda: self._take(scopes))
             self.close()
 
     def poll(self, available: int, scopes: dict[str, int]) -> None:
         self._observe(scopes)
         low = available < self.cfg.kill_floor_gb * GIB
         if self.lock_fd is None:
-            if not (low or self.state.guard_left()) or not self._acquire():
+            if not (low or self.state.guard_left()):
                 return
-            self._safely(lambda: self._check_leftovers(scopes))
+            self._safely(lambda: self._take(scopes))
+            if self.lock_fd is None:
+                return
         if self.target:
             self._safely(lambda: self._tend(available, scopes))
         elif low and self.lock_fd is not None:
             self._safely(lambda: self._freeze(available, scopes))
 
-    def _acquire(self) -> bool:
+    def _take(self, scopes: dict[str, int]) -> None:
         """Take guard.lock unless a halt has handed control to the operator."""
         if self.state.paused.exists():
-            return False
+            return
         self.lock_fd = try_lock(self.state.guard_lock)
         if self.state.paused.exists():
             self.close()
-        return self.lock_fd is not None
+        if self.lock_fd is not None:
+            self._check_leftovers(scopes)
 
     def _safely(self, step: Callable[[], None]) -> None:
         try:
@@ -187,16 +191,19 @@ class Guard:
                     if not self.cg.gone(run_id):
                         raise
                 self._done()
-        elif available >= self.cfg.admit_min_gb * GIB:
-            self.cg.thaw(run_id)
-            self._done()
-        elif self.action == "freezing":
+            return
+        if self.action == "freezing":
             if self.cg.is_frozen(run_id):
                 self.action = "frozen"
                 self.since = now if available < self.cfg.kill_floor_gb * GIB else None
                 self._publish("frozen", available, scopes[run_id])
             elif now - self.since >= grace:  # type: ignore[operator]
                 raise Halt(f"freeze of {run_id} not confirmed after {grace:g} s")
+        if available >= self.cfg.admit_min_gb * GIB:
+            self.cg.thaw(run_id)
+            self._done()
+        elif self.action == "freezing":
+            return
         elif available >= self.cfg.kill_floor_gb * GIB:
             self.since = None
         elif self.since is None:
@@ -218,6 +225,8 @@ class Guard:
 
     def _intend(self, run_id: str, action: str) -> None:
         """guard.json names the action before it starts."""
+        if run_id != self.target:
+            self.meta = self.state.active().get(run_id, {})
         self.target, self.action, self.since = run_id, action, self.clock.time()
         self.state.save_guard({"run_id": run_id, "action": action})
 
@@ -255,7 +264,7 @@ class Guard:
         self.close()
 
     def _record(self, run_id: str, killed: bool, current: int) -> None:
-        meta = self.state.active().get(run_id, {})
+        meta = self.meta
         peak = max(self.peaks.get(run_id, 0), current)
         self.state.append(
             tracker.make_record(
@@ -270,7 +279,7 @@ class Guard:
     def _write_report(
         self, run_id: str, action: str, available: int, current: int
     ) -> None:
-        meta = self.state.active().get(run_id, {})
+        meta = self.meta
         hist = self.history.get(run_id) or deque([current])
         lines = [
             f"run_id: {run_id}",
