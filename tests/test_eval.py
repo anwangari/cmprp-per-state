@@ -671,6 +671,23 @@ def test_pa_support_letter_evidence(quote, credit):
     assert tally.unverified == ([] if credit else ["requirements"])
 
 
+def test_pa_quarterly_reports_score_without_submission_email():
+    exp, text = snapshot("PA")
+    pred = copy.deepcopy(exp)
+    rule = next(
+        r for r in pred["requirements"] if "within 15 calendar days" in r["requirement"]
+    )
+    rule["evidence_quote"] = (
+        "Quarterly reports must be submitted within 15 calendar days at the conclusion "
+        "of the quarter for each three-month period throughout the identified project "
+        "timeline. Please note the entity must complete the quarterly reports for the "
+        "length of the project even if the funds have been fully dispersed."
+    )
+    tally = score_state(exp, pred, text)[0]
+    assert tally.earned["requirements"] == len(exp["requirements"])
+    assert not tally.unverified
+
+
 def test_wi_disqualification():
     exp, text = snapshot("WI")
     rule = next(r for r in exp["requirements"] if "disqualified" in r["requirement"])
