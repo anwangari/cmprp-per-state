@@ -67,12 +67,36 @@ Every agent run starts through `memrun` (ADR-012), with `--no-wait`.
 
 1. Pick the next open issue whose Needs are closed.
 2. PM grooms it.
-3. If it needs the operator, label it `BLOCKED_HUMAN` and continue with independent issues.
+3. Classify anything that needs the operator (see Decision rights). Only Tier 2 is labelled `BLOCKED_HUMAN`; continue with independent issues.
 4. Data Engineer builds it: one PR, `Closes #<n>`.
-5. Data QA checks it.
-6. The Reviewer, on another provider, reviews it.
-7. On any FAIL, it goes back to the builder. After three failed rounds, label it `BLOCKED_HUMAN` with a summary.
-8. When both pass, the orchestrator merges.
+5. The Reviewer, on another provider, reviews it.
+6. On FAIL, it goes back to the builder (see Review convergence).
+7. When the review passes, the orchestrator merges.
+
+## Decision rights
+
+| Tier | Who decides | Covers | What happens |
+|---|---|---|---|
+| 0 | Orchestrator | Review triage, fix strategy, design within an accepted ADR, defaults where an ADR is silent, simplifying a design | Post a `Decision:` comment the operator can overturn, and continue |
+| 1 | Default now, operator approves at the gate | The items in "The operator approves" that concern content: schema, expected answers, test states, vocabulary | Build fully on the proposed default. Downstream work may build on it. Only the merge or publish waits |
+| 2 | Operator, hard stop | Secrets and credentials, spending limits, content only the operator has, edits to the data dictionary, first publish and DOI | Only work that depends on the item waits |
+
+Before labelling anything `BLOCKED_HUMAN`, classify it. Only Tier 2 gets `BLOCKED_HUMAN`.
+
+## Review convergence
+
+- Codex labels each finding blocker, major or minor (definitions in `docs/roles/reviewer.md`). Only blocker and major fail a PR.
+- Round 2+ reviews only the fix commits and regressions. A new finding must be in changed lines or be a blocker.
+- Minor and out-of-scope findings become follow-up issues. They never block a merge.
+- If fixes keep adding recovery or hardening code, the orchestrator simplifies the design (Tier 0) instead.
+- After round 3, the builder moves up one model tier for one round. Then merge with follow-ups if no blocker remains. Only an unresolved blocker reaches the operator, with a recommendation, via the queue.
+- Use `docs/templates/review_prompt.md` for every review.
+
+## Operator queue
+
+One pinned issue titled "Operator queue" holds every Tier 1 and Tier 2 item, each with its default and a one-word reply. Update it in place. The operator gets one notice when it changes, never a repeat per loop tick.
+
+When only Tier 2 items remain, the orchestrator posts the digest once, schedules a quiet check, and stops.
 
 ## The operator approves
 
@@ -86,7 +110,13 @@ Every agent run starts through `memrun` (ADR-012), with `--no-wait`.
 
 - **Self-contained issues.** The PM links the exact spec and dictionary sections an issue needs; builders read the issue and those links, not every doc.
 - **Tests first.** The builder writes tests from the acceptance criteria before the code.
-- **Model by role.** Cheaper models for PM and QA, the strongest for builder and Reviewer. The `Builder:`/`Reviewer:` comments show where cheap works.
+- **Model by role.**
+  - Haiku: grooming and mechanical edits.
+  - Sonnet: most building.
+  - Opus: systems and concurrency issues (process control, locks, workflows), and the first escalation after round 3.
+  - Reviewer: Codex.
+  - QA: the operator dropped the separate QA agent (2026-12-21). Codex review covers it; data spot-checks go in the review prompt.
+  - The `Builder:`/`Reviewer:` comments show where cheap works.
 
 ## Rules
 
@@ -98,4 +128,4 @@ Every agent run starts through `memrun` (ADR-012), with `--no-wait`.
 
 ## Stopping
 
-Stop when the goal is met or every remaining issue is `BLOCKED_HUMAN`. Then summarize the work completed, issues closed, issues blocked, and what the operator must do.
+Stop when the goal is met or only Tier 2 items remain, with the Operator queue up to date. Then summarize the work completed, issues closed, issues blocked, and what the operator must do.
