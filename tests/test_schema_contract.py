@@ -1,4 +1,4 @@
-"""Drift test: docs/DATA_DICTIONARY.md vs tables.sql vs extraction.schema.json."""
+"""Drift test: docs/DATA_DICTIONARY.md vs generated DDL vs extraction.schema.json."""
 
 import re
 from pathlib import Path
@@ -7,6 +7,7 @@ import duckdb
 import pytest
 
 from cmprp.schema import create_tables, load_extraction_schema
+from cmprp.schema.ddl import generate_ddl
 
 ROOT = Path(__file__).resolve().parent.parent
 DD_PATH = ROOT / "docs" / "DATA_DICTIONARY.md"
@@ -215,7 +216,39 @@ def test_drift_is_detected_in_ddl(dd_text, conn):
     assert expected_ddl(retyped) != ddl_columns(conn)["opportunities"]
 
 
-# ---- vocabularies ---------------------------------------------------------------
+def test_generate_ddl_tracks_column_edits(dd_text):
+    lines = dd_text.splitlines()
+    i = next(i for i, line in enumerate(lines) if line.startswith("| `title` |"))
+    changed = lines.pop(i).replace("`title` | text", "`new_column` | integer")
+    lines.insert(i + 1, changed)
+    edited = "\n".join(lines)
+    assert edited != dd_text.rstrip()
+    with duckdb.connect(":memory:") as db:
+        db.execute(generate_ddl(edited))
+        assert ddl_columns(db)["opportunities"] == expected_ddl(
+            parse_dd(edited)["opportunities"]
+        )
+
+
+def test_conflicting_inline_and_listed_values_fail(dd_text):
+    column = "intake_type"
+    value = min(parse_vocab_list(dd_text)[column])
+    edited = dd_text.replace(f"`{value}`", "`changed_value`", 1)
+    with pytest.raises(ValueError, match=column):
+        generate_ddl(edited)
+
+
+def test_unknown_dictionary_type_fails(dd_text):
+    with pytest.raises(ValueError, match="unsupported_type"):
+        generate_ddl(dd_text.replace("| text |", "| unsupported_type |", 1))
+
+
+def test_only_primary_keys_are_non_nullable(conn):
+    for table in TABLES:
+        for _, _, _, required, _, primary in conn.execute(
+            f"PRAGMA table_info('{table}')"
+        ).fetchall():
+            assert required == primary
 
 
 # ---- extraction schema keys -----------------------------------------------------
