@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from memrun.admission import admit
 from memrun.cgroups import Cgroups, default_root
 from memrun.guard import Guard, choose_culprit
 from memrun.procs import pidfd_signal
@@ -55,6 +56,7 @@ class LoggingCgroups(Cgroups):
     def __init__(self, root: Path, log: list) -> None:
         super().__init__(root)
         self.log = log
+        self.auto_ack = True
 
     def _events(self, run_id: str) -> Path:
         return self.root / f"memrun-{run_id}.scope" / "cgroup.events"
@@ -62,6 +64,10 @@ class LoggingCgroups(Cgroups):
     def freeze(self, run_id: str) -> None:
         self.log.append(("freeze", run_id))
         super().freeze(run_id)
+        if self.auto_ack:
+            self.ack(run_id)
+
+    def ack(self, run_id: str) -> None:
         self._events(run_id).write_text("frozen 1\n")
 
     def thaw(self, run_id: str) -> None:
@@ -146,7 +152,7 @@ def test_freeze_culprit_writes_state(tmp_path: Path) -> None:
     r.poll(LOW)
     assert r.log == [("freeze", "b")]
     assert (s / "cgroup.freeze").read_text().strip() == "1"
-    assert r.state.paused.exists()
+    assert not r.state.paused.exists()
     last = r.state.records()[-1]
     assert (last["status"], last["key"], last["killed"]) == ("guard", "k", False)
     report = (r.state.root / "reports" / "b.md").read_text()
@@ -156,22 +162,60 @@ def test_freeze_culprit_writes_state(tmp_path: Path) -> None:
         assert word in report
 
 
-def test_pause_report_and_state_precede_freeze(tmp_path: Path) -> None:
+def test_intent_precedes_freeze_outcome_follows_ack(tmp_path: Path) -> None:
     r = Rig(tmp_path)
+    r.cg.auto_ack = False
     r.run("a", 3 * GIB, 1)
     seen = {}
     real = r.cg.freeze
 
     def spy(run_id: str) -> None:
         seen["guard"] = r.state.guard_file.exists()
-        seen["paused"] = r.state.paused.exists()
-        seen["report"] = (r.state.root / "reports" / "a.md").exists()
-        seen["row"] = bool(r.state.records())
         real(run_id)
 
     r.cg.freeze = spy  # type: ignore[method-assign]
     r.poll(LOW)
-    assert seen == {"guard": True, "paused": True, "report": True, "row": True}
+    assert seen == {"guard": True}
+    assert r.state.records() == []
+    assert not (r.state.root / "reports" / "a.md").exists()
+    r.cg.ack("a")
+    r.poll(LOW)
+    assert r.state.records()[-1]["killed"] is False
+    assert "action: frozen" in (r.state.root / "reports" / "a.md").read_text()
+    assert not r.state.paused.exists()
+
+
+def test_unconfirmed_freeze_halts_without_signals(tmp_path: Path) -> None:
+    r = Rig(tmp_path)
+    r.cg.auto_ack = False
+    r.run("a", GIB, 1)
+    r.run("b", 3 * GIB, 2)
+    r.poll(LOW)
+    r.clock.sleep(29)
+    r.poll(LOW)
+    assert not r.state.paused.exists()
+    r.clock.sleep(1)
+    r.poll(LOW)
+    assert r.log == [("freeze", "b")]
+    assert r.state.records() == []
+    assert_halted(r, "b", "not confirmed")
+
+
+def test_kill_timer_starts_at_freeze_ack(tmp_path: Path) -> None:
+    r = Rig(tmp_path)
+    r.cg.auto_ack = False
+    r.run("a", GIB, 1)
+    r.run("b", 3 * GIB, 2)
+    r.poll(LOW)
+    r.clock.sleep(20)
+    r.cg.ack("b")
+    r.poll(LOW)
+    r.clock.sleep(29)
+    r.poll(LOW)
+    assert ("sig", 111, signal.SIGTERM) not in r.log
+    r.clock.sleep(1)
+    r.poll(LOW)
+    assert ("sig", 111, signal.SIGTERM) in r.log
 
 
 def test_non_holder_skips(tmp_path: Path) -> None:
@@ -214,16 +258,22 @@ def test_thaw_when_alone_and_recovered(tmp_path: Path) -> None:
     assert not r.state.guard_file.exists() and not r.guard.busy
 
 
-def test_no_thaw_while_others_running(tmp_path: Path) -> None:
+def test_recovery_thaws_and_resumes_admissions_without_operator(
+    tmp_path: Path,
+) -> None:
     r = Rig(tmp_path)
     r.run("a", GIB, 1)
     r.run("b", 3 * GIB, 2)
     r.poll(LOW)
-    r.poll(OK)
+    r.poll(GIB)
+    r.clock.sleep(600)
+    r.poll(GIB)
     assert r.log == [("freeze", "b")]
-    r.end("a")
-    r.poll(OK)
+    assert not admit(r.state, CFG, GIB, "new").admitted
+    r.poll(2 * GIB)
     assert r.log == [("freeze", "b"), ("thaw", "b")]
+    assert not r.state.guard_file.exists() and not r.state.paused.exists()
+    assert admit(r.state, CFG, 2 * GIB, "new").admitted
 
 
 def kill_rig(tmp_path: Path) -> Rig:
@@ -271,7 +321,7 @@ def test_recovery_resets_kill_timer(tmp_path: Path) -> None:
     r.clock.sleep(20)
     r.poll(LOW)
     r.clock.sleep(5)
-    r.poll(OK)
+    r.poll(GIB)
     r.clock.sleep(20)
     r.poll(LOW)
     r.clock.sleep(20)
@@ -314,13 +364,18 @@ def test_window_drops_early_jump_older_wins(tmp_path: Path) -> None:
     assert r.log == [("freeze", "old")]
 
 
-def test_missing_sample_keeps_target_until_scope_gone(tmp_path: Path) -> None:
+def test_unsampled_target_halts(tmp_path: Path) -> None:
     r = kill_rig(tmp_path)
     r.guard.poll(OK, {"a": GIB})
-    assert r.guard.busy
+    assert_halted(r, "b", "memory")
+
+
+def test_target_gone_ends_action(tmp_path: Path) -> None:
+    r = kill_rig(tmp_path)
     r.end("b")
     r.poll(OK)
     assert not r.guard.busy and not r.state.guard_file.exists()
+    assert not r.state.paused.exists()
 
 
 def test_never_touches_scope_outside_slice(tmp_path: Path) -> None:
@@ -341,11 +396,14 @@ def test_default_root_is_user_manager_slice() -> None:
     )
 
 
-# Halt: anything unexpected pauses admissions, reports, and stops acting.
+# Halt: anything unexpected pauses admissions, reports, releases the lock.
 
 
 def assert_halted(r: Rig, *words: str) -> None:
     assert r.state.paused.exists()
+    fd = try_lock(r.state.guard_lock)
+    assert fd is not None
+    os.close(fd)
     text = r.halt_report()
     assert "operator action needed" in text
     for w in words:
@@ -373,7 +431,6 @@ def test_crash_mid_freeze_successor_halts_and_leaves_frozen(tmp_path: Path) -> N
     r.cg.freeze = freeze_then_die  # type: ignore[method-assign]
     with pytest.raises(Crash):
         r.poll(LOW)
-    r.state.paused.unlink()
     r.new_holder()
     r.end("a")
     keep_polling(r)
@@ -458,9 +515,27 @@ def test_failed_sigterm_halts_and_leaves_frozen(tmp_path: Path) -> None:
     assert r.frozen("b")
     assert_halted(r, "b", "SIGTERM")
     assert r.state.guard_file.exists()
+    assert [x["killed"] for x in r.state.records()] == [False]
+    assert "action: frozen" in (r.state.root / "reports" / "b.md").read_text()
+    assert not (r.state.root / "killed" / "b").exists()
     r.send_ok = True
     keep_polling(r)
     assert r.log == [("freeze", "b")]
+
+
+def test_halted_guard_waits_for_operator_then_resumes(tmp_path: Path) -> None:
+    r = kill_rig(tmp_path)
+    r.clock.sleep(30)
+    r.send_ok = False
+    r.poll(LOW)
+    r.send_ok = True
+    r.poll(LOW)
+    assert r.log == [("freeze", "b")]
+    r.cg.thaw("b")
+    r.state.guard_file.unlink()
+    r.state.paused.unlink()
+    r.poll(LOW)
+    assert r.log[-1] == ("freeze", "b") and len(r.log) == 3
 
 
 def test_unreadable_procs_halts(tmp_path: Path) -> None:

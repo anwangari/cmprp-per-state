@@ -18,6 +18,7 @@ from memrun_fakes import (
     FakeLauncher,
     add_scope,
     make_deps,
+    set_frozen,
     write_meminfo,
 )
 from test_memrun_tracker_admission import rec
@@ -254,11 +255,13 @@ def test_holder_keeps_guarding_after_its_own_run_ends(tmp_path: Path) -> None:
     deps.state.append(rec("kb", "done", peak=1))
     deps.state.register("b", {"key": "kb", "started": 1})
     b = add_scope(deps.cgroup_root, "b", 3 * GIB)
-    base = FakeLauncher(deps.cgroup_root, polls=1)
+    base = FakeLauncher(deps.cgroup_root, polls=2)
 
     def on_poll(n: int) -> None:
         if n == 1:
             write_meminfo(deps.meminfo, 100 * MIB)
+        elif n == 2:
+            set_frozen(b, True)
         else:
             shutil.rmtree(deps.cgroup_root / "memrun-a.scope")
             write_meminfo(deps.meminfo, 8 * GIB)
@@ -271,7 +274,7 @@ def test_holder_keeps_guarding_after_its_own_run_ends(tmp_path: Path) -> None:
     deps.launch = launch
     assert run(deps, "--key", "k", "--", "x") == 0
     assert (b / "cgroup.freeze").read_text() == "0"
-    assert not deps.state.guard_file.exists()
+    assert not deps.state.guard_file.exists() and not deps.state.paused.exists()
     assert set(deps.state.active()) == {"b"}
     assert [r["status"] for r in lines(deps)] == ["done", "guard", "done"]
 
@@ -318,9 +321,13 @@ def test_sigterm_to_memrun_removes_active_file(tmp_path: Path) -> None:
         if list(active.glob("*.json")):
             break
         time.sleep(0.01)
-    assert list(active.glob("*.json"))
-    p.send_signal(signal.SIGTERM)
-    assert p.wait(timeout=10) == 128 + signal.SIGTERM
+    try:
+        assert list(active.glob("*.json"))
+        p.send_signal(signal.SIGTERM)
+        assert p.wait(timeout=10) == 128 + signal.SIGTERM
+    finally:
+        p.kill()
+        p.wait()
     assert not list(active.glob("*.json"))
 
 
@@ -348,3 +355,28 @@ def test_active_file_records_memrun_pid(tmp_path: Path) -> None:
     deps.launch = launch
     run(deps, "--key", "k", "--", "x")
     assert seen["me"]["pid"] == os.getpid()
+
+
+def test_leftover_guard_state_halts_before_launch(tmp_path: Path) -> None:
+    deps = make_deps(tmp_path)
+    deps.state.save_guard({"run_id": "old", "action": "freezing"})
+    assert run(deps, "--key", "k", "--", "x") == 75
+    assert deps.launch.calls == []
+    assert deps.state.paused.exists()
+    report = (deps.state.root / "reports" / "guard-halted.md").read_text()
+    assert "interrupted" in report and "old" in report
+    assert lines(deps)[-1]["status"] == "not_started"
+
+
+def test_live_holder_state_does_not_block_launch(tmp_path: Path) -> None:
+    from cmprp.locks import try_lock
+
+    deps = make_deps(tmp_path)
+    deps.state.save_guard({"run_id": "other", "action": "freezing"})
+    held = try_lock(deps.state.guard_lock)
+    try:
+        assert run(deps, "--key", "k", "--", "x") == 0
+    finally:
+        assert held is not None
+        os.close(held)
+    assert not deps.state.paused.exists()

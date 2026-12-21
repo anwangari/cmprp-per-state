@@ -85,6 +85,8 @@ def run(job: Job, deps: Deps) -> int:
     run_id = deps.new_id()
     cgroups = Cgroups(deps.cgroup_root)
     deps.state.prune_active(cgroups.gone)
+    guard = Guard(deps.state, deps.config, cgroups, deps.clock, deps.signal)
+    guard.preflight(cgroups.scopes())
     decision = _admit(deps, job)
     started = deps.clock.time()
     if not decision.admitted:
@@ -92,7 +94,6 @@ def run(job: Job, deps: Deps) -> int:
         _record(deps, job, run_id, decision.cls, started=stamp, ended=stamp,
                 peak_mb=0, exit_code=BUSY, status="not_started", killed=False)  # fmt: skip
         return BUSY
-    guard = Guard(deps.state, deps.config, cgroups, deps.clock, deps.signal)
     try:
         try:
             code = _run_admitted(job, deps, run_id, decision.cls, started, guard)

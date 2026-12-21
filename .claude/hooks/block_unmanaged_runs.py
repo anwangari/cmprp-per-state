@@ -38,9 +38,10 @@ def _closing(text: str, start: int, opener: str) -> int:
 def split_segments(command: str) -> tuple[list[str], list[str]]:
     """Segments split on unquoted operators; bodies of substitutions outside '...'."""
     segments, bodies, cur = [], [], []
-    quote, i = "", 0
+    quote, i, at_word_start = "", 0, True
     while i < len(command):
         c = command[i]
+        word_start, at_word_start = at_word_start, False
         if quote == "'":
             quote = "" if c == "'" else quote
         elif c == "\\":
@@ -59,15 +60,17 @@ def split_segments(command: str) -> tuple[list[str], list[str]]:
             quote = "" if c == '"' else quote
         elif c in "'\"":
             quote = c
-        elif c == "#" and (i == 0 or command[i - 1] in " \t\n;&|()"):
+        elif c == "#" and word_start:
             end = command.find("\n", i)
             i = len(command) if end < 0 else end
             continue
         elif c in "\n;&|()":
             segments.append("".join(cur))
-            cur = []
+            cur, at_word_start = [], True
             i += 1
             continue
+        elif c in " \t":
+            at_word_start = True
         cur.append(c)
         i += 1
     if quote:

@@ -1,8 +1,10 @@
 """Guard: freeze the culprit below the floor, kill it if memory stays low.
 
-No recovery: `guard.json` names the action in progress. A new holder that finds
-it, or a frozen scope it did not freeze, halts. So does any failure. Halted means
-admissions paused, a report written, nothing thawed or killed: the operator acts.
+A freeze ends on its own: the run thaws once MemAvailable is back to
+admit_min_gb. No recovery from the guard's own crash: `guard.json` names the
+action in progress, and a holder that finds it, or a frozen scope it did not
+freeze, halts. So does any failure. Halted means `.memrun/paused`, a report,
+guard.lock released, nothing thawed or killed: the operator acts.
 """
 
 from __future__ import annotations
@@ -65,7 +67,6 @@ class Guard:
         self.state, self.cfg, self.cg = state, cfg, cgroups
         self.clock, self.send = clock, send_signal
         self.lock_fd: int | None = None
-        self.halted = False
         self.target: str | None = None
         self.action = ""
         self.since: float | None = None
@@ -75,30 +76,43 @@ class Guard:
     @property
     def busy(self) -> bool:
         """An action is in progress; only this process can finish it."""
-        return self.target is not None and not self.halted
+        return self.target is not None
 
     def close(self) -> None:
         if self.lock_fd is not None:
             os.close(self.lock_fd)
             self.lock_fd = None
 
+    def preflight(self, scopes: dict[str, int]) -> None:
+        """Before launch: an action left by a dead holder halts now."""
+        if self.state.guard_left() and self._acquire():
+            self._safely(lambda: self._check_leftovers(scopes))
+            self.close()
+
     def poll(self, available: int, scopes: dict[str, int]) -> None:
         self._observe(scopes)
-        if self.halted:
-            return
         low = available < self.cfg.kill_floor_gb * GIB
+        if self.lock_fd is None:
+            if not (low or self.state.guard_left()) or not self._acquire():
+                return
+            self._safely(lambda: self._check_leftovers(scopes))
+        if self.target:
+            self._safely(lambda: self._tend(available, scopes))
+        elif low and self.lock_fd is not None:
+            self._safely(lambda: self._freeze(available, scopes))
+
+    def _acquire(self) -> bool:
+        """Take guard.lock unless a halt has handed control to the operator."""
+        if self.state.paused.exists():
+            return False
+        self.lock_fd = try_lock(self.state.guard_lock)
+        if self.state.paused.exists():
+            self.close()
+        return self.lock_fd is not None
+
+    def _safely(self, step: Callable[[], None]) -> None:
         try:
-            if self.lock_fd is None:
-                if not (low or self.state.guard_left()):
-                    return
-                self.lock_fd = try_lock(self.state.guard_lock)
-                if self.lock_fd is None:
-                    return
-                self._check_leftovers(scopes)
-            if self.target:
-                self._tend(available, scopes)
-            elif low:
-                self._freeze(available, scopes)
+            step()
         except Halt as err:
             self._halt(str(err))
         except Exception as err:  # noqa: BLE001 - any failure must halt, not crash
@@ -153,62 +167,73 @@ class Guard:
         culprit = choose_culprit(scopes, active, expected, hist)
         if culprit is None:
             return
-        self.target, self.action, self.since = culprit, "freezing", self.clock.time()
-        self._announce("frozen", available, scopes[culprit])
+        self._intend(culprit, "freezing")
         self.cg.freeze(culprit)
+        self._tend(available, scopes)
 
     def _tend(self, available: int, scopes: dict[str, int]) -> None:
-        run_id, now = self.target, self.clock.time()
+        run_id, now, grace = self.target, self.clock.time(), self.cfg.grace_seconds
         assert run_id is not None
         if run_id not in scopes:
             if self.cg.gone(run_id):
                 self._done()
-            return
-        if self.action == "freezing":
-            if available >= self.cfg.kill_floor_gb * GIB:
-                self.since = None
-                if set(scopes) == {run_id}:
-                    self.cg.thaw(run_id)
-                    self._done()
-            elif self.since is None:
-                self.since = now
-            elif now - self.since >= self.cfg.grace_seconds:
-                self._terminate(available, scopes[run_id])
-        elif now - (self.since or now) >= self.cfg.grace_seconds:
-            try:
-                self.cg.kill(run_id)
-            except FileNotFoundError:
-                if not self.cg.gone(run_id):
-                    raise
+                return
+            raise Halt(f"cannot read memory.current of {run_id}")
+        if self.action == "terminating":
+            if now - self.since >= grace:  # type: ignore[operator]
+                try:
+                    self.cg.kill(run_id)
+                except FileNotFoundError:
+                    if not self.cg.gone(run_id):
+                        raise
+                self._done()
+        elif available >= self.cfg.admit_min_gb * GIB:
+            self.cg.thaw(run_id)
             self._done()
+        elif self.action == "freezing":
+            if self.cg.is_frozen(run_id):
+                self.action = "frozen"
+                self.since = now if available < self.cfg.kill_floor_gb * GIB else None
+                self._publish("frozen", available, scopes[run_id])
+            elif now - self.since >= grace:  # type: ignore[operator]
+                raise Halt(f"freeze of {run_id} not confirmed after {grace:g} s")
+        elif available >= self.cfg.kill_floor_gb * GIB:
+            self.since = None
+        elif self.since is None:
+            self.since = now
+        elif now - self.since >= grace:
+            self._terminate(available, scopes[run_id])
 
     def _terminate(self, available: int, current: int) -> None:
         """SIGTERM queues while frozen; thaw only once every pid has it."""
         run_id = self.target
         assert run_id is not None
-        self.action, self.since = "terminating", self.clock.time()
-        self._announce("killed", available, current)
+        self._intend(run_id, "terminating")
         for pid in self.cg.procs(run_id):
             if not self.send(pid, sig.SIGTERM, lambda p=pid: self.in_scope(run_id, p)):
                 raise Halt(f"SIGTERM not delivered to {run_id} pid {pid}")
         self.state.mark_killed(run_id)
         self.cg.thaw(run_id)
+        self._publish("killed", available, current)
+
+    def _intend(self, run_id: str, action: str) -> None:
+        """guard.json names the action before it starts."""
+        self.target, self.action, self.since = run_id, action, self.clock.time()
+        self.state.save_guard({"run_id": run_id, "action": action})
 
     def _done(self) -> None:
         self.state.clear_guard()
         self.target = None
 
-    def _announce(self, action: str, available: int, current: int) -> None:
-        """Before any side effect: state, pause, report, tracker row."""
+    def _publish(self, action: str, available: int, current: int) -> None:
+        """After the action took effect: report and tracker row."""
         run_id = self.target
         assert run_id is not None
-        self.state.save_guard({"run_id": run_id, "action": self.action})
-        self.state.pause()
         self._write_report(run_id, action, available, current)
         self._record(run_id, action == "killed", current)
 
     def _halt(self, reason: str) -> None:
-        self.halted = True
+        """Persist the halt, then let go: the operator decides what happens."""
         print(f"memrun guard halted, admissions paused: {reason}", file=sys.stderr)
         scope = self.cg.root / "memrun-<run_id>.scope"
         text = "\n".join([
@@ -226,6 +251,8 @@ class Guard:
                 step()
             except OSError as err:
                 print(f"memrun guard: {err}", file=sys.stderr)
+        self.target = None
+        self.close()
 
     def _record(self, run_id: str, killed: bool, current: int) -> None:
         meta = self.state.active().get(run_id, {})
