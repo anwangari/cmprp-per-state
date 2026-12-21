@@ -59,6 +59,10 @@ def split_segments(command: str) -> tuple[list[str], list[str]]:
             quote = "" if c == '"' else quote
         elif c in "'\"":
             quote = c
+        elif c == "#" and (i == 0 or command[i - 1] in " \t\n;&|()"):
+            end = command.find("\n", i)
+            i = len(command) if end < 0 else end
+            continue
         elif c in "\n;&|()":
             segments.append("".join(cur))
             cur = []

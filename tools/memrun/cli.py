@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import signal
 import sys
 from pathlib import Path
 
@@ -41,6 +42,12 @@ def parse(argv: list[str]) -> Job:
     return Job(args.key, args.issue, args.role, args.provider, cmd, args.wait)
 
 
+def install_signal_handlers() -> None:
+    """SIGTERM and SIGHUP unwind like Ctrl-C, so the active file is removed."""
+    for signum in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(signum, lambda n, _frame: sys.exit(128 + n))
+
+
 def main(
     argv: list[str] | None = None,
     deps: Deps | None = None,
@@ -48,6 +55,7 @@ def main(
 ) -> int:
     job = parse(sys.argv[1:] if argv is None else argv)
     if deps is None:
+        install_signal_handlers()
         try:
             deps = default_deps(load_config(config_path))
         except (ConfigError, StateDirError) as err:

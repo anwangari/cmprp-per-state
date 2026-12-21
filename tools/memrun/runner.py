@@ -83,6 +83,8 @@ def _admit(deps: Deps, job: Job) -> Decision:
 
 def run(job: Job, deps: Deps) -> int:
     run_id = deps.new_id()
+    cgroups = Cgroups(deps.cgroup_root)
+    deps.state.prune_active(cgroups.gone)
     decision = _admit(deps, job)
     started = deps.clock.time()
     if not decision.admitted:
@@ -90,32 +92,43 @@ def run(job: Job, deps: Deps) -> int:
         _record(deps, job, run_id, decision.cls, started=stamp, ended=stamp,
                 peak_mb=0, exit_code=BUSY, status="not_started", killed=False)  # fmt: skip
         return BUSY
+    guard = Guard(deps.state, deps.config, cgroups, deps.clock, deps.signal)
     try:
-        return _run_admitted(job, deps, run_id, decision.cls, started)
+        try:
+            code = _run_admitted(job, deps, run_id, decision.cls, started, guard)
+        finally:
+            if decision.lock_fd is not None:
+                os.close(decision.lock_fd)
+        while guard.busy:  # no other process can finish this guard's action
+            deps.clock.sleep(deps.config.poll_seconds)
+            guard.poll(available_bytes(deps.meminfo), cgroups.scopes())
+        return code
     finally:
-        if decision.lock_fd is not None:
-            os.close(decision.lock_fd)
+        guard.close()
 
 
-def _run_admitted(job: Job, deps: Deps, run_id: str, cls: str, started: float) -> int:
+def _run_admitted(
+    job: Job, deps: Deps, run_id: str, cls: str, started: float, guard: Guard
+) -> int:
     deps.state.register(run_id, {
         "key": job.key, "issue": job.issue, "role": job.role,
         "provider": job.provider, "cmd": shlex.join(job.cmd), "started": started,
+        "pid": os.getpid(),
     })  # fmt: skip
-    env = {**os.environ, **deps.env, "MEMRUN_RUN_ID": run_id}
-    proc = deps.launch(systemd_argv(run_id, job.cmd), env)
-    cgroups = Cgroups(deps.cgroup_root)
-    guard = Guard(deps.state, deps.config, cgroups, deps.clock, deps.signal)
-    peak = 0
-    while (code := proc.poll()) is None:
-        scopes = cgroups.scopes()
-        peak = max(peak, scopes.get(run_id, 0))
-        guard.poll(available_bytes(deps.meminfo), scopes)
-        deps.clock.sleep(deps.config.poll_seconds)
+    try:
+        env = {**os.environ, **deps.env, "MEMRUN_RUN_ID": run_id}
+        proc = deps.launch(systemd_argv(run_id, job.cmd), env)
+        peak = 0
+        while (code := proc.poll()) is None:
+            scopes = guard.cg.scopes()
+            peak = max(peak, scopes.get(run_id, 0))
+            guard.poll(available_bytes(deps.meminfo), scopes)
+            deps.clock.sleep(deps.config.poll_seconds)
+    finally:
+        deps.state.unregister(run_id)
     killed = deps.state.pop_killed(run_id)
     if code < 0:
         code = 128 - code
-    deps.state.unregister(run_id)
     _record(
         deps, job, run_id, cls, started=iso(started), ended=iso(deps.clock.time()),
         peak_mb=peak // MIB, exit_code=KILLED if killed else code,

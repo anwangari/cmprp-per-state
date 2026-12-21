@@ -8,7 +8,8 @@ from collections.abc import Callable
 def pidfd_signal(pid: int, signum: int, verify: Callable[[], bool]) -> bool:
     """Signal through a pidfd after confirming the pid is still in the scope.
 
-    True: delivered, or the process is gone. False: delivery failed, retry.
+    True: delivered, or the process is gone. False: not delivered, including
+    when `verify` raises.
     """
     try:
         fd = os.pidfd_open(pid)

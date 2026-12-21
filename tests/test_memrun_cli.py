@@ -1,12 +1,25 @@
 import json
 import os
 import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
 from memrun import tracker
 from memrun.cli import main
-from memrun_fakes import CFG, GIB, MIB, FakeLauncher, make_deps
+from memrun_fakes import (
+    CFG,
+    GIB,
+    MIB,
+    FakeLauncher,
+    add_scope,
+    make_deps,
+    write_meminfo,
+)
 from test_memrun_tracker_admission import rec
 
 
@@ -234,3 +247,104 @@ def test_peak_is_max_observed(tmp_path: Path) -> None:
     )
     run(deps, "--key", "k", "--", "x")
     assert lines(deps)[0]["peak_mb"] == 400
+
+
+def test_holder_keeps_guarding_after_its_own_run_ends(tmp_path: Path) -> None:
+    deps = make_deps(tmp_path, ids=["a"])
+    deps.state.append(rec("kb", "done", peak=1))
+    deps.state.register("b", {"key": "kb", "started": 1})
+    b = add_scope(deps.cgroup_root, "b", 3 * GIB)
+    base = FakeLauncher(deps.cgroup_root, polls=1)
+
+    def on_poll(n: int) -> None:
+        if n == 1:
+            write_meminfo(deps.meminfo, 100 * MIB)
+        else:
+            shutil.rmtree(deps.cgroup_root / "memrun-a.scope")
+            write_meminfo(deps.meminfo, 8 * GIB)
+
+    def launch(argv, env):
+        proc = base(argv, env)
+        proc.on_poll = on_poll
+        return proc
+
+    deps.launch = launch
+    assert run(deps, "--key", "k", "--", "x") == 0
+    assert (b / "cgroup.freeze").read_text() == "0"
+    assert not deps.state.guard_file.exists()
+    assert set(deps.state.active()) == {"b"}
+    assert [r["status"] for r in lines(deps)] == ["done", "guard", "done"]
+
+
+def test_exception_removes_active_file(tmp_path: Path) -> None:
+    deps = make_deps(tmp_path)
+    base = FakeLauncher(deps.cgroup_root, polls=5)
+
+    def boom(n: int) -> None:
+        raise KeyboardInterrupt
+
+    def launch(argv, env):
+        proc = base(argv, env)
+        proc.on_poll = boom
+        return proc
+
+    deps.launch = launch
+    with pytest.raises(KeyboardInterrupt):
+        run(deps, "--key", "k", "--", "x")
+    assert deps.state.active() == {}
+
+
+SIGTERM_SCRIPT = """
+import sys
+from pathlib import Path
+sys.path[:0] = [sys.argv[2]]
+from memrun.cli import install_signal_handlers
+from memrun.clock import SystemClock
+from memrun.runner import Job, run
+from memrun_fakes import FakeLauncher, make_deps
+deps = make_deps(Path(sys.argv[1]))
+deps.clock = SystemClock()
+deps.launch = FakeLauncher(deps.cgroup_root, polls=10**9)
+install_signal_handlers()
+run(Job("k", None, None, None, ["x"], False), deps)
+"""
+
+
+def test_sigterm_to_memrun_removes_active_file(tmp_path: Path) -> None:
+    tests = str(Path(__file__).parent)
+    p = subprocess.Popen([sys.executable, "-c", SIGTERM_SCRIPT, str(tmp_path), tests])
+    active = tmp_path / "state" / "active"
+    for _ in range(500):
+        if list(active.glob("*.json")):
+            break
+        time.sleep(0.01)
+    assert list(active.glob("*.json"))
+    p.send_signal(signal.SIGTERM)
+    assert p.wait(timeout=10) == 128 + signal.SIGTERM
+    assert not list(active.glob("*.json"))
+
+
+def test_startup_prunes_active_files_of_dead_runs(tmp_path: Path) -> None:
+    deps = make_deps(tmp_path, ids=["new"])
+    dead = subprocess.Popen(["true"])
+    dead.wait()
+    deps.state.register("stale", {"key": "k", "started": 1, "pid": dead.pid})
+    deps.state.register("live", {"key": "k", "started": 1, "pid": os.getpid()})
+    deps.state.register("scoped", {"key": "k", "started": 1, "pid": dead.pid})
+    add_scope(deps.cgroup_root, "scoped", GIB)
+    assert run(deps, "--key", "k", "--", "x") == 0
+    assert set(deps.state.active()) == {"live", "scoped"}
+
+
+def test_active_file_records_memrun_pid(tmp_path: Path) -> None:
+    deps = make_deps(tmp_path, ids=["me"])
+    seen = {}
+    base = FakeLauncher(deps.cgroup_root)
+
+    def launch(argv, env):
+        seen.update(deps.state.active())
+        return base(argv, env)
+
+    deps.launch = launch
+    run(deps, "--key", "k", "--", "x")
+    assert seen["me"]["pid"] == os.getpid()

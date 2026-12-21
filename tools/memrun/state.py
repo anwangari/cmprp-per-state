@@ -4,14 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from . import tracker
-
-
-class GuardStateError(Exception):
-    """guard.json exists but cannot be trusted."""
 
 
 class State:
@@ -41,6 +38,12 @@ class State:
     def unregister(self, run_id: str) -> None:
         (self.root / "active" / f"{run_id}.json").unlink(missing_ok=True)
 
+    def prune_active(self, scope_gone: Callable[[str], bool]) -> None:
+        """Drop active files whose memrun process and scope are both gone."""
+        for run_id, meta in self.active().items():
+            if scope_gone(run_id) and not _alive(meta.get("pid")):
+                self.unregister(run_id)
+
     def active(self) -> dict[str, dict[str, Any]]:
         found: dict[str, dict[str, Any]] = {}
         for path in (self.root / "active").glob("*.json"):
@@ -66,17 +69,8 @@ class State:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
 
-    def load_guard(self) -> dict[str, Any] | None:
-        """None when absent; GuardStateError when unreadable or malformed."""
-        try:
-            data = json.loads(self.guard_file.read_text())
-        except FileNotFoundError:
-            return None
-        except (OSError, ValueError) as err:
-            raise GuardStateError(f"{self.guard_file}: {err}") from err
-        if not isinstance(data, dict):
-            raise GuardStateError(f"{self.guard_file}: not an object")
-        return data
+    def guard_left(self) -> bool:
+        return os.path.lexists(self.guard_file)
 
     def save_guard(self, data: dict[str, Any]) -> None:
         """Write temp, fsync, replace, fsync dir: the state is never half-written."""
@@ -97,3 +91,15 @@ class State:
 
     def clear_guard(self) -> None:
         self.guard_file.unlink(missing_ok=True)
+
+
+def _alive(pid: object) -> bool:
+    if not isinstance(pid, int) or pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    return True

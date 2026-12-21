@@ -47,6 +47,12 @@ def bash(command: str) -> subprocess.CompletedProcess[str]:
         'memrun --key k -- echo "$(claude -p x)"',
         "memrun --key k -- echo `codex exec -`",
         "memrun --key k -- true; echo 'unterminated",
+        "memrun --key k -- true # it's fine\nclaude -p x",
+        "memrun --key k -- true # it's\nclaude -p x # it's",
+        'memrun --key k -- true # "a\ncodex exec - # b"',
+        'memrun --key k -- true # say "hi\ncodex exec -',
+        "memrun --key k -- true #'\nuv run cmprp fetch",
+        "echo a#b'; claude -p x",
     ],
 )
 def test_blocked(command: str) -> None:
@@ -67,6 +73,9 @@ def test_blocked(command: str) -> None:
         "memrun --key k -- claude -p 'a\nb && c'",
         "memrun --key k -- echo '$(date)'",
         'memrun --key k -- echo "$(date)"',
+        "uv run pytest -q # don't run claude -p here",
+        "memrun --key k -- echo a#b",
+        "memrun --key k -- echo '# not a comment'; uv run pytest",
     ],
 )
 def test_allowed(command: str) -> None:
