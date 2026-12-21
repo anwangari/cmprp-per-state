@@ -104,6 +104,21 @@
         "kind": "required_document",
         "requirement": "Educational applications must include letters of support.",
         "evidence_quote": "When CMP-RP funds are requested for educational purposes, the applicant must include: 1. Anticipated number of attendees 2. Target audience 3. Accrediting authorities 4. Timeline for implementation 5. Plan for sustainability 6. Letters of support"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Once CMS denies a proposal, there is no appeal process.",
+        "evidence_quote": "Once CMS denies a proposal, there is no appeal process."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "The applicant may reapply during any subsequent CMP-RP funding cycle.",
+        "evidence_quote": "The applicant may reapply during any subsequent CMP-RP funding cycle."
+      },
+      {
+        "kind": "other",
+        "requirement": "All activities and plans for utilization of CMP funds must be approved by CMS.",
+        "evidence_quote": "All activities and plans for utilization of CMP funds must be approved by CMS."
       }
     ],
     "state": {

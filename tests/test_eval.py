@@ -626,3 +626,145 @@ def test_approval_workflow(tmp_path, capsys):
         path.write_text(json.dumps(doc))
         assert run(tmp_path, capsys, "--write-baseline")[0] == status
         assert (fx / "baseline.json").exists() == (status == 0)
+
+
+@pytest.mark.parametrize(
+    ("quote", "credit"),
+    [
+        ("Effective January 1", 0),
+        ("Effective January 1, 2012", 0),
+        ("1st (January 1 - March 31)", 0),
+        ("1st (January 1 - March 31) January 1 - February 15 February 15", 1),
+    ],
+)
+def test_ga_opening_requires_the_submission_window(quote, credit):
+    exp, text = snapshot("GA")
+    assert quote_in_text(quote, text)
+    pred = copy.deepcopy(exp)
+    next(e for e in pred["evidence"] if e["field"] == "open_date")["quote"] = quote
+    tally = score_state(exp, pred, text)[0]
+    assert tally.earned["open_date"] == credit
+    assert tally.unverified == ([] if credit else ["open_date"])
+
+
+@pytest.mark.parametrize(
+    ("quote", "credit"),
+    [
+        (
+            "CCNs should be provided on each corresponding letter of support for all participating nursing homes.",
+            1,
+        ),
+        ("CCNs", 0),
+        ("letter of support", 0),
+        ("Applications will not be accepted via fax or hardcopy.", 0),
+        ("CCNs should be provided on every invoice.", 0),
+    ],
+)
+def test_pa_support_letter_evidence(quote, credit):
+    exp, text = snapshot("PA")
+    pred = copy.deepcopy(exp)
+    rule = next(r for r in pred["requirements"] if "home’s CCN" in r["requirement"])
+    rule["evidence_quote"] = quote
+    tally = score_state(exp, pred, text)[0]
+    assert tally.earned["requirements"] == len(exp["requirements"]) - 1 + credit
+    assert tally.unverified == ([] if credit else ["requirements"])
+
+
+def test_wi_disqualification():
+    exp, text = snapshot("WI")
+    rule = next(r for r in exp["requirements"] if "disqualified" in r["requirement"])
+    assert rule["kind"] == "submission_rule"
+    assert rule["evidence_quote"] == (
+        "Representatives from any group requesting funding or representatives who are "
+        "in situations where a conflict of interest exists are disqualified from making recommendations."
+    )
+    pred = copy.deepcopy(exp)
+    pred["requirements"].remove(rule)
+    assert score_state(exp, pred, text)[0].wrong == [
+        "requirement-missing::requirements",
+        "requirement::kind",
+    ]
+
+
+def test_pa_ccn_sentence_supports_a_paragraph_reference():
+    exp, text = snapshot("PA")
+    pred = copy.deepcopy(exp)
+    rule = next(r for r in exp["requirements"] if "home’s CCN" in r["requirement"])
+    paragraph = next(
+        line for line in text.splitlines() if rule["evidence_quote"] in line
+    )
+    assert paragraph != rule["evidence_quote"]
+    rule["evidence_quote"] = paragraph
+    assert not score_state(exp, pred, text)[0].wrong
+
+
+@pytest.mark.parametrize(
+    ("st", "terms"),
+    [
+        (
+            "WI",
+            [
+                "standardized application form",
+                "financial stability",
+                "Funding caps are in place",
+            ],
+        ),
+        (
+            "GA",
+            [
+                "outside the scope",
+                "legible receipts",
+                "Failure to provide",
+                "specified time frame",
+            ],
+        ),
+        (
+            "PA",
+            [
+                "existing appropriation",
+                "list of corresponding CCNs",
+                "CMS regional office",
+                "dually certified providers",
+            ],
+        ),
+        (
+            "OH",
+            [
+                "no appeal process",
+                "subsequent CMP-RP funding cycle",
+                "must be approved by CMS",
+            ],
+        ),
+        (
+            "MT",
+            [
+                "provider type 03",
+                "provider type 26",
+                "not actually doing the assessment",
+            ],
+        ),
+        ("ND", ["residents in certified nursing facilities"]),
+    ],
+)
+def test_snapshot_program_rules(st, terms):
+    rules = snapshot(st)[0]["requirements"]
+    for term in terms:
+        assert any(term in r["evidence_quote"] for r in rules)
+
+
+def test_nd_copyright_does_not_identify_program_administrator():
+    exp, _ = snapshot("ND")
+    assert exp["opportunities"][0]["administering_agency"] is None
+    assert exp["state"]["agency"] is None
+
+
+def test_shared_education_list_prefix_does_not_support_a_specific_item():
+    exp, text = snapshot("OH")
+    pred = copy.deepcopy(exp)
+    rule = next(
+        r for r in pred["requirements"] if "include target audience" in r["requirement"]
+    )
+    rule["evidence_quote"] = (
+        "When CMP-RP funds are requested for educational purposes, the applicant must include: 1. Anticipated number of attendees"
+    )
+    assert score_state(exp, pred, text)[0].unverified == ["requirements"]

@@ -36,8 +36,8 @@
     "requirements": [
       {
         "kind": "submission_rule",
-        "requirement": "All requests must be submitted electronically to [email protected] utilizing the CMP Funds Grant Application",
-        "evidence_quote": "All requests must be submitted electronically to [email protected] utilizing the CMP Funds Grant Application"
+        "requirement": "Submit requests electronically to the Healthcare Facility Regulation Division using the CMP Funds Grant Application.",
+        "evidence_quote": "Entities from which CMP grant requests originate shall submit the request to the Healthcare Facility Regulation Division, as the State Survey Agency (SSA) for Georgia, for an initial review and recommendation. All requests must be submitted electronically to [email protected] utilizing the CMP Funds Grant Application, State Request for Approval of Use of the Civil Money Penalty Funds for Certified Nursing Homes."
       },
       {
         "kind": "submission_rule",
@@ -51,7 +51,7 @@
       },
       {
         "kind": "required_document",
-        "requirement": "Signed attestation statement.",
+        "requirement": "Emergency response applications must include a signed attestation statement.",
         "evidence_quote": "Signed attestation statement."
       },
       {
@@ -86,8 +86,8 @@
       },
       {
         "kind": "required_document",
-        "requirement": "Emergency requests must describe the event and its impact and document related expenditures.",
-        "evidence_quote": "Detailed description of the emergency event and its impact on residents and facility operations. Additionally, applicants must provide evidence of expenditures directly related to the emergent event, including legible receipts or other documentation and explain how the expenditures related to the emergent event if that is not obvious from the documentation."
+        "requirement": "Emergency requests must describe the event and its impact on residents and facility operations.",
+        "evidence_quote": "Detailed description of the emergency event and its impact on residents and facility operations."
       },
       {
         "kind": "unallowable_use",
@@ -108,6 +108,36 @@
         "kind": "unallowable_use",
         "requirement": "Recruit or provide Long-Term Care Ombudsman certification training for staff or volunteers.",
         "evidence_quote": "Recruit or provide Long-Term Care Ombudsman certification training for staff or volunteers."
+      },
+      {
+        "kind": "eligibility",
+        "requirement": "CMP grants are only available for quality improvement initiatives that are outside the scope of normal facility operations.",
+        "evidence_quote": "CMP grants are only available for quality improvement initiatives that are outside the scope of normal facility operations."
+      },
+      {
+        "kind": "eligibility",
+        "requirement": "Only CMP funds applications that meet the statutory intent of the regulations, federal law and policy will be considered.",
+        "evidence_quote": "Only CMP funds applications that meet the statutory intent of the regulations, federal law and policy will be considered."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Failure to provide the requested information will result in the application not being considered for approval.",
+        "evidence_quote": "Failure to provide the requested information will result in the application not being considered for approval."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Return CMS-requested revisions to HFRD within the specified time frame.",
+        "evidence_quote": "When an application is returned to the applicant for recommendation(s) for a revision, the applicant will have a specified time frame to complete the revision(s) and return to HFRD."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Provide legible receipts or other documentation and explain any unclear connection to the emergency.",
+        "evidence_quote": "Additionally, applicants must provide evidence of expenditures directly related to the emergent event, including legible receipts or other documentation and explain how the expenditures related to the emergent event if that is not obvious from the documentation."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Submit emergency requests electronically using the CMP Reinvestment Fund Grant Application.",
+        "evidence_quote": "All CMP Fund Grant Requests must be submitted electronically to [email protected] utilizing the CMP Reinvestment Fund Grant Application."
       }
     ],
     "state": {
@@ -125,6 +155,14 @@
       {
         "field": "intake_type",
         "quote": "January 1 - February 15"
+      },
+      {
+        "field": "intake_type",
+        "quote": "April 1 - May 15"
+      },
+      {
+        "field": "intake_type",
+        "quote": "July 1 - August 15"
       },
       {
         "field": "intake_type",
@@ -181,6 +219,18 @@
       {
         "field": "close_date",
         "quote": "November 15"
+      },
+      {
+        "field": "eligible_applicants",
+        "quote": "Nursing facility providers are encouraged to submit CMP Fund Grant, Emergency Response applications"
+      },
+      {
+        "field": "administering_agency",
+        "quote": "Georgia Department of Community Health"
+      },
+      {
+        "field": "application_method",
+        "quote": "All requests must be submitted electronically to [email protected] utilizing the CMP Funds Grant Application"
       }
     ],
     "federal_caps": []

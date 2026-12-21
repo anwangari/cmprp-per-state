@@ -55,12 +55,12 @@
       {
         "kind": "eligibility",
         "requirement": "Applicants cannot receive state or federal payment for the same function.",
-        "evidence_quote": "Not paid by a state or federal source to perform the same function as the CMP project or use. CMP funds may not be used to enlarge or enhance an existing appropriation or statutory purpose."
+        "evidence_quote": "Not paid by a state or federal source to perform the same function as the CMP project or use."
       },
       {
         "kind": "required_document",
         "requirement": "Support letters should include each participating nursing home’s CCN.",
-        "evidence_quote": "As noted in the QSO-23-23-NH Memorandum, to ensure that funding parameters outlined are followed, CMS will be tracking CMP funding through CMS Certification Numbers (CCNs) and letters of support (LOS). CCNs should be provided on each corresponding letter of support for all participating nursing homes. In the instance of a corporation submitted a letter of support on behalf of its nursing homes, a list of corresponding CCNs should also be provided.​"
+        "evidence_quote": "CCNs should be provided on each corresponding letter of support for all participating nursing homes."
       },
       {
         "kind": "submission_rule",
@@ -124,7 +124,7 @@
       },
       {
         "kind": "required_document",
-        "requirement": "Support letters must acknowledge the charge against the nursing home’s project category budget.",
+        "requirement": "All applications must include support letters acknowledging the charge against the nursing home’s project category budget.",
         "evidence_quote": "Letters of Support​ (LOS) - Starting October 1, 2024, all applications submitted to State Agencies (SAs) must include LOS with an acknowledgement that the proposed project funding will count against the nursing home’s allocated budget for that project category."
       },
       {
@@ -241,6 +241,41 @@
         "kind": "reporting",
         "requirement": "Document completion, purpose, expected and actual outcomes, residents benefited and any sustainability plan.",
         "evidence_quote": "The Grant award final report must provide evidence of successful completion of the project or quality improvement initiative and address the following: The purpose of the grant The expected outcomes The actual outcomes The number of residents that benefited from the project or initiative The action plan for sustainability if the project or initiative will continue beyond the grant funding"
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "CMP funds may not be used to enlarge or enhance an existing appropriation or statutory purpose.",
+        "evidence_quote": "CMP funds may not be used to enlarge or enhance an existing appropriation or statutory purpose."
+      },
+      {
+        "kind": "eligibility",
+        "requirement": "CMP applications shall be accepted from dually certified providers (SNF/NF) and MA NFs or Chain NFs.",
+        "evidence_quote": "CMP applications shall be accepted from dually certified providers (SNF/NF) and MA NFs or Chain NFs."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Corporations submitting a support letter for their nursing homes should list the corresponding CCNs.",
+        "evidence_quote": "In the instance of a corporation submitted a letter of support on behalf of its nursing homes, a list of corresponding CCNs should also be provided."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Review instructions, Civil Money Penalty Reinvestment Program Application​, CMPRP Application Handbook, and CMP Checklist LTC Addendum from the Department of Health website.",
+        "evidence_quote": "Review instructions, Civil Money Penalty Reinvestment Program Application​, CMPRP Application Handbook, and CMP Checklist LTC Addendum from the Department of Health website."
+      },
+      {
+        "kind": "other",
+        "requirement": "All grant awards are subject to final approval by the CMS regional office.",
+        "evidence_quote": "All grant awards are subject to final approval by the CMS regional office."
+      },
+      {
+        "kind": "other",
+        "requirement": "Grants for approved proposals shall be awarded through a contract entered into by DHS and the applicant.",
+        "evidence_quote": "Grants for approved proposals shall be awarded through a contract entered into by DHS and the applicant."
+      },
+      {
+        "kind": "reporting",
+        "requirement": "Send reports to the CMP grant mailbox.",
+        "evidence_quote": "All reports should be submitted to ra-pwcmpgrants@pa.gov."
       }
     ],
     "state": {

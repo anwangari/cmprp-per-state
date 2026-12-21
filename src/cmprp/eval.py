@@ -12,7 +12,7 @@ from jsonschema import Draft202012Validator
 
 from .schema import load_extraction_schema
 
-SCORER_VERSION = "2"
+SCORER_VERSION = "3"
 DEFAULT_FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "states"
 
 OPP_FIELDS = (
@@ -142,30 +142,55 @@ def _score_value(
     t.add(field, True)
 
 
-def _dates(quotes: list[str]) -> set[str]:
-    return {date for q in quotes for date in DATE.findall(q) or [q]}
-
-
 def _score_dates(t: _Tally, expected: dict, pred: dict, text: str) -> None:
-    # B04 carries dates only in evidence. A window quote can contain both ends.
-    fields = ("open_date", "close_date")
-    wanted = {
-        field: _dates(
-            [collapse(e["quote"]) for e in expected["evidence"] if e["field"] == field]
-        )
-        for field in fields
-    }
-    for field, other in (fields, fields[::-1]):
+    # Bare endpoints can recur in policy dates and calendar-quarter headings.
+    windows = [
+        collapse(e["quote"])
+        for e in expected["evidence"]
+        if e["field"] == "intake_type"
+    ]
+    for field in ("open_date", "close_date"):
+        wanted = [
+            collapse(e["quote"]) for e in expected["evidence"] if e["field"] == field
+        ]
         quotes = [collapse(e["quote"]) for e in pred["evidence"] if e["field"] == field]
-        if not wanted[field] and not quotes:
+        if not wanted and not quotes:
             continue
-        verified = bool(quotes) and all(
-            q and q in text and _dates([q]) & wanted[field] for q in quotes
-        )
-        dates = _dates(quotes) - (wanted[other] - wanted[field])
-        t.add(field, verified and dates == wanted[field], "date")
+        covered = set()
+        verified = bool(quotes)
+        for q in quotes:
+            matches = {
+                anchor for anchor in wanted if _supports_date(q, anchor, windows)
+            }
+            if not matches or q not in text:
+                verified = False
+            covered.update(matches)
+        t.add(field, verified and covered == set(wanted), "date")
         if not verified:
             t.unverified.append(field)
+
+
+def _supports_date(quote: str, anchor: str, windows: list[str]) -> bool:
+    dates = DATE.findall(anchor)
+    if not dates:
+        return bool(anchor) and anchor in quote
+    if not set(dates).issubset(DATE.findall(quote)):
+        return False
+    contexts = [w for w in windows if anchor in DATE.findall(w)] or [anchor]
+    return any(quote in context or context in quote for context in contexts)
+
+
+def _supports_requirement(quote: str, evidence: str, references: set[str]) -> bool:
+    if evidence and evidence in quote:
+        return True
+    # A shared list introduction or earlier bullet cannot identify a later rule.
+    return (
+        len(quote.split()) >= 4
+        and quote in evidence
+        and not any(
+            quote in other and other in evidence for other in references - {evidence}
+        )
+    )
 
 
 def score_state(expected: dict, pred: dict, text: str) -> tuple[_Tally, int, int]:
@@ -198,6 +223,7 @@ def score_state(expected: dict, pred: dict, text: str) -> tuple[_Tally, int, int
         t.wrong.append("opportunity::extra")
     for f in STATE_FIELDS:
         _score_value(t, f, expected["state"][f], pred["state"][f], quotes, "state")
+    references = {collapse(r["evidence_quote"]) for r in expected["requirements"]}
     pred_req = defaultdict(deque)
     for req in pred["requirements"]:
         pred_req[norm(req["requirement"])].append(req)
@@ -208,7 +234,9 @@ def score_state(expected: dict, pred: dict, text: str) -> tuple[_Tally, int, int
             t.add("requirements", False, "requirement-missing")
         else:
             q = collapse(match["evidence_quote"])
-            supported = q in text and collapse(req["evidence_quote"]) in q
+            supported = q in text and _supports_requirement(
+                q, collapse(req["evidence_quote"]), references
+            )
             t.add("requirements", supported, "requirement")
             if not supported:
                 t.unverified.append("requirements")

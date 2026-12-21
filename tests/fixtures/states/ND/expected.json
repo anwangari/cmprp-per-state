@@ -4,7 +4,7 @@
     "opportunities": [
       {
         "title": "North Dakota’s Civil Money Penalty Reinvestment Program (CMPRP)",
-        "administering_agency": "North Dakota Department of Health and Human Services",
+        "administering_agency": null,
         "eligible_applicants": [
           "nursing_facility",
           "nonprofit",
@@ -35,10 +35,15 @@
         "kind": "eligibility",
         "requirement": "Projects must go beyond standard facility responsibilities.",
         "evidence_quote": "Projects must align with federal CMS guidelines and provide benefits that go beyond standard facility responsibilities—such as staff training, resident-centered care initiatives, culture-change programs, quality-of-life enhancements and technical assistance."
+      },
+      {
+        "kind": "eligibility",
+        "requirement": "Projects must improve quality of care and quality of life for residents in certified nursing facilities.",
+        "evidence_quote": "North Dakota’s Civil Money Penalty Reinvestment Program (CMPRP) accepts applications year-round for projects that improve the quality of care and quality of life for residents in certified nursing facilities."
       }
     ],
     "state": {
-      "agency": "North Dakota Department of Health and Human Services",
+      "agency": null,
       "contact_email": "ndcmp@nd.gov",
       "contact_phone": "(701) 328-2310",
       "mailing_address": "600 East Boulevard Ave Bismarck, ND 58505-0250",
@@ -48,10 +53,6 @@
       {
         "field": "title",
         "quote": "North Dakota’s Civil Money Penalty Reinvestment Program (CMPRP)"
-      },
-      {
-        "field": "administering_agency",
-        "quote": "Copyright 2026 North Dakota Department of Health and Human Services"
       },
       {
         "field": "intake_type",

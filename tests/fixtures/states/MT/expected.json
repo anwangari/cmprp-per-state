@@ -34,6 +34,21 @@
         "kind": "unallowable_use",
         "requirement": "CMP funds cannot be used for research, indirect benefits to residents, capital improvements, duplicating CMS requirements, or nursing home employee salaries.",
         "evidence_quote": "CMP funds cannot be used for research, indirect benefits to residents, capital improvements, duplicating CMS requirements, or nursing home employee salaries."
+      },
+      {
+        "kind": "eligibility",
+        "requirement": "Swing‑bed hospitals (provider type 03) are not eligible.",
+        "evidence_quote": "Swing‑bed hospitals (provider type 03) are not eligible."
+      },
+      {
+        "kind": "eligibility",
+        "requirement": "CMP reinvestment funds may be approved for use by CMS‑certified nursing homes (provider type 26).",
+        "evidence_quote": "CMP reinvestment funds may be approved for use by CMS‑certified nursing homes (provider type 26)."
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "Staff training may include assessment tools but cannot include performing the assessment.",
+        "evidence_quote": "Training for facility staff on assessing, interventions and treatment/services options—this can include tools used for assessing but not actually doing the assessment"
       }
     ],
     "state": {

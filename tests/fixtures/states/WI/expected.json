@@ -73,8 +73,38 @@
       },
       {
         "kind": "budget_rule",
-        "requirement": "Itemize qualifying expenses and match them to detailed invoices and proof of delivery.",
+        "requirement": "Itemize qualifying expenses and match them to detailed invoices documenting service completion and delivery.",
         "evidence_quote": "Wisconsin DHS contracts require vendors to provide an itemized budget for qualifying expenses. This budget must correspond to detailed invoices, supported by documentation confirming service completion and delivery."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Representatives from any group requesting funding or representatives who are in situations where a conflict of interest exists are disqualified from making recommendations.",
+        "evidence_quote": "Representatives from any group requesting funding or representatives who are in situations where a conflict of interest exists are disqualified from making recommendations."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "All applicants must use the standardized application form.",
+        "evidence_quote": "New standardized application form to be used by all applicants."
+      },
+      {
+        "kind": "eligibility",
+        "requirement": "Projects must protect or improve quality of life or care for residents in federally certified nursing homes.",
+        "evidence_quote": "Funds may be granted to a nursing home or organization for approved CMP projects to protect or improve the quality of life or quality of care for residents in federally certified nursing homes."
+      },
+      {
+        "kind": "eligibility",
+        "requirement": "Proposals may be rejected if the applicant does not have financial stability.",
+        "evidence_quote": "Proposals may be rejected if the applicant does not have financial stability."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Email complete applications to the Division of Quality Assurance.",
+        "evidence_quote": "Email complete applications to the Division of Quality Assurance Civil Money Penalty Reinvestment Program Nursing Home Grant Program at dhsdqacmprp@dhs.wisconsin.gov."
+      },
+      {
+        "kind": "budget_rule",
+        "requirement": "Funding caps are in place for all CMPRP project categories.",
+        "evidence_quote": "Funding caps are in place for all CMPRP project categories."
       }
     ],
     "state": {
