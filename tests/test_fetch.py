@@ -363,6 +363,44 @@ def test_total_timeout_per_attempt(srv, snap):
     assert time.monotonic() - start < 1.0  # 3 attempts x 0.2 s, not 3 x 0.6 s
 
 
+def test_fragmented_headers_hit_deadline(srv, snap, monkeypatch):
+    monkeypatch.setattr(fetch_mod.http, "ATTEMPTS", 1)
+    srv.file("/headers", "basic.html", HTML, header_drip=0.1)
+    start = time.monotonic()
+    e = err(srv, "/headers", snap, total_timeout=0.3, read_timeout=5)
+    assert e.kind == "timeout"
+    assert time.monotonic() - start < 0.6
+    assert srv.hits["/headers"] == 1
+    assert srv.routes["/headers"].disconnected.wait(0.5)
+
+
+def test_fragmented_headers_within_deadline(srv, snap):
+    srv.file("/headers", "basic.html", HTML, header_drip=0.01)
+    assert "Basic Page" in get(srv, "/headers", snap, total_timeout=0.5).text
+
+
+def test_redirect_headers_and_body_share_deadline(srv, snap, monkeypatch):
+    monkeypatch.setattr(fetch_mod.http, "ATTEMPTS", 1)
+    srv.routes["/start"] = Route(status=302, headers={"Location": "/end"}, delay=0.15)
+    srv.routes["/end"] = Route(b"abcd", header_drip=0.015, drip=0.06)
+    e = err(srv, "/start", snap, total_timeout=0.4, read_timeout=5)
+    assert e.kind == "timeout" and e.url == srv.url("/start")
+    assert srv.hits["/end"] == 1
+
+
+def test_retry_after_fragmented_headers_gets_fresh_deadline(srv, snap):
+    srv.routes["/retry"] = Route(
+        (FIXTURES / "basic.html").read_bytes(),
+        headers={"Content-Type": HTML, "Location": "/slow"},
+        statuses=[302, 200],
+        header_drip=0.01,
+    )
+    srv.routes["/slow"] = Route(header_drip=0.1)
+    result = get(srv, "/retry", snap, total_timeout=0.3, read_timeout=5)
+    assert "Basic Page" in result.text
+    assert srv.hits == {"/retry": 2, "/slow": 1}
+
+
 def test_connect_error_retried_then_raised(snap, monkeypatch):
     import socket
 
