@@ -12,7 +12,7 @@ from jsonschema import Draft202012Validator
 
 from .schema import load_extraction_schema
 
-SCORER_VERSION = "3"
+SCORER_VERSION = "4"
 DEFAULT_FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "states"
 
 OPP_FIELDS = (
@@ -180,19 +180,6 @@ def _supports_date(quote: str, anchor: str, windows: list[str]) -> bool:
     return any(quote in context or context in quote for context in contexts)
 
 
-def _supports_requirement(quote: str, evidence: str, references: set[str]) -> bool:
-    if evidence and evidence in quote:
-        return True
-    # A shared list introduction or earlier bullet cannot identify a later rule.
-    return (
-        len(quote.split()) >= 4
-        and quote in evidence
-        and not any(
-            quote in other and other in evidence for other in references - {evidence}
-        )
-    )
-
-
 def score_state(expected: dict, pred: dict, text: str) -> tuple[_Tally, int, int]:
     t = _Tally()
     text = collapse(text)
@@ -223,7 +210,6 @@ def score_state(expected: dict, pred: dict, text: str) -> tuple[_Tally, int, int
         t.wrong.append("opportunity::extra")
     for f in STATE_FIELDS:
         _score_value(t, f, expected["state"][f], pred["state"][f], quotes, "state")
-    references = {collapse(r["evidence_quote"]) for r in expected["requirements"]}
     pred_req = defaultdict(deque)
     for req in pred["requirements"]:
         pred_req[norm(req["requirement"])].append(req)
@@ -234,9 +220,7 @@ def score_state(expected: dict, pred: dict, text: str) -> tuple[_Tally, int, int
             t.add("requirements", False, "requirement-missing")
         else:
             q = collapse(match["evidence_quote"])
-            supported = q in text and _supports_requirement(
-                q, collapse(req["evidence_quote"]), references
-            )
+            supported = q in text and quote_in_text(req["evidence_quote"], q)
             t.add("requirements", supported, "requirement")
             if not supported:
                 t.unverified.append("requirements")

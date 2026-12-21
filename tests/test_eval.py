@@ -654,6 +654,7 @@ def test_ga_opening_requires_the_submission_window(quote, credit):
             "CCNs should be provided on each corresponding letter of support for all participating nursing homes.",
             1,
         ),
+        ("for all participating nursing homes.", 0),
         ("CCNs", 0),
         ("letter of support", 0),
         ("Applications will not be accepted via fax or hardcopy.", 0),
@@ -686,16 +687,40 @@ def test_wi_disqualification():
     ]
 
 
-def test_pa_ccn_sentence_supports_a_paragraph_reference():
+def test_wi_disqualification_rejects_requester_fragment():
+    exp, text = snapshot("WI")
+    pred = copy.deepcopy(exp)
+    rule = next(r for r in pred["requirements"] if "disqualified" in r["requirement"])
+    fragment = "Representatives from any group requesting funding"
+    assert fragment in rule["evidence_quote"]
+    rule["evidence_quote"] = fragment
+    tally = score_state(exp, pred, text)[0]
+    assert tally.earned["requirements"] == len(exp["requirements"]) - 1
+    assert tally.unverified == ["requirements"]
+
+
+def test_wi_invoices_need_supporting_documentation():
+    rules = snapshot("WI")[0]["requirements"]
+    rule = next(r for r in rules if "detailed invoices" in r["evidence_quote"])
+    assert rule["kind"] == "budget_rule"
+    assert (
+        "detailed invoices supported by documentation confirming service completion and delivery"
+        in rule["requirement"]
+    )
+
+
+def test_pa_paragraph_supports_ccn_sentence():
     exp, text = snapshot("PA")
     pred = copy.deepcopy(exp)
-    rule = next(r for r in exp["requirements"] if "home’s CCN" in r["requirement"])
+    rule = next(r for r in pred["requirements"] if "home’s CCN" in r["requirement"])
     paragraph = next(
         line for line in text.splitlines() if rule["evidence_quote"] in line
     )
     assert paragraph != rule["evidence_quote"]
-    rule["evidence_quote"] = paragraph
-    assert not score_state(exp, pred, text)[0].wrong
+    rule["evidence_quote"] = paragraph.replace("CCNs should", "CCNs\n  should")
+    tally = score_state(exp, pred, text)[0]
+    assert tally.earned["requirements"] == len(exp["requirements"])
+    assert not tally.unverified
 
 
 @pytest.mark.parametrize(
