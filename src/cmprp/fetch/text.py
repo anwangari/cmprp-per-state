@@ -1,6 +1,5 @@
 """Turn HTML or PDF bytes into clean text, and list linked PDFs."""
 
-import logging
 import re
 from io import BytesIO
 from urllib.parse import urldefrag, urljoin, urlparse
@@ -111,9 +110,6 @@ def linked_pdfs(html: str, base_url: str) -> list[str]:
 
 
 def pdf_to_text(body: bytes, url: str) -> str:
-    logging.getLogger("pypdf").setLevel(
-        logging.CRITICAL
-    )  # it warns on stderr otherwise
     try:
         pages = [page.extract_text() or "" for page in PdfReader(BytesIO(body)).pages]
     except Exception as exc:

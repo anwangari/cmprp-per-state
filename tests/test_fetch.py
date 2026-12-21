@@ -625,3 +625,33 @@ def test_bad_header_charset_falls_to_meta(srv, snap):
         body, headers={"Content-Type": "text/html; charset=base64"}
     )
     assert "It’s fine." in get(srv, "/cs", snap).text
+
+
+# --- Review round 3 ----------------------------------------------------------
+
+
+def test_deadline_covers_slow_headers_then_stalled_body(srv, snap, monkeypatch):
+    monkeypatch.setattr(fetch_mod.http, "ATTEMPTS", 1)
+    srv.routes["/stall"] = Route(
+        b"x" * 10, headers={"Content-Type": HTML}, delay=0.2, drip=3
+    )
+    start = time.monotonic()
+    e = err(srv, "/stall", snap, total_timeout=0.3, read_timeout=5)
+    assert e.kind == "timeout"
+    assert time.monotonic() - start < 0.5
+
+
+def test_pdf_parse_leaves_pypdf_log_level_alone():
+    import logging
+
+    from cmprp.fetch.text import pdf_to_text
+
+    logger = logging.getLogger("pypdf")
+    old = logger.level
+    logger.setLevel(logging.WARNING)
+    try:
+        with pytest.raises(FetchError):
+            pdf_to_text(b"%PDF-1.4 broken", "u")
+        assert logger.level == logging.WARNING
+    finally:
+        logger.setLevel(old)

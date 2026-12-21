@@ -102,3 +102,15 @@ def test_cli_truncated_pdf_stderr_is_one_json(
     assert result.returncode == 1
     assert result.stderr.count("\n") == 1
     assert json.loads(result.stderr)["error"] in ("pdf_parse", "empty")
+
+
+def test_quiet_pypdf_restores_level() -> None:
+    import logging
+
+    from cmprp.cli import quiet_pypdf
+
+    logger = logging.getLogger("pypdf")
+    logger.setLevel(logging.WARNING)
+    with quiet_pypdf():
+        assert logger.level == logging.CRITICAL
+    assert logger.level == logging.WARNING

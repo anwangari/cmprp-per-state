@@ -4,6 +4,8 @@ import argparse
 import json
 import logging
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 # Library log lines stay off stderr: on failure it must hold one JSON object.
@@ -12,11 +14,24 @@ logging.getLogger("cmprp").addHandler(logging.NullHandler())
 COMMANDS = ("fetch", "extract", "build", "gate", "release", "eval")
 
 
+@contextmanager
+def quiet_pypdf() -> Iterator[None]:
+    """pypdf warns on stderr; the CLI must print only JSON there."""
+    logger = logging.getLogger("pypdf")
+    old = logger.level
+    logger.setLevel(logging.CRITICAL)
+    try:
+        yield
+    finally:
+        logger.setLevel(old)
+
+
 def _fetch(url: str, snapshot_dir: Path | None) -> int:
     from .fetch import FetchError, fetch_page
 
     try:
-        page = fetch_page(url, snapshot_dir=snapshot_dir)
+        with quiet_pypdf():
+            page = fetch_page(url, snapshot_dir=snapshot_dir)
     except FetchError as exc:
         print(json.dumps({"error": exc.kind, "url": exc.url}), file=sys.stderr)
         return 1

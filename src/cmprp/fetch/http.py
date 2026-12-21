@@ -1,5 +1,6 @@
 """Polite HTTP download: identifying user agent, redirects, retries, size caps."""
 
+import socket
 import threading
 import time
 from collections.abc import Iterable, Iterator, Sequence
@@ -86,6 +87,18 @@ def _status_error(status: int, url: str) -> FetchError | None:
     return None
 
 
+def _abort(resp: httpx.Response) -> None:
+    """Wake a blocked read (shutdown on the socket), then close the response."""
+    try:
+        stream = resp.extensions.get("network_stream")
+        sock = stream.get_extra_info("socket") if stream else None
+        if sock is not None:
+            sock.shutdown(socket.SHUT_RDWR)
+    except (OSError, AttributeError):
+        pass
+    resp.close()
+
+
 def _attempt(
     client: httpx.Client,
     url: str,
@@ -93,47 +106,65 @@ def _attempt(
     read_timeout: float,
     connect_timeout: float,
 ) -> Download:
+    """One attempt. A timer armed before the first request closes whatever is open at the deadline."""
     deadline = time.monotonic() + total
+    expired = threading.Event()
+    open_resp: list[httpx.Response] = []
+
+    def expire() -> None:
+        expired.set()
+        for resp in open_resp:
+            _abort(resp)
+
+    timer = threading.Timer(total, expire)
+    timer.daemon = True
+    timer.start()
+    try:
+        return _follow(
+            client, url, deadline, read_timeout, connect_timeout, expired, open_resp
+        )
+    except FetchError:
+        raise
+    except Exception:
+        if expired.is_set():
+            raise FetchError("timeout", url) from None
+        raise
+    finally:
+        timer.cancel()
+
+
+def _follow(
+    client: httpx.Client,
+    url: str,
+    deadline: float,
+    read_timeout: float,
+    connect_timeout: float,
+    expired: threading.Event,
+    open_resp: list[httpx.Response],
+) -> Download:
     current, hops = url, 0
     while True:
-        if time.monotonic() > deadline:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or expired.is_set():
             raise FetchError("timeout", url)
-        remaining = max(deadline - time.monotonic(), 0.001)
         timeout = httpx.Timeout(
             min(read_timeout, remaining), connect=min(connect_timeout, remaining)
         )
         with client.stream("GET", current, timeout=timeout) as resp:
-            expired = threading.Event()
-
-            def expire(
-                resp: httpx.Response = resp, flag: threading.Event = expired
-            ) -> None:
-                flag.set()
-                resp.close()
-
-            timer = threading.Timer(remaining, expire)
-            timer.daemon = True
-            timer.start()
-            try:
-                result = _handle(resp, url, current, hops, deadline, expired)
-            except FetchError:
-                raise
-            except Exception:
-                if expired.is_set():
-                    raise FetchError("timeout", url) from None
-                raise
-            finally:
-                timer.cancel()
-            if isinstance(result, str):
-                current, hops = result, hops + 1
-                continue
-            return result
+            open_resp[:] = [resp]
+            if expired.is_set():
+                _abort(resp)
+                raise FetchError("timeout", url)
+            result = _handle(resp, url, hops, deadline, expired)
+        if isinstance(result, str):
+            current, hops = result, hops + 1
+            continue
+        return result
 
 
 def _handle(
     resp: httpx.Response,
     url: str,
-    current: str,
     hops: int,
     deadline: float,
     expired: threading.Event,
