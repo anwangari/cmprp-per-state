@@ -3,7 +3,12 @@ name = "cmprp"
 version = "0.1.0"
 description = "Open dataset of every state's CMPRP grant."
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = [
+    "beautifulsoup4>=4.15.0",
+    "httpx>=0.29.0",
+    "playwright>=1.66.1",
+    "pypdf>=7.4.2",
+]
 
 [project.scripts]
 cmprp = "cmprp.cli:main"
@@ -21,3 +26,7 @@ packages = ["src/cmprp", "tools/memrun"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "browser: needs Chromium (uv run playwright install chromium)",
+    "live: calls the live web; runs only with CMPRP_LIVE=1",
+]
