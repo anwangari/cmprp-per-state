@@ -1,6 +1,7 @@
 import fcntl
 import socket
 import struct
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -9,6 +10,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+
+
+@pytest.fixture
+def tmp_path() -> Iterator[Path]:
+    """Private dir per test. pytest's shared basetemp is pruned by concurrent sessions."""
+    with tempfile.TemporaryDirectory(prefix="cmprp-test-") as d:
+        yield Path(d).resolve()
+
 
 FIXTURES = Path(__file__).parent / "fixtures" / "fetch"
 SIOCGIFFLAGS, SIOCSIFFLAGS, IFF_UP = 0x8913, 0x8914, 0x1

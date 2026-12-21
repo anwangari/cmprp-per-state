@@ -1,6 +1,7 @@
 # ADR-012: Memory manager for parallel agent runs
 
 - **Status:** Accepted
+- **Partly superseded by:** ADR-014 (Guard steps 2–4)
 - **Date:** 2026-12-19
 
 Parallel agents share one WSL machine with a 16 GB budget. Fixed caps waste capacity, and a single global lock serializes small jobs.
