@@ -34,6 +34,76 @@
         "kind": "submission_rule",
         "requirement": "Partial applications may be denied funding.",
         "evidence_quote": "Partial applications may be denied funding."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "The grant cycle will be open for sixty (60) days.",
+        "evidence_quote": "The grant cycle will be open for sixty (60) days."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Applications must be completed in full.",
+        "evidence_quote": "Applications must be completed in full."
+      },
+      {
+        "kind": "budget_rule",
+        "requirement": "Costs associated with completing the application are the responsibility of the applicant.",
+        "evidence_quote": "Costs associated with completing the application are the responsibility of the applicant."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Non-nursing home applicants must include letter(s) of support from all participating nursing home(s) demonstrating that they are requesting and committed to participating in the proposed project.",
+        "evidence_quote": "Non-nursing home applicants must include letter(s) of support from all participating nursing home(s) demonstrating that they are requesting and committed to participating in the proposed project."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Corporations may submit one letter listing all participating facilities.",
+        "evidence_quote": "A corporation submitting a project request on behalf of its nursing facilities or a LOS for participation in another project, the above criteria on one letter listing all participating nursing facilities will suﬀice."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "The commitment letter must include the project title, time frame, name, address, and CMS certification number (CCN) of the facility and be signed by an authorized individual.",
+        "evidence_quote": "The commitment letter must include the project title, time frame, name, address, and CMS certification number (CCN) of the facility and be signed by an authorized individual."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Expansion, extension or continuation projects need a state agency letter or email on progress and expansion recommendations.",
+        "evidence_quote": "For expansion/extension/continuation projects: a. A letter or email from the State Agency (SA) where the CMP-RP was approved, stating whether the applicant met or is meeting project goals/objectives, and whether the SA recommends expanding the project to additional nursing homes."
+      },
+      {
+        "kind": "other",
+        "requirement": "Work on the project cannot begin until the grant agreement is fully executed.",
+        "evidence_quote": "Work on the project cannot begin until the grant agreement is fully executed."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Educational applications must include anticipated number of attendees.",
+        "evidence_quote": "When CMP-RP funds are requested for educational purposes, the applicant must include: 1. Anticipated number of attendees"
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Educational applications must include target audience.",
+        "evidence_quote": "When CMP-RP funds are requested for educational purposes, the applicant must include: 1. Anticipated number of attendees 2. Target audience"
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Educational applications must include accrediting authorities.",
+        "evidence_quote": "When CMP-RP funds are requested for educational purposes, the applicant must include: 1. Anticipated number of attendees 2. Target audience 3. Accrediting authorities"
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Educational applications must include timeline for implementation.",
+        "evidence_quote": "When CMP-RP funds are requested for educational purposes, the applicant must include: 1. Anticipated number of attendees 2. Target audience 3. Accrediting authorities 4. Timeline for implementation"
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Educational applications must include plan for sustainability.",
+        "evidence_quote": "When CMP-RP funds are requested for educational purposes, the applicant must include: 1. Anticipated number of attendees 2. Target audience 3. Accrediting authorities 4. Timeline for implementation 5. Plan for sustainability"
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Educational applications must include letters of support.",
+        "evidence_quote": "When CMP-RP funds are requested for educational purposes, the applicant must include: 1. Anticipated number of attendees 2. Target audience 3. Accrediting authorities 4. Timeline for implementation 5. Plan for sustainability 6. Letters of support"
       }
     ],
     "state": {

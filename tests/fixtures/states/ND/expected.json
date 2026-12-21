@@ -30,13 +30,18 @@
         "kind": "eligibility",
         "requirement": "Projects must align with federal CMS guidelines",
         "evidence_quote": "Projects must align with federal CMS guidelines"
+      },
+      {
+        "kind": "eligibility",
+        "requirement": "Projects must go beyond standard facility responsibilities.",
+        "evidence_quote": "Projects must align with federal CMS guidelines and provide benefits that go beyond standard facility responsibilities—such as staff training, resident-centered care initiatives, culture-change programs, quality-of-life enhancements and technical assistance."
       }
     ],
     "state": {
       "agency": "North Dakota Department of Health and Human Services",
       "contact_email": "ndcmp@nd.gov",
-      "contact_phone": null,
-      "mailing_address": null,
+      "contact_phone": "(701) 328-2310",
+      "mailing_address": "600 East Boulevard Ave Bismarck, ND 58505-0250",
       "contact_page_url": null
     },
     "evidence": [
@@ -59,6 +64,14 @@
       {
         "field": "contact_email",
         "quote": "Additional questions and inquiries can be sent to ndcmp@nd.gov."
+      },
+      {
+        "field": "contact_phone",
+        "quote": "Phone: (701) 328-2310"
+      },
+      {
+        "field": "mailing_address",
+        "quote": "600 East Boulevard Ave Bismarck, ND 58505-0250"
       }
     ],
     "federal_caps": []

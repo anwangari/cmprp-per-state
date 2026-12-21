@@ -19,3 +19,7 @@ A failed fetch is a fixture too: `meta.json` holds `fetch_error`, `text.txt` is 
 ## Scorer rules
 
 Opportunities match by normalized `title`. Unmatched = extra or missing, both errors. Amounts and contacts (`funding_min`, `funding_max`, `application_contact`, `contact_email`, `contact_phone`, `mailing_address`, `contact_page_url`) score 0 without a predicted `evidence` quote found in `text.txt`. `requirements` match by normalized `requirement` text.
+
+Each stated amount or contact consumes one matching evidence entry containing its value. For a cap-only award, cite the cap separately for the zero minimum. Give each opening and deadline its own date quote. The scorer compares date tokens and accepts the surrounding window text. A requirement quote must include its reference passage. State pages must return an empty `federal_caps` list.
+
+Only `--write-baseline` may write `baseline.json`. Empty sets, missing answers, missing text and pending approvals block the write.

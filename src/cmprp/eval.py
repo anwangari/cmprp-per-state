@@ -2,15 +2,17 @@
 
 import hashlib
 import json
+import re
 import sys
 from collections import defaultdict, deque
+from decimal import Decimal
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
 from .schema import load_extraction_schema
 
-SCORER_VERSION = "1"
+SCORER_VERSION = "2"
 DEFAULT_FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "states"
 
 OPP_FIELDS = (
@@ -96,27 +98,84 @@ class _Tally:
         self.add(field, False)
 
 
-def _verified(pred: dict, field: str, text: str) -> bool:
-    return any(
-        e["field"] == field and quote_in_text(e["quote"], text)
-        for e in pred["evidence"]
-    )
+AMOUNT = re.compile(r"(?<![\d,.])\d+(?:,\d{3})*(?:\.\d+)?(?!\d|[,.]\d)")
+DATE = re.compile(
+    r"\b(?:(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|"
+    r"Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+    r"\.? \d{1,2}(?:st|nd|rd|th)?(?:,? \d{4})?|\d{4}-\d\d-\d\d|\d{1,2}/\d{1,2}/\d{2,4})\b",
+    re.IGNORECASE,
+)
+
+
+def _supports(field: str, value, quote: str) -> bool:
+    if field in {"funding_min", "funding_max"}:
+        return any(
+            Decimal(n.replace(",", "")) == Decimal(str(value))
+            for n in AMOUNT.findall(quote)
+        )
+    return bool(collapse(value)) and collapse(value).casefold() in quote.casefold()
 
 
 def _score_value(
-    t: _Tally, field: str, exp, got, pred: dict, text: str, label: str
+    t: _Tally,
+    field: str,
+    exp,
+    got,
+    quotes: dict[str, list[str]],
+    label: str,
+    cap=None,
 ) -> None:
     if not same(field, exp, got):
         t.add(field, False, label)
-    elif exp is not None and field in QUOTED and not _verified(pred, field, text):
-        t.add(field, False, label)
-        t.unverified.append(field)
-    else:
-        t.add(field, True)
+        return
+    if exp is not None and field in QUOTED:
+        # A cap is also evidence for the dictionary's implicit zero minimum.
+        value = cap if field == "funding_min" and got == 0 and cap is not None else got
+        for q in quotes[field]:
+            if _supports(field, value, q):
+                quotes[field].remove(q)
+                break
+        else:
+            t.add(field, False, label)
+            t.unverified.append(field)
+            return
+    t.add(field, True)
+
+
+def _dates(quotes: list[str]) -> set[str]:
+    return {date for q in quotes for date in DATE.findall(q) or [q]}
+
+
+def _score_dates(t: _Tally, expected: dict, pred: dict, text: str) -> None:
+    # B04 carries dates only in evidence. A window quote can contain both ends.
+    fields = ("open_date", "close_date")
+    wanted = {
+        field: _dates(
+            [collapse(e["quote"]) for e in expected["evidence"] if e["field"] == field]
+        )
+        for field in fields
+    }
+    for field, other in (fields, fields[::-1]):
+        quotes = [collapse(e["quote"]) for e in pred["evidence"] if e["field"] == field]
+        if not wanted[field] and not quotes:
+            continue
+        verified = bool(quotes) and all(
+            q and q in text and _dates([q]) & wanted[field] for q in quotes
+        )
+        dates = _dates(quotes) - (wanted[other] - wanted[field])
+        t.add(field, verified and dates == wanted[field], "date")
+        if not verified:
+            t.unverified.append(field)
 
 
 def score_state(expected: dict, pred: dict, text: str) -> tuple[_Tally, int, int]:
     t = _Tally()
+    text = collapse(text)
+    quotes = defaultdict(list)
+    for e in pred["evidence"]:
+        q = collapse(e["quote"])
+        if q and q in text:
+            quotes[e["field"]].append(q)
     pred_opps = defaultdict(deque)
     for opportunity in pred["opportunities"]:
         pred_opps[norm(opportunity["title"])].append(opportunity)
@@ -131,36 +190,34 @@ def score_state(expected: dict, pred: dict, text: str) -> tuple[_Tally, int, int
             continue
         po = matches.popleft()
         for f in OPP_FIELDS:
-            _score_value(t, f, eo[f], po[f], pred, text, eo["title"])
+            _score_value(t, f, eo[f], po[f], quotes, eo["title"], eo["funding_max"])
     extra = sum(map(len, pred_opps.values()))
     for _ in range(extra):
         for f in OPP_FIELDS:
             t.zero(f)
         t.wrong.append("opportunity::extra")
     for f in STATE_FIELDS:
-        _score_value(t, f, expected["state"][f], pred["state"][f], pred, text, "state")
+        _score_value(t, f, expected["state"][f], pred["state"][f], quotes, "state")
     pred_req = defaultdict(deque)
     for req in pred["requirements"]:
         pred_req[norm(req["requirement"])].append(req)
     for req in expected["requirements"]:
         matches = pred_req[norm(req["requirement"])]
         match = matches.popleft() if matches else None
-        t.add("requirements", match is not None, "requirement-missing")
+        if match is None:
+            t.add("requirements", False, "requirement-missing")
+        else:
+            q = collapse(match["evidence_quote"])
+            supported = q in text and collapse(req["evidence_quote"]) in q
+            t.add("requirements", supported, "requirement")
+            if not supported:
+                t.unverified.append("requirements")
         t.add("kind", match is not None and req["kind"] == match["kind"], "requirement")
     for _ in range(sum(map(len, pred_req.values()))):
         t.add("requirements", False, "requirement-extra")
         t.zero("kind")
-    # B04 represents stated dates only in evidence.
-    for field in ("open_date", "close_date"):
-        wanted = {
-            collapse(e["quote"]) for e in expected["evidence"] if e["field"] == field
-        }
-        got = {collapse(e["quote"]) for e in pred["evidence"] if e["field"] == field}
-        if wanted or got:
-            verified = all(quote_in_text(q, text) for q in got) and bool(got)
-            t.add(field, wanted == got and verified, "date")
-            if not verified:
-                t.unverified.append(field)
+    _score_dates(t, expected, pred, text)
+    t.add("federal_caps", pred["federal_caps"] == expected["federal_caps"], "state")
     return t, extra, missing
 
 
@@ -173,7 +230,7 @@ def _load_json(path: Path):
 
 
 def load_fixtures(fixtures: Path) -> list[Path]:
-    return sorted(p for p in fixtures.iterdir() if (p / "expected.json").exists())
+    return sorted(p for p in fixtures.iterdir() if p.is_dir())
 
 
 def evaluate(predictions: Path, fixtures: Path) -> tuple[dict, list[str]]:
@@ -185,8 +242,11 @@ def evaluate(predictions: Path, fixtures: Path) -> tuple[dict, list[str]]:
     f_total: dict[str, float] = {}
     f_unver: dict[str, int] = {}
     for d in load_fixtures(fixtures):
+        if not all((d / name).is_file() for name in ("expected.json", "text.txt")):
+            refused.append(d.name)
+            continue
         doc = _load_json(d / "expected.json")
-        if not doc["approved"]:
+        if doc.get("approved") is not True:
             refused.append(d.name)
             continue
         text = (d / "text.txt").read_text(encoding="utf-8")
@@ -246,6 +306,7 @@ def evaluate(predictions: Path, fixtures: Path) -> tuple[dict, list[str]]:
 def _zero_tally(expected: dict) -> _Tally:
     """Every slot of the expected answer scores 0."""
     t = _Tally()
+    t.zero("federal_caps")
     for _ in expected["opportunities"]:
         for f in OPP_FIELDS:
             t.zero(f)
@@ -287,18 +348,37 @@ def run_eval(
     report_path: Path | None = None,
     write_baseline: bool = False,
 ) -> int:
+    baseline = fixtures / "baseline.json"
+    if report_path:
+        for reserved in (baseline, DEFAULT_FIXTURES / "baseline.json"):
+            if report_path.resolve() == reserved.resolve() or (
+                reserved.exists()
+                and report_path.exists()
+                and report_path.samefile(reserved)
+            ):
+                print("report path reserved for --write-baseline", file=sys.stderr)
+                return 1
     report, refused = evaluate(predictions, fixtures)
     for st in refused:
-        print(f"refused unapproved: {st}")
+        missing = [
+            name
+            for name in ("expected.json", "text.txt")
+            if not (fixtures / st / name).is_file()
+        ]
+        if missing:
+            print(f"refused incomplete: {st} missing {', '.join(missing)}")
+        else:
+            print(f"refused unapproved: {st}")
     o = report["overall"]
     print(f"eval: {o['score']:.4f} ({o['states']} states, {o['fields']} fields)")
     if write_baseline:
-        if refused:
-            print("baseline not written: unapproved fixtures", file=sys.stderr)
+        if refused or not report["states"]:
+            print(
+                "baseline not written: empty, incomplete or unapproved fixtures",
+                file=sys.stderr,
+            )
             return 1
-        (fixtures / "baseline.json").write_text(
-            _dump(baseline_doc(report, fixtures)), encoding="utf-8"
-        )
+        baseline.write_text(_dump(baseline_doc(report, fixtures)), encoding="utf-8")
     if report_path:
         report_path.write_text(_dump(report), encoding="utf-8")
     return 0

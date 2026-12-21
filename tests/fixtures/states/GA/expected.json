@@ -53,12 +53,67 @@
         "kind": "required_document",
         "requirement": "Signed attestation statement.",
         "evidence_quote": "Signed attestation statement."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Submit applications and proposals within the quarterly submission windows.",
+        "evidence_quote": "All CMP grant applications and proposals must be submitted within the following schedule: Quarter (Calendar Year) Submission Timeframe Deadline 1st (January 1 - March 31) January 1 - February 15 February 15 2nd (April 1 - June 30) April 1 - May 15 May 15 3rd (July 1 - September 30) July 1 - August 15 August 15 4th (October 1 - December 31) October 1 - November 15 November 15"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "All fields on the application must be complete (or state “not applicable”), and the application must be signed and dated before submission.",
+        "evidence_quote": "All fields on the application must be complete (or state “not applicable”), and the application must be signed and dated before submission."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "When an application is returned to the applicant with recommendation(s) for a revision, the applicant will have 15 calendar days (unless otherwise indicated) to complete revision(s) and re-submit to HFRD.",
+        "evidence_quote": "When an application is returned to the applicant with recommendation(s) for a revision, the applicant will have 15 calendar days (unless otherwise indicated) to complete revision(s) and re-submit to HFRD."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "After two resubmission attempts, applicants must submit a new application.",
+        "evidence_quote": "Applicants will have two attempts to resubmit the application. After the second attempt, the application will be closed, and applicants will be required to submit a new application."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Denials cannot be appealed and allow one new application for the project.",
+        "evidence_quote": "State use of civil money penalty fund requests is not subject to an appeal. If the CMP Funds Application and Proposal is denied, then the applicant will have one attempt to submit a new application concerning the proposed project."
+      },
+      {
+        "kind": "budget_rule",
+        "requirement": "Any cost associated with the completion of the application is the responsibility of the applicant.",
+        "evidence_quote": "Any cost associated with the completion of the application is the responsibility of the applicant."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Emergency requests must describe the event and its impact and document related expenditures.",
+        "evidence_quote": "Detailed description of the emergency event and its impact on residents and facility operations. Additionally, applicants must provide evidence of expenditures directly related to the emergent event, including legible receipts or other documentation and explain how the expenditures related to the emergent event if that is not obvious from the documentation."
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "CMP funds cannot be used for goods or services that the applicant already offers or is required to provide by state or federal law or regulation.",
+        "evidence_quote": "CMP funds cannot be used for goods or services that the applicant already offers or is required to provide by state or federal law or regulation."
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "Assist the facility with achieving compliance for approval of a plan of correction for cited deficiencies or investigate and work to resolve complaints.",
+        "evidence_quote": "Assist the facility with achieving compliance for approval of a plan of correction for cited deficiencies or investigate and work to resolve complaints."
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "Pay the salaries of temporary managers who are actively managing a nursing facility.",
+        "evidence_quote": "Pay the salaries of temporary managers who are actively managing a nursing facility."
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "Recruit or provide Long-Term Care Ombudsman certification training for staff or volunteers.",
+        "evidence_quote": "Recruit or provide Long-Term Care Ombudsman certification training for staff or volunteers."
       }
     ],
     "state": {
       "agency": "Georgia Department of Community Health",
       "contact_email": null,
-      "contact_phone": null,
+      "contact_phone": "(404) 656-4507",
       "mailing_address": null,
       "contact_page_url": null
     },
@@ -90,6 +145,42 @@
       {
         "field": "title",
         "quote": "CMP REINVESTMENT FUNDS GRANT, EMERGENCY RESPONSE"
+      },
+      {
+        "field": "contact_phone",
+        "quote": "Primary: (404) 656-4507"
+      },
+      {
+        "field": "open_date",
+        "quote": "January 1"
+      },
+      {
+        "field": "close_date",
+        "quote": "February 15"
+      },
+      {
+        "field": "open_date",
+        "quote": "April 1"
+      },
+      {
+        "field": "close_date",
+        "quote": "May 15"
+      },
+      {
+        "field": "open_date",
+        "quote": "July 1"
+      },
+      {
+        "field": "close_date",
+        "quote": "August 15"
+      },
+      {
+        "field": "open_date",
+        "quote": "October 1"
+      },
+      {
+        "field": "close_date",
+        "quote": "November 15"
       }
     ],
     "federal_caps": []

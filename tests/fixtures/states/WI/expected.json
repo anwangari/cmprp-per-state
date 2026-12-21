@@ -35,6 +35,46 @@
         "kind": "reporting",
         "requirement": "CMPRP grant recipients will be required to make project reports to the committee at least every three months for the duration of the project, unless the committee decides otherwise.",
         "evidence_quote": "CMPRP grant recipients will be required to make project reports to the committee at least every three months for the duration of the project, unless the committee decides otherwise."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "When applying for nursing homes, each home’s support letter must include a signature from the nursing home administrator.",
+        "evidence_quote": "a signature from the nursing home administrator."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "When applying for nursing homes, each home’s support letter must include the facility’s CCN.",
+        "evidence_quote": "the facility’s CCN."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "When applying for nursing homes, each home’s support letter must include a statement acknowledging that the funding request counts against the facility’s maximum funding cap for that project category.",
+        "evidence_quote": "a statement acknowledging that the funding request counts against the facility’s maximum funding cap for that project category."
+      },
+      {
+        "kind": "budget_rule",
+        "requirement": "Nursing homes must acknowledge, in a letter of support signed by a person authorized to commit facility funds (administrator), that the funds they request as part of a CMPRP proposal count against their funding cap in the funding category during the specific funding period.",
+        "evidence_quote": "Nursing homes must acknowledge, in a letter of support signed by a person authorized to commit facility funds (administrator), that the funds they request as part of a CMPRP proposal count against their funding cap in the funding category during the specific funding period."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Proposals must follow the instructions provided or else the proposal may be rejected.",
+        "evidence_quote": "Proposals must follow the instructions provided or else the proposal may be rejected."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "If your nursing home receives CMPRP grant funds, you must let other eligible Wisconsin nursing homes replicate your quality of care and quality of life efforts for residents.",
+        "evidence_quote": "If your nursing home receives CMPRP grant funds, you must let other eligible Wisconsin nursing homes replicate your quality of care and quality of life efforts for residents."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Download and read CMS CMPRP application information before applying for CMPRP funds.",
+        "evidence_quote": "Download and read CMS CMPRP application information before applying for CMPRP funds."
+      },
+      {
+        "kind": "budget_rule",
+        "requirement": "Itemize qualifying expenses and match them to detailed invoices and proof of delivery.",
+        "evidence_quote": "Wisconsin DHS contracts require vendors to provide an itemized budget for qualifying expenses. This budget must correspond to detailed invoices, supported by documentation confirming service completion and delivery."
       }
     ],
     "state": {
