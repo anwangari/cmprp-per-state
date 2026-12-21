@@ -35,7 +35,9 @@ def insert_opp(conn, **over):
     row.update(over)
     cols = ", ".join(row)
     marks = ", ".join("?" for _ in row)
-    conn.execute(f"INSERT INTO opportunities ({cols}) VALUES ({marks})", list(row.values()))
+    conn.execute(
+        f"INSERT INTO opportunities ({cols}) VALUES ({marks})", list(row.values())
+    )
 
 
 def test_valid_opportunity_inserts(conn):

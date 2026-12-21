@@ -35,6 +35,8 @@ VOCAB_COLUMNS = {
     "requirements": ["scope", "kind"],
     "states": ["fetch_status"],
 }
+# DD says "Same, for `close_date`." instead of repeating the values.
+SAME_AS = {("opportunities", "close_date_basis"): "open_date_basis"}
 # extraction-schema location of each LLM vocabulary
 SCHEMA_VOCAB = {
     ("opportunities", "eligible_applicants"),
@@ -59,7 +61,9 @@ TOP_KEY = {
 def parse_dd(text: str) -> dict[str, list[dict]]:
     """table -> [{name, type, filled_by, meaning}] in DD order."""
     out: dict[str, list[dict]] = {}
-    for m in re.finditer(r"^## \d+\. `(\w+)`\s*\n(.*?)(?=^## |\Z)", text, re.M | re.S):
+    for m in re.finditer(
+        r"^## \d+\. `(\w+)`\s*\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL
+    ):
         rows = []
         for line in m.group(2).splitlines():
             cells = [c.strip() for c in line.strip().strip("|").split("|")]
@@ -77,7 +81,9 @@ def parse_dd(text: str) -> dict[str, list[dict]]:
 
 
 def parse_vocab_list(text: str) -> dict[str, set[str]]:
-    section = re.search(r"^## Vocabularies.*?\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    section = re.search(
+        r"^## Vocabularies.*?\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL
+    )
     vocab = {}
     for line in section.group(1).splitlines():
         m = re.match(r"- `(\w+)`: (.*)", line)
@@ -93,9 +99,14 @@ def dd_vocab(text: str) -> dict[tuple[str, str], set[str]]:
     for table, cols in VOCAB_COLUMNS.items():
         meanings = {r["name"]: r["meaning"] for r in dd[table]}
         for col in cols:
+            if (table, col) in SAME_AS:
+                out[(table, col)] = out[(table, SAME_AS[(table, col)])]
+                continue
             inline = set(re.findall(r"`(\w+)`", meanings[col]))
             if col in listed:
-                assert not inline or inline == listed[col], f"{col}: DD disagrees with itself"
+                assert not inline or inline == listed[col], (
+                    f"{col}: DD disagrees with itself"
+                )
                 out[(table, col)] = listed[col]
             else:
                 out[(table, col)] = inline
@@ -146,7 +157,7 @@ def schema_props(schema: dict, table: str) -> dict:
 
 
 def enum_values(prop: dict) -> set[str]:
-    node = prop["items"] if "items" in prop else prop
+    node = prop.get("items", prop)
     return {v for v in node["enum"] if v is not None}
 
 
