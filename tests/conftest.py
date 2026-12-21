@@ -42,6 +42,7 @@ class Route:
     delay: float = 0.0
     statuses: list[int] | None = None  # per-request statuses, last one repeats
     split_at: int | None = None  # send body in two writes, split here
+    drip: float = 0.0  # seconds between single bytes of the body
 
 
 class FixtureServer:
@@ -87,7 +88,12 @@ def make_handler(server: FixtureServer) -> type[BaseHTTPRequestHandler]:
                     self.send_header(k, v)
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
-                if route.split_at:
+                if route.drip:
+                    for i in range(len(body)):
+                        self.wfile.write(body[i : i + 1])
+                        self.wfile.flush()
+                        time.sleep(route.drip)
+                elif route.split_at:
                     self.wfile.write(body[: route.split_at])
                     self.wfile.flush()
                     time.sleep(0.1)

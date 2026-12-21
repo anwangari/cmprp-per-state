@@ -1,6 +1,6 @@
 """Turn HTML or PDF bytes into clean text, and list linked PDFs."""
 
-import codecs
+import logging
 import re
 from io import BytesIO
 from urllib.parse import urldefrag, urljoin, urlparse
@@ -66,10 +66,9 @@ def decode_html(body: bytes, header_charset: str | None) -> str:
         if not name:
             continue
         try:
-            codecs.lookup(name)
-        except LookupError:
+            return body.decode(name, errors="replace")
+        except (LookupError, UnicodeError):  # unknown or non-text codec, e.g. base64
             continue
-        return body.decode(name, errors="replace")
     return body.decode("utf-8", errors="replace")
 
 
@@ -112,6 +111,9 @@ def linked_pdfs(html: str, base_url: str) -> list[str]:
 
 
 def pdf_to_text(body: bytes, url: str) -> str:
+    logging.getLogger("pypdf").setLevel(
+        logging.CRITICAL
+    )  # it warns on stderr otherwise
     try:
         pages = [page.extract_text() or "" for page in PdfReader(BytesIO(body)).pages]
     except Exception as exc:

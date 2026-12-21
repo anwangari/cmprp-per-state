@@ -3,7 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from conftest import FIXTURES, FixtureServer
+from conftest import FIXTURES, FixtureServer, Route
 
 KEYS = {
     "url",
@@ -89,3 +89,16 @@ def test_cli_stderr_is_one_json_when_render_unavailable(
     assert result.returncode == 1
     assert result.stderr.count("\n") == 1
     assert json.loads(result.stderr) == {"error": "empty", "url": server.url("/thin")}
+
+
+def test_cli_truncated_pdf_stderr_is_one_json(
+    server: FixtureServer, tmp_path: Path
+) -> None:
+    pdf = (FIXTURES / "sample.pdf").read_bytes()
+    server.routes["/t.pdf"] = Route(
+        pdf[: len(pdf) // 2], headers={"Content-Type": "application/pdf"}
+    )
+    result = run(tmp_path, server.url("/t.pdf"))
+    assert result.returncode == 1
+    assert result.stderr.count("\n") == 1
+    assert json.loads(result.stderr)["error"] in ("pdf_parse", "empty")

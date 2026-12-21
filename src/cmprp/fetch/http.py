@@ -1,5 +1,6 @@
 """Polite HTTP download: identifying user agent, redirects, retries, size caps."""
 
+import threading
 import time
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
@@ -25,7 +26,6 @@ BACKOFF = (1, 2)
 MAX_REDIRECTS = 10
 MAX_HTML_BYTES = 5 * 1024 * 1024
 MAX_PDF_BYTES = 25 * 1024 * 1024
-CHUNK_BYTES = 64 * 1024
 SNIFF_BYTES = 4
 
 
@@ -103,30 +103,61 @@ def _attempt(
             min(read_timeout, remaining), connect=min(connect_timeout, remaining)
         )
         with client.stream("GET", current, timeout=timeout) as resp:
-            if resp.is_redirect and resp.headers.get("location"):
-                if hops >= MAX_REDIRECTS:
-                    raise FetchError("redirect_loop", url)
-                hops += 1
-                current = urljoin(str(resp.url), resp.headers["location"])
+            expired = threading.Event()
+
+            def expire(
+                resp: httpx.Response = resp, flag: threading.Event = expired
+            ) -> None:
+                flag.set()
+                resp.close()
+
+            timer = threading.Timer(remaining, expire)
+            timer.daemon = True
+            timer.start()
+            try:
+                result = _handle(resp, url, current, hops, deadline, expired)
+            except FetchError:
+                raise
+            except Exception:
+                if expired.is_set():
+                    raise FetchError("timeout", url) from None
+                raise
+            finally:
+                timer.cancel()
+            if isinstance(result, str):
+                current, hops = result, hops + 1
                 continue
-            error = _status_error(resp.status_code, url)
-            if error is None and not resp.is_success:
-                error = FetchError("http_4xx", url)  # 3xx without Location
-            if error:
-                raise error
-            media, charset = _split_content_type(resp.headers.get("content-type", ""))
-            chunks = resp.iter_bytes(chunk_size=CHUNK_BYTES)
-            head, chunks = split_head(chunks)
-            is_pdf = media == "application/pdf" or head.startswith(b"%PDF")
-            limit = MAX_PDF_BYTES if is_pdf else MAX_HTML_BYTES
-            body = read_limited(chain([head], chunks), limit, url, deadline)
-            return Download(
-                str(resp.url),
-                "application/pdf" if is_pdf else media,
-                charset,
-                body,
-                is_pdf,
-            )
+            return result
+
+
+def _handle(
+    resp: httpx.Response,
+    url: str,
+    current: str,
+    hops: int,
+    deadline: float,
+    expired: threading.Event,
+) -> Download | str:
+    """Return the next redirect URL, or the finished Download."""
+    if resp.is_redirect and resp.headers.get("location"):
+        if hops >= MAX_REDIRECTS:
+            raise FetchError("redirect_loop", url)
+        return urljoin(str(resp.url), resp.headers["location"])
+    error = _status_error(resp.status_code, url)
+    if error is None and not resp.is_success:
+        error = FetchError("http_4xx", url)  # 3xx without Location
+    if error:
+        raise error
+    media, charset = _split_content_type(resp.headers.get("content-type", ""))
+    head, chunks = split_head(resp.iter_bytes())
+    is_pdf = media == "application/pdf" or head.startswith(b"%PDF")
+    limit = MAX_PDF_BYTES if is_pdf else MAX_HTML_BYTES
+    body = read_limited(chain([head], chunks), limit, url, deadline)
+    if expired.is_set():
+        raise FetchError("timeout", url)
+    return Download(
+        str(resp.url), "application/pdf" if is_pdf else media, charset, body, is_pdf
+    )
 
 
 def download(

@@ -152,11 +152,14 @@ def test_renderer_failure_leaves_thin_page_empty(srv, snap):
 @pytest.mark.browser
 def test_real_browser_renders_js_shell(srv, snap):
     pytest.importorskip("playwright")
-    from playwright.sync_api import sync_playwright
+    from cmprp.fetch import render_with_browser
 
-    with sync_playwright() as p:
-        if not Path(p.chromium.executable_path).exists():
+    try:
+        render_with_browser("about:blank")
+    except Exception as exc:
+        if "Executable doesn't exist" in str(exc):
             pytest.skip("chromium not installed")
+        raise
     srv.file("/js", "js_shell.html", HTML)
     r = get(srv, "/js", snap)
     assert r.method == "browser" and r.final_url == srv.url("/js")
@@ -587,3 +590,38 @@ def test_render_failure_log_has_no_url(srv, snap, caplog):
         err(srv, "/thin", snap, renderer=boom)
     records = [r for r in caplog.records if r.name.startswith("cmprp")]
     assert records and all("127.0.0.1" not in r.getMessage() for r in records)
+
+
+# --- Review round 2 ----------------------------------------------------------
+
+
+def test_slow_drip_body_hits_deadline(srv, snap, monkeypatch):
+    monkeypatch.setattr(fetch_mod.http, "ATTEMPTS", 1)
+    srv.routes["/drip"] = Route(b"x" * 100, headers={"Content-Type": HTML}, drip=0.1)
+    start = time.monotonic()
+    e = err(srv, "/drip", snap, total_timeout=0.3, read_timeout=5)
+    assert e.kind == "timeout"
+    assert time.monotonic() - start < 0.6
+
+
+@pytest.mark.parametrize("charset", ["base64", "no-such-charset", "rot13"])
+def test_bad_declared_charset_falls_through(srv, snap, charset):
+    body = (
+        "<html><body><p>" + "Plain words here. " * 30 + "</p></body></html>"
+    ).encode()
+    srv.routes["/cs"] = Route(
+        body, headers={"Content-Type": f"text/html; charset={charset}"}
+    )
+    assert "Plain words here." in get(srv, "/cs", snap).text
+
+
+def test_bad_header_charset_falls_to_meta(srv, snap):
+    body = (
+        '<html><head><meta charset="windows-1252"></head><body><p>'
+        + "It’s fine. " * 30
+        + "</p></body></html>"
+    ).encode("cp1252")
+    srv.routes["/cs"] = Route(
+        body, headers={"Content-Type": "text/html; charset=base64"}
+    )
+    assert "It’s fine." in get(srv, "/cs", snap).text
