@@ -1,5 +1,6 @@
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -7,8 +8,10 @@ COMMANDS = ["fetch", "extract", "build", "gate", "release", "eval"]
 
 
 def run(*args: str) -> subprocess.CompletedProcess[str]:
+    exe = Path(sys.executable).parent / "cmprp"
+    assert exe.exists(), f"console script not installed: {exe}"
     return subprocess.run(
-        [sys.executable, "-m", "cmprp.cli", *args],
+        [str(exe), *args],
         capture_output=True,
         check=False,
         text=True,
