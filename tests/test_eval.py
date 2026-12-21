@@ -2,7 +2,9 @@ import copy
 import hashlib
 import json
 import re
+from html import unescape
 from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 from jsonschema import Draft202012Validator
@@ -13,6 +15,7 @@ from cmprp.eval import quote_in_text, score_state
 from cmprp.fetch.text import decode_html, html_to_text, pdf_to_text
 from cmprp.schema import load_extraction_schema
 
+SELECTED = ["IL", "IN", "KY", "MO", "OH", "TN", "VA", "WV"]
 STATES_DIR = Path(__file__).parent / "fixtures" / "states"
 
 TEXT = (
@@ -27,7 +30,7 @@ OPP_A = {
     "administering_agency": "Example Department of Health",
     "eligible_applicants": ["nursing_facility", "nonprofit"],
     "intake_type": "rolling",
-    "funding_min": None,
+    "funding_min": 0,
     "funding_max": 50000,
     "funding_basis": "project",
     "application_method": "email",
@@ -67,16 +70,33 @@ EXPECTED = {
             "quote": "Send applications to cmp-grants@example.org",
         },
         {"field": "contact_email", "quote": "cmp-office@example.org"},
+        {"field": "funding_min", "quote": "Awards of up to $50,000"},
         {"field": "contact_phone", "quote": "555-0100"},
     ],
     "federal_caps": [],
 }
 
 
+def save_page(d, text):
+    (d / "text.txt").write_text(text)
+    (d / "page.html").write_text(text)
+    (d / "meta.json").write_text(
+        json.dumps(
+            {
+                "method": "http",
+                "sha256": hashlib.sha256(text.encode()).hexdigest(),
+                "url": "https://example.org",
+                "final_url": "https://example.org",
+                "fetched_at": "2026-01-01T00:00:00Z",
+            }
+        )
+    )
+
+
 def make_fixtures(root: Path, approved: bool = True, state: str = "XX") -> Path:
     d = root / "fx" / state
     d.mkdir(parents=True)
-    (d / "text.txt").write_text(TEXT)
+    save_page(d, TEXT)
     (d / "expected.json").write_text(
         json.dumps({"approved": approved, "expected": EXPECTED})
     )
@@ -139,7 +159,7 @@ def test_all_null_scores_zero_on_stated_fields_and_one_on_null(tmp_path, capsys)
     assert f["contact_email"]["score"] == 0.0
     assert f["mailing_address"]["score"] == 1.0
     assert f["contact_page_url"]["score"] == 1.0
-    assert f["funding_min"]["score"] == 1.0
+    assert f["funding_min"]["score"] == 0.5
     assert 0.0 < rep["overall"]["score"] < 1.0
 
 
@@ -199,7 +219,7 @@ def test_requirement_kind_scores_separately(tmp_path, capsys):
 def test_date_evidence_must_match_snapshot(tmp_path, capsys):
     state_dir = make_fixtures(tmp_path) / "XX"
     quote = "Applications close May 1."
-    (state_dir / "text.txt").write_text(TEXT + "\n" + quote)
+    save_page(state_dir, TEXT + "\n" + quote)
     path = state_dir / "expected.json"
     doc = json.loads(path.read_text())
     doc["expected"]["evidence"].append({"field": "close_date", "quote": quote})
@@ -262,15 +282,16 @@ def test_unapproved_fixture_refused_and_baseline_blocked(tmp_path, capsys):
 
 
 def test_baseline_written_when_all_approved(tmp_path, capsys):
-    make_fixtures(tmp_path)
-    make_preds(tmp_path)
+    for st in SELECTED:
+        make_fixtures(tmp_path, state=st)
+        make_preds(tmp_path, state=st)
     code, _ = run(tmp_path, capsys, "--write-baseline")
     assert code == 0
     base = json.loads((tmp_path / "fx" / "baseline.json").read_text())
     assert base["overall"] == 1.0
-    assert base["states"] == {"XX": 1.0}
+    assert base["states"] == dict.fromkeys(SELECTED, 1.0)
     assert base["scorer_version"]
-    assert [f["state"] for f in base["fixtures"]] == ["XX"]
+    assert [f["state"] for f in base["fixtures"]] == SELECTED
     assert len(base["fixtures"][0]["expected_sha256"]) == 64
 
 
@@ -327,138 +348,15 @@ def test_help_lists_all_subcommands(capsys):
         assert name in out
 
 
-# --- committed fixtures -------------------------------------------------
-
-STATE_DIRS = sorted(STATES_DIR.glob("*/"))
-
-
-def _collapse(s: str) -> str:
-    return " ".join(s.split())
-
-
-def test_state_fixture_set_is_the_proposed_eight():
-    assert [p.name for p in STATE_DIRS] == sorted(
-        ["PA", "GA", "MI", "OH", "WI", "MT", "LA", "ND"]
-    )
-
-
-@pytest.mark.parametrize("d", STATE_DIRS, ids=lambda p: p.name)
-def test_fixture_text_hash(d):
-    meta = json.loads((d / "meta.json").read_text())
-    assert meta["sha256"] == hashlib.sha256((d / "text.txt").read_bytes()).hexdigest()
-
-
-@pytest.mark.parametrize("d", STATE_DIRS, ids=lambda p: p.name)
-def test_raw_snapshot_replays_fixture_text(d):
-    meta = json.loads((d / "meta.json").read_text())
-    text = (d / "text.txt").read_text(encoding="utf-8")
-    if d.name in {"MI", "LA"}:
-        assert meta["fetch_error"] and "snapshot_path" not in meta
-        assert not list(d.glob("page.*")) and text == ""
-        expected = json.loads((d / "expected.json").read_text())["expected"]
-        assert all(value is None for value in expected.pop("state").values())
-        assert all(value == [] for value in expected.values())
-        return
-
-    assert meta["snapshot_path"] and "fetch_error" not in meta
-    name = "page.pdf" if d.name == "OH" else "page.html"
-    assert list(d.glob("page.*")) == [d / name]
-    body = (d / name).read_bytes()
-    if name == "page.pdf":
-        replay = pdf_to_text(body, meta["url"])
-        pdf = PdfReader(d / name)
-        assert not pdf.metadata and pdf.xmp_metadata is None
-    else:
-        replay = html_to_text(decode_html(body, None))
-    assert text and replay == text
-
-
-@pytest.mark.parametrize("d", STATE_DIRS, ids=lambda p: p.name)
-def test_expected_validates_against_schema(d):
-    doc = json.loads((d / "expected.json").read_text())
-    assert set(doc) == {"approved", "expected"}
-    assert isinstance(doc["approved"], bool)
-    errs = list(
-        Draft202012Validator(load_extraction_schema()).iter_errors(doc["expected"])
-    )
-    assert errs == []
-
-
-@pytest.mark.parametrize("d", STATE_DIRS, ids=lambda p: p.name)
-def test_every_expected_quote_is_in_snapshot_text(d):
-    exp = json.loads((d / "expected.json").read_text())["expected"]
-    text = (d / "text.txt").read_text(encoding="utf-8")
-    quotes = [e["quote"] for e in exp["evidence"]]
-    quotes += [r["evidence_quote"] for r in exp["requirements"]]
-    for q in quotes:
-        assert quote_in_text(q, text), q
-        assert _collapse(q) in _collapse(text)
-
-
-STATED = (
-    "funding_min",
-    "funding_max",
-    "application_contact",
-)
-STATE_STATED = ("contact_email", "contact_phone", "mailing_address", "contact_page_url")
-
-
-@pytest.mark.parametrize("d", STATE_DIRS, ids=lambda p: p.name)
-def test_every_stated_amount_and_contact_has_evidence(d):
-    exp = json.loads((d / "expected.json").read_text())["expected"]
-    have = {e["field"] for e in exp["evidence"]}
-    for o in exp["opportunities"]:
-        for f in STATED:
-            if o[f] is not None:
-                assert f in have, (o["title"], f)
-    for f in STATE_STATED:
-        if exp["state"][f] is not None:
-            assert f in have, f
-
-
-@pytest.mark.parametrize("d", STATE_DIRS, ids=lambda p: p.name)
-def test_fixture_mailboxes_are_public_program_contacts(d):
-    allowed = {
-        "ndcmp@nd.gov",
-        "ltcconcerns@nd.gov",
-        "ra-pwcmpgrants@pa.gov",
-        "dhsdqacmprp@dhs.wisconsin.gov",
-    }
-    for path in d.iterdir():
-        if path.suffix in {".html", ".txt", ".json"}:
-            emails = re.findall(
-                r"[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}", path.read_text().lower()
-            )
-            if set(emails) - allowed:
-                pytest.fail(f"Unreviewed mailbox in {path.name}")
-
-
-def snapshot(st):
-    d = STATES_DIR / st
-    return json.loads((d / "expected.json").read_text())["expected"], (
-        d / "text.txt"
-    ).read_text()
-
-
-@pytest.mark.parametrize("d", STATE_DIRS, ids=lambda p: p.name)
-def test_reference_answer_scores_one(d):
-    exp, text = snapshot(d.name)
-    assert exp["federal_caps"] == []
-    tally, extra, missing = score_state(exp, exp, text)
-    assert tally.earned == tally.total
-    assert not (extra or missing or tally.unverified)
-
-
 @pytest.mark.parametrize(
     "field", ["funding_min", "funding_max", "application_contact", "contact_email"]
 )
 def test_unrelated_real_quote_fails(field):
-    exp, text = snapshot("PA")
+    exp, text = EXPECTED, TEXT
     pred = copy.deepcopy(exp)
-    assert "Contact Us" in text
     for e in pred["evidence"]:
         if e["field"] == field:
-            e["quote"] = "Contact Us"
+            e["quote"] = "Letter of support required."
     assert score_state(exp, pred, text)[0].unverified == [field]
 
 
@@ -473,7 +371,8 @@ def test_evidence_used_once_per_field(field):
 
 
 @pytest.mark.parametrize(
-    "quote", ["Made up", "Send applications to cmp-grants@example.org"]
+    "quote",
+    ["Letter of support", "Made up", "Send applications to cmp-grants@example.org"],
 )
 def test_requirement_needs_supporting_quote(quote):
     pred = copy.deepcopy(EXPECTED)
@@ -484,7 +383,7 @@ def test_requirement_needs_supporting_quote(quote):
 
 
 def test_invented_federal_cap():
-    exp, text = snapshot("PA")
+    exp, text = EXPECTED, TEXT
     pred = copy.deepcopy(exp)
     pred["federal_caps"].append(
         {
@@ -527,286 +426,463 @@ def test_incomplete_set_blocks_baseline(tmp_path, capsys, missing):
     assert not (fx / "baseline.json").exists()
 
 
-def test_ga_submission_dates():
-    exp, text = snapshot("GA")
-    for field, dates in [
-        ("open_date", ["January 1", "April 1", "July 1", "October 1"]),
-        ("close_date", ["February 15", "May 15", "August 15", "November 15"]),
-    ]:
-        assert [e["quote"] for e in exp["evidence"] if e["field"] == field] == dates
-        pred = copy.deepcopy(exp)
-        pred["evidence"].remove({"field": field, "quote": dates[1]})
-        assert score_state(exp, pred, text)[0].earned[field] == 0
+@pytest.mark.parametrize(
+    "gap", ["missing", "pending", "failure", "hash", "raw", "invalid", "empty"]
+)
+def test_baseline_preserved(tmp_path, capsys, gap):
+    fx = tmp_path / "fx"
+    fx.mkdir()
+    for st in SELECTED:
+        if gap == "empty" or (st == "KY" and gap == "missing"):
+            continue
+        make_fixtures(
+            tmp_path, state=st, approved=not (gap == "pending" and st == "KY")
+        )
+        make_preds(tmp_path, state=st)
+    d = fx / "KY"
+    if gap == "failure":
+        (d / "meta.json").write_text('{"fetch_error":"connect"}')
+    if gap == "hash":
+        (d / "text.txt").write_text("changed")
+    if gap == "raw":
+        (d / "page.html").unlink()
+    if gap == "invalid":
+        (d / "expected.json").write_text('{"approved":true,"expected":{}}')
+    base = fx / "baseline.json"
+    base.write_text("keep")
+    code, out = run(tmp_path, capsys, "--write-baseline")
+    assert code and base.read_text() == "keep"
+    if gap not in {"empty", "missing"}:
+        assert "7 states" in out
+        assert (
+            "refused unapproved: KY" if gap == "pending" else "refused incomplete: KY"
+        ) in out
 
 
-def test_pa_cap_and_agencies():
-    exp, _ = snapshot("PA")
-    opp = exp["opportunities"][0]
-    assert (opp["funding_min"], opp["funding_max"]) == (0, 6000)
-    assert opp["administering_agency"] == "Office of Long-Term Living"
-    assert exp["state"]["agency"] == "Department of Human Services"
-    quotes = " ".join(
-        e["quote"] for e in exp["evidence"] if e["field"] == "administering_agency"
+def test_zero_minimum_and_unrelated_amount():
+    pred = copy.deepcopy(EXPECTED)
+    for e in pred["evidence"]:
+        if e["field"].startswith("funding_"):
+            e["quote"] = "Historical spending $50,000 in 2020."
+    tally = score_state(EXPECTED, pred, TEXT + " Historical spending $50,000 in 2020.")[
+        0
+    ]
+    assert set(tally.unverified) == {"funding_min", "funding_max"}
+
+
+def test_requirement_matching():
+    pred = copy.deepcopy(EXPECTED)
+    req = pred["requirements"][0]
+    req["requirement"] = " LETTER  of support required!"
+    req["evidence_quote"] = "Letter of support required. Send applications"
+    assert score_state(EXPECTED, pred, TEXT)[0].earned["requirements"] == 1
+    pred["requirements"].append(req)
+    t, extra, missing = score_state(EXPECTED, pred, TEXT)
+    assert (t.total["requirements"], extra, missing) == (2, 1, 0)
+    pred["requirements"].clear()
+    assert score_state(EXPECTED, pred, TEXT)[2] == 1
+
+
+def test_recurring_windows():
+    exp = copy.deepcopy(EXPECTED)
+    exp["opportunities"][0]["intake_type"] = "recurring_windows"
+    text = TEXT + " Policy effective May 2."
+    for start, end in [("May 2", "May 9"), ("June 3", "June 8"), ("July 4", "July 7")]:
+        window = f"Apply {start} through {end}."
+        text += " " + window
+        for field, q in [
+            ("intake_type", window),
+            ("open_date", start),
+            ("close_date", end),
+        ]:
+            exp["evidence"].append({"field": field, "quote": q})
+    pred = copy.deepcopy(exp)
+    pred["evidence"][-2]["quote"] = window
+    assert score_state(exp, pred, text)[0].earned["open_date"] == 3
+    pred["evidence"][-2]["quote"] = "July 7"
+    pred["evidence"][-1]["quote"] = "July 4"
+    t = score_state(exp, pred, text)[0]
+    assert t.earned["open_date"] == t.earned["close_date"] == 2
+    pred = copy.deepcopy(exp)
+    pred["evidence"][-8]["quote"] = "Policy effective May 2."
+    pred["evidence"].pop()
+    t = score_state(exp, pred, text)[0]
+    assert sorted(t.unverified) == ["close_date", "open_date"]
+    assert t.total["close_date"] == 3 and t.earned["open_date"] == 2
+
+
+def test_no_public_page_is_incomplete(tmp_path, capsys):
+    d = make_fixtures(tmp_path) / "XX"
+    (d / "meta.json").write_text('{"fetch_error":"no_public_page"}')
+    (d / "text.txt").unlink()
+    assert "refused incomplete: XX" in run(tmp_path, capsys)[1]
+
+
+def test_no_opportunity():
+    exp = {
+        **EXPECTED,
+        "opportunities": [],
+        "requirements": [],
+        "evidence": [],
+        "state": dict.fromkeys(EXPECTED["state"]),
+    }
+    t, extra, missing = score_state(exp, exp, "Historical awards only.")
+    assert t.earned == t.total and not extra and not missing
+    assert score_state(exp, {**EXPECTED, "requirements": []}, TEXT)[1] == 2
+
+
+def test_selected_fixtures(capsys, tmp_path):
+    assert sorted(p.name for p in STATES_DIR.iterdir() if p.is_dir()) == SELECTED
+    code, out = run(tmp_path, capsys, fixtures=STATES_DIR)
+    assert code == 0 and out.splitlines()[-1] == "eval: 0.0000 (0 states, 0 fields)"
+    for st in SELECTED:
+        assert f"refused unapproved: {st}" in out
+
+
+@pytest.mark.parametrize("st", SELECTED)
+def test_saved_answers(st):
+    d = STATES_DIR / st
+    doc = json.loads((d / "expected.json").read_text())
+    assert set(doc) == {"approved", "expected"} and doc["approved"] is False
+    exp = doc["expected"]
+    Draft202012Validator(load_extraction_schema()).validate(exp)
+    assert exp["federal_caps"] == []
+    pages = []
+    for source in [d, *sorted((d / "sources").glob("*/"))]:
+        meta = json.loads((source / "meta.json").read_text())
+        assert meta["url"].startswith("https://")
+        assert "snapshot_path" not in meta
+        if source == d:
+            assert not meta.get("fetch_error")
+            assert meta.get("sources", []) == sorted(
+                p.name for p in (d / "sources").glob("*/")
+            )
+        if meta.get("fetch_error"):
+            assert not (source / "text.txt").exists()
+            continue
+        assert meta["final_url"] and meta["fetched_at"] and meta["redacted"]
+        if "original_text_sha256" in meta:
+            assert re.fullmatch("[a-f0-9]{64}", meta["original_text_sha256"])
+            assert meta["original_text_sha256"] != meta["sha256"]
+        raw = (source / "text.txt").read_bytes()
+        assert meta["sha256"] == hashlib.sha256(raw).hexdigest()
+        if meta["method"] == "pdf":
+            replay = pdf_to_text((source / "page.pdf").read_bytes(), meta["url"])
+        else:
+            name = "rendered.html" if meta["method"] == "browser" else "page.html"
+            replay = html_to_text(decode_html((source / name).read_bytes(), None))
+        assert replay.encode() == raw
+        pages.append(replay)
+    quotes = [e["quote"] for e in exp["evidence"]] + [
+        r["evidence_quote"] for r in exp["requirements"]
+    ]
+    for q in quotes:
+        assert any(quote_in_text(q, page) for page in pages)
+    assert pages
+    tally, extra, missing = score_state(exp, exp, pages)
+    assert tally.earned == tally.total and not extra and not missing
+
+
+@pytest.mark.parametrize("st", SELECTED)
+def test_fixture_privacy(st):
+    for path in (STATES_DIR / st).rglob("*"):
+        if not path.is_file():
+            continue
+        if path.suffix == ".pdf":
+            pdf = PdfReader(path)
+            assert not pdf.metadata and "/Metadata" not in pdf.root_object
+            assert "/AcroForm" not in pdf.root_object
+            assert all("/Annots" not in p for p in pdf.pages)
+            data = " ".join(p.extract_text() for p in pdf.pages)
+        else:
+            data = unquote(unescape(path.read_text()))
+        for public in (
+            "CMP-info@cms.hhs.gov",
+            "DPH.HCR.CMPGRANT@illinois.gov",
+            "INCMP@health.IN.gov",
+            "slcrcmp@health.mo.gov",
+            "(217) 782-5180",
+            "(317) 233-1325",
+            "(317) 233-7442",
+            "1-800-457-8283",
+            "1-888-311-1846",
+            "304.558.0050",
+            "304.957.7615",
+            "304.558.2278",
+            "304.558.1992",
+        ):
+            data = data.replace(public, "")
+        private = re.compile(
+            r"@|(?:\(\d{3}\)|\b\d{3})[-. ]?\d{3}[-. ]?\d{4}\b|"
+            r"/(?:home|tmp|Users)/|[A-Z]:\\|file://|mailto:|tel:|"
+            r"\b(?:Governor|Commissioner|Dr\.)\s+[A-Z][a-z]+\s+[A-Z][a-z]+"
+        )
+        if private.search(data):
+            pytest.fail(f"Review contacts and paths in {path.relative_to(STATES_DIR)}")
+
+
+def test_separate_sources(tmp_path, capsys):
+    d = make_fixtures(tmp_path) / "XX"
+    left, right = TEXT.split("\n", 1)
+    save_page(d, left)
+    linked = d / "sources" / "rules"
+    linked.mkdir(parents=True)
+    save_page(linked, right)
+    make_preds(tmp_path)
+    assert report_of(tmp_path, capsys)[2]["overall"]["score"] == 1
+    pred = copy.deepcopy(EXPECTED)
+    pred["evidence"][0]["quote"] = left + " Letter of support required."
+    make_preds(tmp_path, pred)
+    assert report_of(tmp_path, capsys)[2]["states"]["XX"]["unverified_quote"] == [
+        "funding_max"
+    ]
+    (linked / "meta.json").write_text('{"fetch_error":"connect"}')
+    assert "refused incomplete: XX" in run(tmp_path, capsys)[1]
+
+
+def test_normalization_and_exact_contacts():
+    pred = copy.deepcopy(EXPECTED)
+    opp = pred["opportunities"][0]
+    opp["eligible_applicants"].reverse()
+    opp["administering_agency"] = " EXAMPLE department  of health!"
+    opp["application_contact"] = "CMP-GRANTS@example.org."
+    pred["state"]["contact_phone"] = "  555-0100 "
+    pred["state"]["contact_email"] = "CMP-office@example.org"
+    tally = score_state(EXPECTED, pred, TEXT)[0]
+    assert tally.wrong == ["state::contact_email"]
+
+
+def test_date_occurrences_cannot_share_a_quote():
+    exp = copy.deepcopy(EXPECTED)
+    window = "Apply May 1 through May 8 or June 1 through June 8."
+    exp["evidence"].extend(
+        [
+            {"field": "intake_type", "quote": window},
+            {"field": "open_date", "quote": "May 1"},
+            {"field": "open_date", "quote": "June 1"},
+        ]
     )
-    assert opp["administering_agency"] in quotes and exp["state"]["agency"] in quotes
-    assert any(
-        e["field"] == "eligible_applicants" and "QIN-QIO" in e["quote"]
+    pred = copy.deepcopy(exp)
+    pred["evidence"].pop()
+    pred["evidence"][-1]["quote"] = window
+    t = score_state(exp, pred, TEXT + " " + window)[0]
+    assert t.total["open_date"] == 2 and t.earned["open_date"] == 1
+    assert t.unverified == ["open_date"]
+
+
+def saved(st):
+    d = STATES_DIR / st
+    exp = json.loads((d / "expected.json").read_text())["expected"]
+    return exp, " ".join((d / "text.txt").read_text().split())
+
+
+def citations(exp, field):
+    return [e["quote"] for e in exp["evidence"] if e["field"] == field]
+
+
+def test_kentucky_year_round():
+    exp, text = saved("KY")
+    assert "Applications may be submitted year-round" in text
+    assert exp["opportunities"][0]["intake_type"] == "rolling"
+    assert not citations(exp, "open_date") and not citations(exp, "close_date")
+
+
+def test_illinois_notice():
+    exp, text = saved("IL")
+    (opp,) = exp["opportunities"]
+    assert opp["title"] in text and "Fiscal Year 2026" in opp["title"]
+    assert (
+        "Grief and Loss Training" in text
+        and "Alzheimer’s and other Dementia Training" in text
+    )
+    assert "deadlines provided in the individual NOFOs" in text
+    assert opp["funding_min"] is opp["funding_max"] is None
+    assert not citations(exp, "open_date") and not citations(exp, "close_date")
+    assert "yearly cycle" in (STATES_DIR / "IL/sources/program/text.txt").read_text()
+    assert opp["intake_type"] == "annual_cycle"
+
+
+def test_indiana_windows():
+    exp, text = saved("IN")
+    assert exp["opportunities"][0]["intake_type"] == "recurring_windows"
+    windows = [
+        "March 1 to April 30",
+        "July 1 to August 31",
+        "November 1 to December 31",
+    ]
+    for window in windows:
+        assert window in text and any(
+            window in q for q in citations(exp, "intake_type")
+        )
+    for i, field in enumerate(["open_date", "close_date"]):
+        assert citations(exp, field) == [w.split(" to ")[i] for w in windows]
+
+
+def test_ohio_process():
+    exp, text = saved("OH")
+    assert (STATES_DIR / "OH/page.pdf").read_bytes().startswith(b"%PDF")
+    assert "at least one time per year" in text and "rev. 1/13/26" in text
+    assert exp["opportunities"][0]["intake_type"] == "annual_cycle"
+    assert not citations(exp, "open_date") and not citations(exp, "close_date")
+    for phrase in [
+        "sixty (60) days",
+        "budget spreadsheet",
+        "letters of support from nursing facilities, as appropriate",
+    ]:
+        assert any(phrase in r["evidence_quote"] for r in exp["requirements"])
+
+
+def test_west_virginia_options():
+    exp, text = saved("WV")
+    d = STATES_DIR / "WV"
+    assert (
+        json.loads((d / "meta.json").read_text())["url"]
+        in (d / "sources/index/page.html").read_text()
+    )
+    assert (
+        "CMP Application Form 2025" in text
+        and "CMP Application Budget Spreadsheet" in text
+    )
+    assert "quarterly period" in text and "via mail or email" in text
+    assert [(o["funding_min"], o["funding_max"]) for o in exp["opportunities"]] == [
+        (1000, 5000),
+        (1000, 25000),
+        (1000, 50000),
+    ]
+    assert all(o["intake_type"] is None for o in exp["opportunities"])
+
+
+def test_virginia_announcements():
+    exp, text = saved("VA")
+    assert "projects that have received funding" in text
+    assert "$552,900 award total, 3-year project" in text
+    assert not exp["opportunities"] and not exp["requirements"]
+    assert not any(
+        e["field"].startswith("funding_") or e["field"].endswith("_date")
         for e in exp["evidence"]
     )
 
 
-def test_agency_contacts():
-    assert snapshot("GA")[0]["state"]["contact_phone"] == "(404) 656-4507"
-    nd = snapshot("ND")[0]["state"]
-    assert nd["contact_phone"] == "(701) 328-2310"
-    assert nd["mailing_address"] == "600 East Boulevard Ave Bismarck, ND 58505-0250"
-
-
-@pytest.mark.parametrize(
-    ("st", "terms"),
-    [
-        (
-            "OH",
-            [
-                "CCN",
-                "signed by an authorized individual",
-                "Anticipated number of attendees",
-                "Target audience",
-                "Accrediting authorities",
-                "Timeline for implementation",
-                "Plan for sustainability",
-                "Letters of support",
-            ],
-        ),
-        (
-            "WI",
-            [
-                "signature from the nursing home administrator",
-                "facility’s CCN",
-                "maximum funding cap",
-            ],
-        ),
-        ("PA", ["cover letter", "15 calendar days", "30 calendar days"]),
-    ],
-)
-def test_required_documents_and_reporting(st, terms):
-    rules = snapshot(st)[0]["requirements"]
-    for term in terms:
-        assert any(term in r["evidence_quote"] for r in rules)
-
-
-def test_zero_minimum_needs_the_cap_not_a_digit():
-    exp, text = snapshot("PA")
-    pred = copy.deepcopy(exp)
-    next(e for e in pred["evidence"] if e["field"] == "funding_min")["quote"] = "0"
-    assert score_state(exp, pred, text)[0].unverified == ["funding_min"]
-
-
-def test_window_quotes_and_swapped_endpoints():
-    exp, text = snapshot("GA")
-    pred = copy.deepcopy(exp)
-    for e in pred["evidence"]:
-        if e["quote"] in {"January 1", "February 15"}:
-            e["quote"] = "January 1 - February 15"
-    assert not score_state(exp, pred, text)[0].wrong
-    next(e for e in pred["evidence"] if e["field"] == "open_date")["quote"] = (
-        "February 15"
-    )
-    assert score_state(exp, pred, text)[0].earned["open_date"] == 0
-
-
-def test_approval_workflow(tmp_path, capsys):
-    for st in ("XX", "YY"):
-        fx = make_fixtures(tmp_path, approved=False, state=st)
-        make_preds(tmp_path, state=st)
-    for st, status in [("XX", 1), ("YY", 0)]:
-        path = fx / st / "expected.json"
-        doc = json.loads(path.read_text())
-        doc["approved"] = True
-        path.write_text(json.dumps(doc))
-        assert run(tmp_path, capsys, "--write-baseline")[0] == status
-        assert (fx / "baseline.json").exists() == (status == 0)
-
-
-@pytest.mark.parametrize(
-    ("quote", "credit"),
-    [
-        ("Effective January 1", 0),
-        ("Effective January 1, 2012", 0),
-        ("1st (January 1 - March 31)", 0),
-        ("1st (January 1 - March 31) January 1 - February 15 February 15", 1),
-    ],
-)
-def test_ga_opening_requires_the_submission_window(quote, credit):
-    exp, text = snapshot("GA")
-    assert quote_in_text(quote, text)
-    pred = copy.deepcopy(exp)
-    next(e for e in pred["evidence"] if e["field"] == "open_date")["quote"] = quote
-    tally = score_state(exp, pred, text)[0]
-    assert tally.earned["open_date"] == credit
-    assert tally.unverified == ([] if credit else ["open_date"])
-
-
-@pytest.mark.parametrize(
-    ("quote", "credit"),
-    [
-        (
-            "CCNs should be provided on each corresponding letter of support for all participating nursing homes.",
-            1,
-        ),
-        ("for all participating nursing homes.", 0),
-        ("CCNs", 0),
-        ("letter of support", 0),
-        ("Applications will not be accepted via fax or hardcopy.", 0),
-        ("CCNs should be provided on every invoice.", 0),
-    ],
-)
-def test_pa_support_letter_evidence(quote, credit):
-    exp, text = snapshot("PA")
-    pred = copy.deepcopy(exp)
-    rule = next(r for r in pred["requirements"] if "home’s CCN" in r["requirement"])
-    rule["evidence_quote"] = quote
-    tally = score_state(exp, pred, text)[0]
-    assert tally.earned["requirements"] == len(exp["requirements"]) - 1 + credit
-    assert tally.unverified == ([] if credit else ["requirements"])
-
-
-def test_pa_quarterly_reports_score_without_submission_email():
-    exp, text = snapshot("PA")
-    pred = copy.deepcopy(exp)
-    rule = next(
-        r for r in pred["requirements"] if "within 15 calendar days" in r["requirement"]
-    )
-    rule["evidence_quote"] = (
-        "Quarterly reports must be submitted within 15 calendar days at the conclusion "
-        "of the quarter for each three-month period throughout the identified project "
-        "timeline. Please note the entity must complete the quarterly reports for the "
-        "length of the project even if the funds have been fully dispersed."
-    )
-    tally = score_state(exp, pred, text)[0]
-    assert tally.earned["requirements"] == len(exp["requirements"])
-    assert not tally.unverified
-
-
-def test_wi_disqualification():
-    exp, text = snapshot("WI")
-    rule = next(r for r in exp["requirements"] if "disqualified" in r["requirement"])
-    assert rule["kind"] == "submission_rule"
-    assert rule["evidence_quote"] == (
-        "Representatives from any group requesting funding or representatives who are "
-        "in situations where a conflict of interest exists are disqualified from making recommendations."
-    )
-    pred = copy.deepcopy(exp)
-    pred["requirements"].remove(rule)
-    assert score_state(exp, pred, text)[0].wrong == [
-        "requirement-missing::requirements",
-        "requirement::kind",
-    ]
-
-
-def test_wi_disqualification_rejects_requester_fragment():
-    exp, text = snapshot("WI")
-    pred = copy.deepcopy(exp)
-    rule = next(r for r in pred["requirements"] if "disqualified" in r["requirement"])
-    fragment = "Representatives from any group requesting funding"
-    assert fragment in rule["evidence_quote"]
-    rule["evidence_quote"] = fragment
-    tally = score_state(exp, pred, text)[0]
-    assert tally.earned["requirements"] == len(exp["requirements"]) - 1
-    assert tally.unverified == ["requirements"]
-
-
-def test_wi_invoices_need_supporting_documentation():
-    rules = snapshot("WI")[0]["requirements"]
-    rule = next(r for r in rules if "detailed invoices" in r["evidence_quote"])
-    assert rule["kind"] == "budget_rule"
+def test_tennessee_applications():
+    exp, text = saved("TN")
+    notice, equipment = exp["opportunities"]
+    assert "Application Deadline September 25, 2026" in text
+    assert citations(exp, "close_date") == ["Application Deadline September 25, 2026"]
     assert (
-        "detailed invoices supported by documentation confirming service completion and delivery"
-        in rule["requirement"]
+        notice["application_method"] == "online"
+        and notice["application_contact"] in text
+    )
+    assert (
+        "A maximum use of $3,000 per facility"
+        in (STATES_DIR / "TN/sources/program/text.txt").read_text()
+    )
+    assert (
+        equipment["funding_min"],
+        equipment["funding_max"],
+        equipment["funding_basis"],
+    ) == (0, 3000, "facility")
+    assert equipment["application_contact"] is None
+    for st in ("TN", "WV"):
+        assert (
+            "CMS-Approved Application Form"
+            in (STATES_DIR / st / "sources/form/text.txt").read_text()
+        )
+
+
+def test_missouri_deadline():
+    exp, text = saved("MO")
+    assert "July 1, 2026 – June 30, 2027" in text
+    assert citations(exp, "close_date") == [
+        "Applications must be received by April 1, 2026"
+    ]
+    assert not citations(exp, "open_date")
+    (opp,) = exp["opportunities"]
+    assert opp["intake_type"] is opp["funding_min"] is opp["funding_max"] is None
+
+
+def test_missing_linked_directory_blocks_baseline(tmp_path, capsys):
+    for st in SELECTED:
+        fx = make_fixtures(tmp_path, state=st)
+        make_preds(tmp_path, state=st)
+    path = fx / "TN/meta.json"
+    path.write_text(
+        json.dumps({**json.loads(path.read_text()), "sources": ["overview"]})
+    )
+    code, out = run(tmp_path, capsys, "--write-baseline")
+    assert (
+        code and "refused incomplete: TN" in out and not (fx / "baseline.json").exists()
     )
 
 
-def test_pa_paragraph_supports_ccn_sentence():
-    exp, text = snapshot("PA")
+def test_real_refusals_and_unresolved_sources(tmp_path, capsys):
+    code, out = run(tmp_path, capsys, fixtures=STATES_DIR)
+    assert not code
+    failures = {}
+    for path in STATES_DIR.glob("*/sources/*/meta.json"):
+        meta = json.loads(path.read_text())
+        if meta.get("fetch_error"):
+            failures[str(path.parent.relative_to(STATES_DIR))] = meta["fetch_error"]
+    assert failures == {
+        "KY/sources/handbook": "pdf_parse",
+        "TN/sources/overview": "http_4xx",
+        "OH/sources/alt": "http_404",
+        "OH/sources/program": "http_404",
+    }
+    assert {line for line in out.splitlines() if "incomplete" in line} == {
+        f"refused incomplete: {st}" for st in ["KY", "OH", "TN"]
+    }
+
+
+def test_cap_needs_amount_not_a_digit():
+    pred = copy.deepcopy(EXPECTED)
+    pred["evidence"][3]["quote"] = "0"
+    assert score_state(EXPECTED, pred, TEXT)[0].unverified == ["funding_min"]
+
+
+def test_duplicate_amount_context():
+    exp, _ = saved("WV")
+    pages = [p.read_text() for p in (STATES_DIR / "WV").rglob("text.txt")]
     pred = copy.deepcopy(exp)
-    rule = next(r for r in pred["requirements"] if "home’s CCN" in r["requirement"])
-    paragraph = next(
-        line for line in text.splitlines() if rule["evidence_quote"] in line
-    )
-    assert paragraph != rule["evidence_quote"]
-    rule["evidence_quote"] = paragraph.replace("CCNs should", "CCNs\n  should")
-    tally = score_state(exp, pred, text)[0]
-    assert tally.earned["requirements"] == len(exp["requirements"])
+    minima = [e for e in pred["evidence"] if e["field"] == "funding_min"]
+    minima[1]["quote"] = minima[0]["quote"]
+    assert score_state(exp, pred, pages)[0].earned["funding_min"] == 2
+
+
+def test_incomplete_pending_answer(tmp_path, capsys):
+    fx = make_fixtures(tmp_path, approved=False)
+    (fx / "XX/expected.json").write_text('{"approved":false,"expected":{}}')
+    _, out = run(tmp_path, capsys)
+    assert "refused unapproved: XX" in out and "refused incomplete: XX" in out
+
+
+def test_missing_first_option_preserves_later_evidence():
+    exp, _ = saved("WV")
+    pages = [p.read_text() for p in (STATES_DIR / "WV").rglob("text.txt")]
+    pred = copy.deepcopy(exp)
+    pred["opportunities"].pop(0)
+    for field in ("funding_min", "funding_max"):
+        pred["evidence"].remove(
+            next(e for e in pred["evidence"] if e["field"] == field)
+        )
+    tally, extra, missing = score_state(exp, pred, pages)
+    assert (extra, missing) == (0, 1)
+    assert tally.earned["funding_min"] == tally.earned["funding_max"] == 2
     assert not tally.unverified
 
 
-@pytest.mark.parametrize(
-    ("st", "terms"),
-    [
-        (
-            "WI",
-            [
-                "standardized application form",
-                "financial stability",
-                "Funding caps are in place",
-            ],
-        ),
-        (
-            "GA",
-            [
-                "outside the scope",
-                "legible receipts",
-                "Failure to provide",
-                "specified time frame",
-            ],
-        ),
-        (
-            "PA",
-            [
-                "existing appropriation",
-                "list of corresponding CCNs",
-                "CMS regional office",
-                "dually certified providers",
-            ],
-        ),
-        (
-            "OH",
-            [
-                "no appeal process",
-                "subsequent CMP-RP funding cycle",
-                "must be approved by CMS",
-            ],
-        ),
-        (
-            "MT",
-            [
-                "provider type 03",
-                "provider type 26",
-                "not actually doing the assessment",
-            ],
-        ),
-        ("ND", ["residents in certified nursing facilities"]),
-    ],
-)
-def test_snapshot_program_rules(st, terms):
-    rules = snapshot(st)[0]["requirements"]
-    for term in terms:
-        assert any(term in r["evidence_quote"] for r in rules)
-
-
-def test_nd_copyright_does_not_identify_program_administrator():
-    exp, _ = snapshot("ND")
-    assert exp["opportunities"][0]["administering_agency"] is None
-    assert exp["state"]["agency"] is None
-
-
-def test_shared_education_list_prefix_does_not_support_a_specific_item():
-    exp, text = snapshot("OH")
+@pytest.mark.parametrize("field", ["contact_page_url", "mailing_address"])
+def test_contact_requires_its_own_evidence(field):
+    value = (
+        "https://example.org/office"
+        if field == "contact_page_url"
+        else "100 Example Street"
+    )
+    exp = copy.deepcopy(EXPECTED)
+    exp["state"][field] = value
+    exp["evidence"].append({"field": field, "quote": value})
+    text = TEXT + " " + value
     pred = copy.deepcopy(exp)
-    rule = next(
-        r for r in pred["requirements"] if "include target audience" in r["requirement"]
-    )
-    rule["evidence_quote"] = (
-        "When CMP-RP funds are requested for educational purposes, the applicant must include: 1. Anticipated number of attendees"
-    )
-    assert score_state(exp, pred, text)[0].unverified == ["requirements"]
+    pred["state"][field] = " " + value + " "
+    assert score_state(exp, pred, text)[0].earned[field] == 1
+    pred["evidence"].pop()
+    assert score_state(exp, pred, text)[0].unverified == [field]

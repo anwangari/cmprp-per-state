@@ -1,0 +1,15 @@
+{
+  "content_type": "text/html",
+  "fetched_at": "2026-12-21T23:38:23.405937Z",
+  "final_url": "https://health.mo.gov/care-providing/long-term-care/applications-use-civil-money-penalty-funds",
+  "linked_pdfs": [],
+  "method": "http",
+  "original_text_sha256": "5164dde781bafa9920825053dedb7ab15aa4c2c6a83799d44994db06ffd27979",
+  "redacted": [
+    "Local snapshot path",
+    "Scripts, hidden content, comments and attributes except program links",
+    "Executive names and titles"
+  ],
+  "sha256": "18d849347786ebbd0fbad018b7d1291570c518e51f1298f82e72926245af522d",
+  "url": "https://health.mo.gov/care-providing/long-term-care/applications-use-civil-money-penalty-funds"
+}

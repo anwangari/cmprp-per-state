@@ -1,0 +1,17 @@
+{
+  "content_type": "text/html",
+  "fetched_at": "2026-12-21T23:44:44.437187Z",
+  "final_url": "https://dph.illinois.gov/topics-services/health-care-regulation/nursing-homes/cmp-reinvestment-program.html",
+  "linked_pdfs": [
+    "https://www.cms.gov/files/document/2020-examples-allowable-uses-cmp-funds.pdf"
+  ],
+  "method": "http",
+  "original_text_sha256": "e18130d5cd191333c0dabea3a9b6534c6a32dd9eba8e85acfe7f550a79d31002",
+  "redacted": [
+    "Local snapshot path",
+    "Scripts, hidden content, comments and attributes except program links",
+    "Named officials"
+  ],
+  "sha256": "945ed1ef277db3d75affedbddb2db90b9b5e8680af754971fa3d92c17b00a35a",
+  "url": "https://dph.illinois.gov/topics-services/health-care-regulation/nursing-homes/cmp-reinvestment-program.html"
+}

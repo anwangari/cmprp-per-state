@@ -1,0 +1,149 @@
+{
+  "approved": false,
+  "expected": {
+    "opportunities": [
+      {
+        "title": "CMP Long-Term Care Resident Staff Development for Fiscal Year 2026",
+        "administering_agency": "Illinois Department of Public Health",
+        "eligible_applicants": [
+          "nursing_facility"
+        ],
+        "intake_type": "annual_cycle",
+        "funding_min": null,
+        "funding_max": null,
+        "funding_basis": null,
+        "application_method": "online",
+        "application_contact": null
+      }
+    ],
+    "requirements": [
+      {
+        "kind": "submission_rule",
+        "requirement": "Apply only for listed projects by the deadline in the individual notice.",
+        "evidence_quote": "Applications will not be reviewed for projects outside the ones submitted on these Notice of Funding Opportunities (NOFOs) and will be accepted according to the deadlines provided in the individual NOFOs."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Benefit residents of federally certified nursing homes.",
+        "evidence_quote": "The state of Illinois will solicit Civil Money Penalty Reinvestment Program (CMP) applications for grants that benefit residents in federally certified nursing homes and are designed to protect and/or to improve their quality of care or quality of life."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Facilities may implement up to two staff training projects.",
+        "evidence_quote": "Utilizing CMP funds from the federal Centers for Medicare and Medicaid Services (CMS), long-term care facilities can implement up to two (2) projects to provide training for their long-term care facility staff."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Reimbursement covers enrollment and completion of certified grief and loss or dementia training.",
+        "evidence_quote": "Grief and Loss Training This purpose area of the grant seeks to: provide facility staff with the tools to assist residents experiencing grief or loss and foster relationships between staff and residents. Through this funding, the facility would be reimbursed for the enrollment and completion of certified grief and loss training. Alzheimer’s and other Dementia Training This purpose area of the grant seeks to: inform and increase the knowledge of facility staff regarding Alzheimer’s and other dementia diagnoses, and increase the quality of care given to those with the diagnosis as mentioned above. Through this funding, the facility would be reimbursed for the enrollment and completion of certified Alzheimer’s and other dementia training."
+      },
+      {
+        "kind": "eligibility",
+        "requirement": "Maintain a valid DUNS number and current SAM.gov account.",
+        "evidence_quote": "All entities must be qualified to do business with the State of Illinois. To be qualified for a grant award, an entity must: Have a valid DUNS number; Have a current SAM.gov account;"
+      },
+      {
+        "kind": "eligibility",
+        "requirement": "Meet applicable good standing requirements and avoid federal exclusion and state payment or provider sanctions.",
+        "evidence_quote": "Not be on the Federal Excluded Parties List; Be in Good Standing with the Illinois Secretary of State, as applicable; Not be on the Illinois Stop Payment list; Not be on the Dept. of Healthcare and Family Services Provider Sanctions list"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Complete portal prequalification and match the EGrAMS profile to the portal registration.",
+        "evidence_quote": "When applicants attempt to ‘Initiate the Grant’ to generate an application, an error will occur if pre-qualification items are incomplete or out of compliance on the GATA website - Grantee Portal at https://grants.illinois.gov/portal/. Please be sure your information on the EGrAMS Agency profile matches the Grantee Portal registration."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Register in SAMS and EGrAMS before applying.",
+        "evidence_quote": "All Grantees must be set up in SAMS and EGrAMS before they can apply for an IDPH grant."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Identify affected communities and inequities.",
+        "evidence_quote": "Include which disparately impacted communities of residents and inequities are most affected by the project"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Explain accountability and reporting capabilities.",
+        "evidence_quote": "Include the accountability and reporting capabilities of the applicant to ensure the training project yields best results"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Describe how training access will increase.",
+        "evidence_quote": "Include tools and methodology the applicant will use to increase accessibility to the training project"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Describe plans for workforce equity.",
+        "evidence_quote": "Include strategies and plans to incorporate and support workforce equity in the compilation, development, and execution of the project"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Include methods and metrics for health equity goals.",
+        "evidence_quote": "Include plans, methods, and metrics to be utilized to ensure health equity goals are met"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Provide a timeline for deliverables and milestones.",
+        "evidence_quote": "Include projected timeline for major deliverables and milestones of the project"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Explain how the training will maximize reach and impact.",
+        "evidence_quote": "Include strategy, methodology, and capabilities to be employed in order to ensure the greatest impact and reach of the training project"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "List specific, measurable, attainable and realistic objectives.",
+        "evidence_quote": "Applicant shall list objectives that are specific, measurable, attainable, and realistic."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Include a budget narrative, itemized budget, monitoring, evaluation and facility and community involvement.",
+        "evidence_quote": "Grant application submission requirements should include a budget narrative, itemized budget, performance monitoring and evaluation for intended outcomes, facility, and community involvement."
+      }
+    ],
+    "state": {
+      "agency": "Illinois Department of Public Health",
+      "contact_email": "DPH.HCR.CMPGRANT@illinois.gov",
+      "contact_phone": "(217) 782-5180",
+      "mailing_address": "525 West Jefferson Street Springfield, Illinois 62761",
+      "contact_page_url": null
+    },
+    "evidence": [
+      {
+        "field": "administering_agency",
+        "quote": "Illinois Department of Public Health"
+      },
+      {
+        "field": "title",
+        "quote": "CMP Long-Term Care Resident Staff Development for Fiscal Year 2026"
+      },
+      {
+        "field": "intake_type",
+        "quote": "The Illinois Department of Public Health is establishing a yearly cycle for Civil Money Penalty (CMP) grants, with solicitation and grant making occurring through June of each year and grant execution commencing on or around July 1 of each year."
+      },
+      {
+        "field": "eligible_applicants",
+        "quote": "Utilizing CMP funds from the federal Centers for Medicare and Medicaid Services (CMS), long-term care facilities can implement up to two (2) projects to provide training for their long-term care facility staff."
+      },
+      {
+        "field": "application_method",
+        "quote": "Electronic Grants Administration and Management System (EGrAMS) is an enterprise-wide web-based scalable, configurable, business rule driven, and workflow based end-to-end electronic grants system."
+      },
+      {
+        "field": "contact_email",
+        "quote": "DPH.HCR.CMPGRANT@illinois.gov"
+      },
+      {
+        "field": "contact_phone",
+        "quote": "(217) 782-5180"
+      },
+      {
+        "field": "mailing_address",
+        "quote": "525 West Jefferson Street Springfield, Illinois 62761"
+      }
+    ],
+    "federal_caps": []
+  }
+}

@@ -10,115 +10,45 @@
         "funding_min": null,
         "funding_max": null,
         "funding_basis": null,
-        "application_method": "online",
+        "application_method": "email",
         "application_contact": null
       }
     ],
     "requirements": [
       {
-        "kind": "required_document",
-        "requirement": "Ohio CMP Reinvestment Program Application Budget (xlsx. Format)",
-        "evidence_quote": "Ohio CMP Reinvestment Program Application Budget (xlsx. Format)"
-      },
-      {
-        "kind": "required_document",
-        "requirement": "Letters of support (LOS) from all participating nursing facilities (pdf/docx format)",
-        "evidence_quote": "Letters of support (LOS) from all participating nursing facilities (pdf/docx format)"
+        "kind": "submission_rule",
+        "requirement": "Apply during a 60-day cycle.",
+        "evidence_quote": "Grant cycles are open for sixty (60) days."
       },
       {
         "kind": "submission_rule",
-        "requirement": "ODM will only accept applications and supporting documentation, including letters of support, through Alchemer",
-        "evidence_quote": "ODM will only accept applications and supporting documentation, including letters of support, through Alchemer"
+        "requirement": "Follow the application handbook.",
+        "evidence_quote": "Applicants are responsible for reading and complying with all application instructions which are fully described in the application handbook."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Include a completed budget spreadsheet.",
+        "evidence_quote": "Applications must be completed in full, which includes completing a budget spreadsheet"
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Provide nursing facility support letters when appropriate.",
+        "evidence_quote": "submitting letters of support from nursing facilities, as appropriate."
       },
       {
         "kind": "submission_rule",
-        "requirement": "Partial applications may be denied funding.",
-        "evidence_quote": "Partial applications may be denied funding."
+        "requirement": "Resubmit rejected applications before the cycle closes.",
+        "evidence_quote": "Partial applications will be rejected. Applicants can complete and re-submit a rejected application while the funding cycle is open."
       },
       {
         "kind": "submission_rule",
-        "requirement": "The grant cycle will be open for sixty (60) days.",
-        "evidence_quote": "The grant cycle will be open for sixty (60) days."
-      },
-      {
-        "kind": "submission_rule",
-        "requirement": "Applications must be completed in full.",
-        "evidence_quote": "Applications must be completed in full."
-      },
-      {
-        "kind": "budget_rule",
-        "requirement": "Costs associated with completing the application are the responsibility of the applicant.",
-        "evidence_quote": "Costs associated with completing the application are the responsibility of the applicant."
-      },
-      {
-        "kind": "required_document",
-        "requirement": "Non-nursing home applicants must include letter(s) of support from all participating nursing home(s) demonstrating that they are requesting and committed to participating in the proposed project.",
-        "evidence_quote": "Non-nursing home applicants must include letter(s) of support from all participating nursing home(s) demonstrating that they are requesting and committed to participating in the proposed project."
-      },
-      {
-        "kind": "required_document",
-        "requirement": "Corporations may submit one letter listing all participating facilities.",
-        "evidence_quote": "A corporation submitting a project request on behalf of its nursing facilities or a LOS for participation in another project, the above criteria on one letter listing all participating nursing facilities will suﬀice."
-      },
-      {
-        "kind": "required_document",
-        "requirement": "The commitment letter must include the project title, time frame, name, address, and CMS certification number (CCN) of the facility and be signed by an authorized individual.",
-        "evidence_quote": "The commitment letter must include the project title, time frame, name, address, and CMS certification number (CCN) of the facility and be signed by an authorized individual."
-      },
-      {
-        "kind": "required_document",
-        "requirement": "Expansion, extension or continuation projects need a state agency letter or email on progress and expansion recommendations.",
-        "evidence_quote": "For expansion/extension/continuation projects: a. A letter or email from the State Agency (SA) where the CMP-RP was approved, stating whether the applicant met or is meeting project goals/objectives, and whether the SA recommends expanding the project to additional nursing homes."
+        "requirement": "Use only the CMP mailbox before the cycle closes.",
+        "evidence_quote": "Applications will NOT be accepted through other ODM mailboxes, any mail service, fax or after the funding cycle closes."
       },
       {
         "kind": "other",
-        "requirement": "Work on the project cannot begin until the grant agreement is fully executed.",
-        "evidence_quote": "Work on the project cannot begin until the grant agreement is fully executed."
-      },
-      {
-        "kind": "required_document",
-        "requirement": "Educational applications must include anticipated number of attendees.",
-        "evidence_quote": "When CMP-RP funds are requested for educational purposes, the applicant must include: 1. Anticipated number of attendees"
-      },
-      {
-        "kind": "required_document",
-        "requirement": "Educational applications must include target audience.",
-        "evidence_quote": "When CMP-RP funds are requested for educational purposes, the applicant must include: 1. Anticipated number of attendees 2. Target audience"
-      },
-      {
-        "kind": "required_document",
-        "requirement": "Educational applications must include accrediting authorities.",
-        "evidence_quote": "When CMP-RP funds are requested for educational purposes, the applicant must include: 1. Anticipated number of attendees 2. Target audience 3. Accrediting authorities"
-      },
-      {
-        "kind": "required_document",
-        "requirement": "Educational applications must include timeline for implementation.",
-        "evidence_quote": "When CMP-RP funds are requested for educational purposes, the applicant must include: 1. Anticipated number of attendees 2. Target audience 3. Accrediting authorities 4. Timeline for implementation"
-      },
-      {
-        "kind": "required_document",
-        "requirement": "Educational applications must include plan for sustainability.",
-        "evidence_quote": "When CMP-RP funds are requested for educational purposes, the applicant must include: 1. Anticipated number of attendees 2. Target audience 3. Accrediting authorities 4. Timeline for implementation 5. Plan for sustainability"
-      },
-      {
-        "kind": "required_document",
-        "requirement": "Educational applications must include letters of support.",
-        "evidence_quote": "When CMP-RP funds are requested for educational purposes, the applicant must include: 1. Anticipated number of attendees 2. Target audience 3. Accrediting authorities 4. Timeline for implementation 5. Plan for sustainability 6. Letters of support"
-      },
-      {
-        "kind": "submission_rule",
-        "requirement": "Once CMS denies a proposal, there is no appeal process.",
-        "evidence_quote": "Once CMS denies a proposal, there is no appeal process."
-      },
-      {
-        "kind": "submission_rule",
-        "requirement": "The applicant may reapply during any subsequent CMP-RP funding cycle.",
-        "evidence_quote": "The applicant may reapply during any subsequent CMP-RP funding cycle."
-      },
-      {
-        "kind": "other",
-        "requirement": "All activities and plans for utilization of CMP funds must be approved by CMS.",
-        "evidence_quote": "All activities and plans for utilization of CMP funds must be approved by CMS."
+        "requirement": "Wait for an executed agreement to start and purchase order approval for billable work.",
+        "evidence_quote": "Work on the project cannot begin until the grant agreement is fully executed nor can an invoice for payment be submitted for work performed for any time prior to the approval of a purchase order."
       }
     ],
     "state": {
@@ -130,20 +60,20 @@
     },
     "evidence": [
       {
+        "field": "administering_agency",
+        "quote": "Ohio Department of Medicaid"
+      },
+      {
         "field": "title",
         "quote": "Civil Money Penalty Reinvestment Program (CMP-RP), Nursing Facility Grant Program"
       },
       {
-        "field": "administering_agency",
-        "quote": "The Ohio Department of Medicaid"
-      },
-      {
         "field": "intake_type",
-        "quote": "at least one time per year, Ohio will solicit CMP-Reinvestment Program grant applications"
+        "quote": "Per the state plan for Ohio, at least one time per year, Ohio will solicit CMP-Reinvestment Program nursing facility grant applications."
       },
       {
         "field": "application_method",
-        "quote": "ODM will only accept applications and supporting documentation, including letters of support, through Alchemer"
+        "quote": "Applications will only be accepted electronically through the CMP mailbox."
       }
     ],
     "federal_caps": []

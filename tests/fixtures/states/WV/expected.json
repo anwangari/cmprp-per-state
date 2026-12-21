@@ -1,0 +1,253 @@
+{
+  "approved": false,
+  "expected": {
+    "opportunities": [
+      {
+        "title": "Option 1: An individual nursing facility applies for CMP grant funds for training and/or education of its own staff and/or residents.",
+        "administering_agency": "Office of Health Facility Licensure and Certification",
+        "eligible_applicants": [
+          "nursing_facility"
+        ],
+        "intake_type": null,
+        "funding_min": 1000,
+        "funding_max": 5000,
+        "funding_basis": "facility",
+        "application_method": "email",
+        "application_contact": null
+      },
+      {
+        "title": "two (2) or more nursing facilities would like to apply jointly for funding of education and/or training",
+        "administering_agency": "Office of Health Facility Licensure and Certification",
+        "eligible_applicants": [
+          "nursing_facility"
+        ],
+        "intake_type": null,
+        "funding_min": 1000,
+        "funding_max": 25000,
+        "funding_basis": "group",
+        "application_method": "email",
+        "application_contact": null
+      },
+      {
+        "title": "Option 2: An outside agency applies for grant funds for staff training and/or education to benefit multiple nursing facilities.",
+        "administering_agency": "Office of Health Facility Licensure and Certification",
+        "eligible_applicants": [
+          "other"
+        ],
+        "intake_type": null,
+        "funding_min": 1000,
+        "funding_max": 50000,
+        "funding_basis": "group",
+        "application_method": "email",
+        "application_contact": null
+      }
+    ],
+    "requirements": [
+      {
+        "kind": "allowable_use",
+        "requirement": "Demonstrate a direct benefit to residents.",
+        "evidence_quote": "Direct Resident Benefit: Projects must demonstrate a direct connection to improving resident quality of life or care; funds cannot be used for general operational expenses or capital improvement projects."
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "Do not duplicate public funds or statutory duties.",
+        "evidence_quote": "Prohibition of Duplicate Funding: CMP funds cannot replace, enlarge, or duplicate existing state or federal funding sources, contracts, or statutory duties."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Include letters from participating home leadership.",
+        "evidence_quote": "Facility Commitment: Submissions must include formal letters of support from participating nursing home leadership to ensure long-term engagement and sustainability."
+      },
+      {
+        "kind": "eligibility",
+        "requirement": "Facilities must participate in Medicaid.",
+        "evidence_quote": "Only nursing facilities that participate in Medicaid (whether certified for participation in Medicaid only or dually certified to participate in both Medicaid and Medicare) shall be eligible for receiving grant funds."
+      },
+      {
+        "kind": "budget_rule",
+        "requirement": "No match is required.",
+        "evidence_quote": "No matching funds are required."
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "Do not fund payroll, operations or capital expenditures.",
+        "evidence_quote": "The nursing facility shall not use the grant funds for payroll, operational expenses, or capital expenditures."
+      },
+      {
+        "kind": "reporting",
+        "requirement": "Exclude grant expenses from the facility cost report.",
+        "evidence_quote": "The nursing facility shall not include expenses related to the grant-funded project on its cost report."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Outside agencies must offer free training to multiple facilities.",
+        "evidence_quote": "An outside agency applies for funds to offer training and/or educational programs (at no cost) to multiple nursing facilities on specific topics that would improve the quality of life and/or quality of care of residents."
+      },
+      {
+        "kind": "budget_rule",
+        "requirement": "Outside agencies cannot rely on CMP funds as their main income.",
+        "evidence_quote": "The grant funds shall be limited to a range of $1,000 - $50,000 for any one (1) quarterly period (with the stipulation that the outside agency shall not use the CMP funds as its main source of income)."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Submit to the CMP Committee by mail or email.",
+        "evidence_quote": "Submit completed application to the CMP Committee via mail or email."
+      },
+      {
+        "kind": "other",
+        "requirement": "Continuous projects cannot exceed 36 months.",
+        "evidence_quote": "Applications or Projects submitted that are planned over a continuous time period shall not exceed thirty-six (36) months."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Return requested revisions to the committee within 30 calendar days.",
+        "evidence_quote": "Upon approval or disapproval of an application, OHFLAC shall notify the applicant of any action taken on the application via written correspondence. Some applications may require additional information before a final determination regarding approval can be made. When an application is returned to the applicant with recommendation(s) for a revision, the applicant will have thirty (30) calendar days to complete revision(s) and re-submit to the CMP Committee."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Return requested federal review revisions to OHFLAC within 30 calendar days.",
+        "evidence_quote": "Following notification that an application has been approved by the CMP Committee and the Director of OHFLAC, the OHFLAC office will forward the application to CMS for approval (not to exceed forty-five (45) calendar days). Some applications may require additional information before CMS makes a determination regarding approval. When an application is returned to the applicant for recommendation(s) for a revision, the applicant will have thirty (30) calendar days to complete the revision(s) and return to OHFLAC for resubmissions to CMS."
+      },
+      {
+        "kind": "budget_rule",
+        "requirement": "Applicants pay application preparation costs.",
+        "evidence_quote": "Any cost associated with the completion of the application is the responsibility of the applicant."
+      },
+      {
+        "kind": "eligibility",
+        "requirement": "Facilities need recurring deficiencies on at least two surveys in 24 months, no current enforcement cycle and no outstanding CMPs.",
+        "evidence_quote": "To be eligible, a nursing facility must have a history of recurring deficient practice on two (2) or more surveys within a twenty-four (24) month time frame. The nursing facility must not be in an enforcement cycle at the time of application nor have any outstanding CMPs."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Describe purpose, outcomes, measurement, resident benefits, non-supplanting, stakeholders, funding, organizations and contacts.",
+        "evidence_quote": "The application shall include: Purpose and Summary Expected Outcomes Result Measurement Benefits to the NH Residents Non-Supplanting Consumer and other Stakeholder Involvement Funding Involved Organizations Contacts"
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Use the approved application form and budget spreadsheet.",
+        "evidence_quote": "Applicants submitting a project proposal must use the CMS-Approved Application Form, including the and Budget Spreadsheet. Applications and Budget Spreadsheet that are incomplete or submitted in an unapproved version will not be accepted."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Applicants other than nursing homes must include support letters from participating homes.",
+        "evidence_quote": "If the primary applicant is not a nursing home, letters of support from the committed participating nursing homes must be submitted with the application."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "List participating homes in the spreadsheet and include prior CMP project results when applicable.",
+        "evidence_quote": "List of Participating Nursing Homes (included in the budget spreadsheet) Project Results for Previously CMP-Funded Projects (if applicable)"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Label attachments and cross-reference them to the application.",
+        "evidence_quote": "All attachments must be clearly labeled and cross-referenced to the appropriate sections of the application."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Consult the application handbook throughout the process.",
+        "evidence_quote": "The Civil Money Penalty Reinvestment Program (CMPRP) Application Handbook is the essential reference document that must be consulted throughout the application process."
+      },
+      {
+        "kind": "reporting",
+        "requirement": "Describe performance measures and how results will be sustained.",
+        "evidence_quote": "Describe how the project’s performance will be monitored and evaluated throughout its duration, including the specific outcome metrics that will be used to assess progress toward the intended goals. In addition, outline a plan for sustaining the project or its outcomes beyond the conclusion of the project."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Sign the submission confirmation.",
+        "evidence_quote": "By signing below, I confirm that this application is accurate and complete and that all required materials have been submitted."
+      }
+    ],
+    "state": {
+      "agency": "Office of Health Facility Licensure and Certification",
+      "contact_email": null,
+      "contact_phone": "304.558.0050",
+      "mailing_address": "State Capitol Complex Building 6, Suite 825 Charleston, WV 25305",
+      "contact_page_url": null
+    },
+    "evidence": [
+      {
+        "field": "administering_agency",
+        "quote": "Office of Health Facility Licensure and Certification"
+      },
+      {
+        "field": "title",
+        "quote": "Option 1: An individual nursing facility applies for CMP grant funds for training and/or education of its own staff and/or residents."
+      },
+      {
+        "field": "funding_min",
+        "quote": "Grant funds shall be limited to a range of $1,000 - $5,000."
+      },
+      {
+        "field": "funding_max",
+        "quote": "Grant funds shall be limited to a range of $1,000 - $5,000."
+      },
+      {
+        "field": "funding_basis",
+        "quote": "Grant funds shall be limited to a range of $1,000 - $5,000."
+      },
+      {
+        "field": "application_method",
+        "quote": "Submit completed application to the CMP Committee via mail or email."
+      },
+      {
+        "field": "title",
+        "quote": "two (2) or more nursing facilities would like to apply jointly for funding of education and/or training"
+      },
+      {
+        "field": "funding_min",
+        "quote": "If two (2) or more nursing facilities would like to apply jointly for funding of education and/or training, the dollar amount will be limited to a range of $1,000 - $25,000."
+      },
+      {
+        "field": "funding_max",
+        "quote": "If two (2) or more nursing facilities would like to apply jointly for funding of education and/or training, the dollar amount will be limited to a range of $1,000 - $25,000."
+      },
+      {
+        "field": "funding_basis",
+        "quote": "If two (2) or more nursing facilities would like to apply jointly for funding of education and/or training, the dollar amount will be limited to a range of $1,000 - $25,000."
+      },
+      {
+        "field": "application_method",
+        "quote": "Submit completed application to the CMP Committee via mail or email."
+      },
+      {
+        "field": "title",
+        "quote": "Option 2: An outside agency applies for grant funds for staff training and/or education to benefit multiple nursing facilities."
+      },
+      {
+        "field": "funding_min",
+        "quote": "The grant funds shall be limited to a range of $1,000 - $50,000 for any one (1) quarterly period (with the stipulation that the outside agency shall not use the CMP funds as its main source of income)."
+      },
+      {
+        "field": "funding_max",
+        "quote": "The grant funds shall be limited to a range of $1,000 - $50,000 for any one (1) quarterly period (with the stipulation that the outside agency shall not use the CMP funds as its main source of income)."
+      },
+      {
+        "field": "funding_basis",
+        "quote": "The grant funds shall be limited to a range of $1,000 - $50,000 for any one (1) quarterly period (with the stipulation that the outside agency shall not use the CMP funds as its main source of income)."
+      },
+      {
+        "field": "application_method",
+        "quote": "Submit completed application to the CMP Committee via mail or email."
+      },
+      {
+        "field": "eligible_applicants",
+        "quote": "Only nursing facilities that participate in Medicaid (whether certified for participation in Medicaid only or dually certified to participate in both Medicaid and Medicare) shall be eligible for receiving grant funds."
+      },
+      {
+        "field": "eligible_applicants",
+        "quote": "An outside agency applies for funds to offer training and/or educational programs (at no cost) to multiple nursing facilities on specific topics that would improve the quality of life and/or quality of care of residents."
+      },
+      {
+        "field": "contact_phone",
+        "quote": "Phone: 304.558.0050"
+      },
+      {
+        "field": "mailing_address",
+        "quote": "State Capitol Complex Building 6, Suite 825 Charleston, WV 25305"
+      }
+    ],
+    "federal_caps": []
+  }
+}

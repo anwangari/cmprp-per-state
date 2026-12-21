@@ -1,0 +1,13 @@
+{
+  "content_type": "application/pdf",
+  "fetched_at": "2026-12-21T23:38:48.450438Z",
+  "final_url": "https://ohflac.wvdhhr.org/Content/Forms/NH/CMPRP%20Application%20Form.pdf",
+  "linked_pdfs": [],
+  "method": "pdf",
+  "redacted": [
+    "Local snapshot path",
+    "Document and XMP metadata, annotations and form fields"
+  ],
+  "sha256": "886275cf16b3867ca009fd3966b99758b6d946d736178801f40c246bb7962da0",
+  "url": "https://ohflac.wvdhhr.org/Content/Forms/NH/CMPRP%20Application%20Form.pdf"
+}

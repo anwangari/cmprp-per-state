@@ -1,0 +1,213 @@
+EGraMS
+
+Skip to main content
+
+Agencies
+
+Services
+
+About IDPH
+
+Most Searched
+
+Data & Statistics
+
+Behavioral Risk Factor Surveillance System
+
+EMS Data Reporting System
+
+Epidemiology
+
+IPLAN
+
+IQuery
+
+IL Health Data Portal
+
+IL Hospital Report Card
+
+Pregnancy Risk Assessment Monitoring System
+
+Vital Statistics
+
+Institutional Review Board (IRB)
+
+Syndromic Surveillance
+
+Illinois Homelessness Mortality and Morbidity
+
+Public Data Assets Catalog
+
+Topics & Services
+
+Birth, Death, Other Records
+
+Diseases & Conditions
+
+Emergency Preparedness & Response
+
+Environmental Health Protection
+
+Food Safety
+
+Health Care Regulation
+
+Lab Testing & Services
+
+Life Stages & Populations
+
+Prevention & Wellness
+
+Provider and Partner Resources
+
+Opioids
+
+Resource Center
+
+Communications
+
+Experiences in Public Health
+
+Reports
+
+Forms & Publications
+
+Funding Opportunities
+
+Laws & Rules
+
+Licensing Certification
+
+Communications
+
+This is Public Health Podcast
+
+Health Matters
+
+Letters From The Director
+
+News Releases
+
+Events
+
+More
+
+About IDPH
+
+Illinois Department of Public Health
+
+Topics & Services
+
+Health Care Regulation
+
+Nursing Homes
+
+CMP Reinvestment Plan
+
+How To Apply
+
+CMP Reinvestment Plan
+
+How To Apply
+
+CMP Application Evaluation
+
+Visitation Aids and Fans/Room Air Cleaners
+
+Notice of Funding Opportunity
+
+Electronic Grants Administration & Management System
+
+Resources
+
+Electronic Grants Administration and Management System (EGrAMS) is an enterprise-wide web-based scalable, configurable, business rule driven, and workflow based end-to-end electronic grants system. The system provides consistent and standard user interfaces to handle the process from grant application entry to closeout. It offers a streamlined solution to configure, find, apply, and manage your grant application process quickly, efficiently, and accurately. The system uses a comprehensive security framework for user authentication and authorization. EGrAMS is quick to learn and easy to use even for users with no prior experience on a computerized grants system. The system provides user-friendly and intuitive web-based interfaces providing various ease-of-use features such as lookups, dropdowns, and context sensitive help. EGrAMS is a rule-based configurable application that comprises of several modules. Although there are several modules/sub modules that constitute the EGrAMS system, a user will see only application areas that are relevant to his/her role.
+
+When applicants attempt to ‘Initiate the Grant’ to generate an application, an error will occur if pre-qualification items are incomplete or out of compliance on the GATA website - Grantee Portal at https://grants.illinois.gov/portal/. Please be sure your information on the EGrAMS Agency profile matches the Grantee Portal registration.
+
+All entities must be qualified to do business with the State of Illinois. To be qualified for a grant award, an entity must:
+
+Have a valid DUNS number;
+
+Have a current SAM.gov account;
+
+Not be on the Federal Excluded Parties List;
+
+Be in Good Standing with the Illinois Secretary of State, as applicable;
+
+Not be on the Illinois Stop Payment list;
+
+Not be on the Dept. of Healthcare and Family Services Provider Sanctions list
+
+All Grantees must be set up in SAMS and EGrAMS before they can apply for an IDPH grant.
+
+Additional Training on our Grants Page can be found here.
+
+Resources
+
+EGraMS - Getting Started
+
+EGraMS - Permission Guide
+
+EGraMS - Instructional Guide
+
+SAMS Registration
+
+Footer
+
+Back to top
+
+RESOURCES
+
+Advisory Boards
+
+Office of the Inspector General
+
+Centers for Disease Control and Prevention
+
+[redacted]
+
+Illinois Jobs
+
+Illinois.gov home page
+
+Employment Opportunities
+
+Community Ambassadors
+
+List of Local Health Departments
+
+QUICKLINKS
+
+Contact Us
+
+File a Health Care Complaint
+
+Diseases A-Z List
+
+FOIA Requests
+
+Health Data
+
+IDPH Calendar
+
+Laws & Rules
+
+Forms & Publications
+
+Grant Accountability and Transparency (GATA)
+
+Language Assistance Services
+
+Web Accessibility
+
+Missing & Exploited Children
+
+Amber Alerts
+
+Illinois Privacy Info
+
+[redacted]
+
+© 2026
+
+State of Illinois

@@ -1,0 +1,21 @@
+{
+  "approved": false,
+  "expected": {
+    "opportunities": [],
+    "requirements": [],
+    "state": {
+      "agency": "Department of Medical Assistance Services",
+      "contact_email": null,
+      "contact_phone": null,
+      "mailing_address": "600 East Broad Street, Richmond, Virginia. 23219",
+      "contact_page_url": null
+    },
+    "evidence": [
+      {
+        "field": "mailing_address",
+        "quote": "600 East Broad Street, Richmond, Virginia. 23219"
+      }
+    ],
+    "federal_caps": []
+  }
+}

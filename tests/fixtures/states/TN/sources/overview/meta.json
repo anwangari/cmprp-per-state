@@ -1,0 +1,10 @@
+{
+  "attempted_at": "2026-12-21T23:39:21.671911+00:00",
+  "fetch_error": "http_4xx",
+  "fetched_at": null,
+  "final_url": null,
+  "method": null,
+  "retried_at": "2026-12-21T23:39:26.499454+00:00",
+  "sha256": null,
+  "url": "https://www.tn.gov/content/dam/tn/hfc/documents/HFC-31607-27502_CMP_RFA_Overview.pdf"
+}

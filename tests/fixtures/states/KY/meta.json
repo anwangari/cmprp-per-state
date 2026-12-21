@@ -1,0 +1,21 @@
+{
+  "content_type": "text/html",
+  "fetched_at": "2026-12-21T23:38:22.273677Z",
+  "final_url": "https://www.chfs.ky.gov/agencies/os/oig/Pages/cmpfunds.aspx",
+  "linked_pdfs": [
+    "https://www.chfs.ky.gov/agencies/os/oig/Documents/OIG%20Approved%20CMP%20Projects%202026%20-%203-13-2026.pdf",
+    "https://www.chfs.ky.gov/agencies/os/oig/Documents/CMPRP_Application_Form_2026.pdf",
+    "https://www.chfs.ky.gov/agencies/os/oig/Documents/CMPRP_Application_Handbook_2026.pdf",
+    "https://www.chfs.ky.gov/agencies/os/oig/Documents/QSO_25_26_NH-9-26-2025.pdf"
+  ],
+  "method": "http",
+  "redacted": [
+    "Local snapshot path",
+    "Scripts, hidden content, comments and attributes except program links"
+  ],
+  "sha256": "e23637810eb61a5d23e79f8d65c06dfeb2eda8e27d737fde579d2cbd566ab523",
+  "sources": [
+    "handbook"
+  ],
+  "url": "https://www.chfs.ky.gov/agencies/os/oig/Pages/cmpfunds.aspx"
+}

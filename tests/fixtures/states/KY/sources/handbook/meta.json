@@ -1,0 +1,10 @@
+{
+  "attempted_at": "2026-12-21T23:44:39.240726+00:00",
+  "fetch_error": "pdf_parse",
+  "fetched_at": null,
+  "final_url": null,
+  "method": null,
+  "retried_at": "2026-12-21T23:46:13.688234+00:00",
+  "sha256": null,
+  "url": "https://www.chfs.ky.gov/agencies/os/oig/Documents/CMPRP_Application_Handbook_2026.pdf"
+}

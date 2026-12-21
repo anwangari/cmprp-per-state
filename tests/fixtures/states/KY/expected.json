@@ -1,0 +1,104 @@
+{
+  "approved": false,
+  "expected": {
+    "opportunities": [
+      {
+        "title": "Civil Money Penalty Funds",
+        "administering_agency": "Cabinet for Health and Family Services",
+        "eligible_applicants": [
+          "nursing_facility",
+          "resident_or_family_council",
+          "ombudsman_program",
+          "nonprofit",
+          "academic_institution",
+          "qio",
+          "government_agency",
+          "other"
+        ],
+        "intake_type": "rolling",
+        "funding_min": null,
+        "funding_max": null,
+        "funding_basis": null,
+        "application_method": "email",
+        "application_contact": null
+      }
+    ],
+    "requirements": [
+      {
+        "kind": "eligibility",
+        "requirement": "Applicants must be capable, free of conflicts and receiving no duplicate public payment.",
+        "evidence_quote": "Requests to use CMP funds may be made by specific organizations and entities that qualify and are capable of carrying out the intended use, have no conflict-of-interest relationship with the entity that benefits from the intended use, are not recipients of a contract or grant or other payment from federal or state sources for the same use and are not paid by a federal or state source to perform the same function as the CMP use."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Complete the CMP fund application and budget worksheet.",
+        "evidence_quote": "Complete the CMP Fund Application Complete the Budget Worksheet"
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Activities must benefit nursing home residents.",
+        "evidence_quote": "CMP funds must be used to support activities that benefit nursing home residents."
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "Avoid actual or apparent conflicts of interest.",
+        "evidence_quote": "Projects for which a conflict of interest exists or the appearance of a conflict of interest exists."
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "Do not fund functions already paid for by government.",
+        "evidence_quote": "Payment to entities to perform functions for which they are already paid by state or federal sources."
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "Do not fund construction or capital improvements.",
+        "evidence_quote": "Payment for capital improvements to a nursing home or to build a nursing home."
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "Do not pay for routine nursing home responsibilities.",
+        "evidence_quote": "Payment for nursing home services or supplies that are the responsibility of the nursing home such as laundry, linen, food, heat, staffing costs, etc."
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "Do not pay temporary managers.",
+        "evidence_quote": "Payment of salaries of temporary managers who are actively managing a nursing home."
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "Do not fund ombudsman recruitment, certification or complaint resolution.",
+        "evidence_quote": "Funding for recruitment or certification training for long-term care ombudsman staff or volunteers or to investigate and work to resolve complaints."
+      }
+    ],
+    "state": {
+      "agency": "Cabinet for Health and Family Services",
+      "contact_email": null,
+      "contact_phone": null,
+      "mailing_address": null,
+      "contact_page_url": null
+    },
+    "evidence": [
+      {
+        "field": "administering_agency",
+        "quote": "Cabinet for Health and Family Services"
+      },
+      {
+        "field": "title",
+        "quote": "Civil Money Penalty Funds"
+      },
+      {
+        "field": "eligible_applicants",
+        "quote": "Examples of potential applicants include: Certified nursing homes Consumer advocacy organizations State long-term care ombudsman programs Quality improvement organizations Private contractors Resident or family councils Professional or state nursing home associations Academic or research institutions State, local, or tribal governments Profit, not-for-profit or other types of organizations"
+      },
+      {
+        "field": "intake_type",
+        "quote": "Kentucky currently accepts on a rolling deadline. Applications may be submitted year-round."
+      },
+      {
+        "field": "application_method",
+        "quote": "E-mail CMP application"
+      }
+    ],
+    "federal_caps": []
+  }
+}
