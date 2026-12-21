@@ -396,3 +396,49 @@ def test_wait_rechecks_leftover_state_before_launch(tmp_path: Path) -> None:
     assert deps.launch.calls == []
     assert deps.state.paused.exists()
     assert "dead" in (deps.state.root / "reports" / "guard-halted.md").read_text()
+
+
+def test_guard_dying_during_admission_blocks_launch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import memrun.runner
+
+    from cmprp.locks import try_lock
+
+    deps = make_deps(tmp_path, available=64 * GIB)
+    deps.state.append(rec("k", "guard"))
+    real = memrun.runner.admit
+
+    def admit_as_guard_dies(*args, **kwargs):
+        deps.state.save_guard({"run_id": "dead", "action": "terminating"})
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(memrun.runner, "admit", admit_as_guard_dies)
+    assert run(deps, "--key", "k", "--", "x") == 75
+    assert deps.launch.calls == []
+    assert deps.state.paused.exists()
+    assert "dead" in (deps.state.root / "reports" / "guard-halted.md").read_text()
+    fd = try_lock(deps.state.high_lock)
+    assert fd is not None
+    os.close(fd)
+
+
+def test_no_scope_scan_without_guard_state(tmp_path: Path) -> None:
+    from memrun.cgroups import Cgroups
+    from memrun.guard import Guard
+
+    deps = make_deps(tmp_path)
+
+    class Counting(Cgroups):
+        scans = 0
+
+        def scopes(self) -> dict[str, int]:
+            Counting.scans += 1
+            return super().scopes()
+
+    guard = Guard(deps.state, CFG, Counting(deps.cgroup_root), deps.clock)
+    guard.preflight()
+    assert Counting.scans == 0
+    deps.state.save_guard({"run_id": "dead", "action": "freezing"})
+    guard.preflight()
+    assert Counting.scans == 1 and deps.state.paused.exists()

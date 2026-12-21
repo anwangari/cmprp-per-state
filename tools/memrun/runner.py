@@ -73,13 +73,24 @@ def _record(deps: Deps, job: Job, run_id: str, cls: str, **kw: Any) -> None:
 
 def _admit(deps: Deps, job: Job, guard: Guard) -> Decision:
     while True:
-        guard.preflight(guard.cg.scopes())
         decision = admit(
             deps.state, deps.config, available_bytes(deps.meminfo), job.key
         )
-        if decision.admitted or not job.wait or decision.reason == "paused":
+        if decision.admitted:
+            return _recheck(deps, guard, decision)
+        if not job.wait or decision.reason == "paused":
             return decision
         deps.clock.sleep(deps.config.poll_seconds)
+
+
+def _recheck(deps: Deps, guard: Guard, decision: Decision) -> Decision:
+    """Last check before launch, after high.lock: a dead guard's action halts."""
+    guard.preflight()
+    if not deps.state.paused.exists():
+        return decision
+    if decision.lock_fd is not None:
+        os.close(decision.lock_fd)
+    return Decision(False, decision.cls, reason="paused")
 
 
 def run(job: Job, deps: Deps) -> int:

@@ -84,10 +84,10 @@ class Guard:
             os.close(self.lock_fd)
             self.lock_fd = None
 
-    def preflight(self, scopes: dict[str, int]) -> None:
+    def preflight(self) -> None:
         """Before launch: an action left by a dead holder halts now."""
         if self.state.guard_left():
-            self._safely(lambda: self._take(scopes))
+            self._safely(lambda: self._take(self.cg.scopes()))
             self.close()
 
     def poll(self, available: int, scopes: dict[str, int]) -> None:
