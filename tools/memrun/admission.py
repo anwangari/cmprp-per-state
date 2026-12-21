@@ -20,10 +20,10 @@ class Decision:
 
 
 def admit(state: State, cfg: Config, available: int, key: str) -> Decision:
-    if state.paused.exists():
-        return Decision(False, "normal", reason="paused")
     records = state.records()
     cls = tracker.classify(records, key, cfg.high_peak_gb * 1024)
+    if state.paused.exists():
+        return Decision(False, cls, reason="paused")
     if cls == "normal":
         ok = available >= cfg.admit_min_gb * GIB
         return Decision(ok, cls, reason="" if ok else "low memory")

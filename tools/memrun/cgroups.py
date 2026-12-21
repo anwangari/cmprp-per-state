@@ -11,10 +11,10 @@ SCOPE = re.compile(r"^memrun-([A-Za-z0-9]+)\.scope$")
 
 
 def default_root(uid: int | None = None) -> Path:
+    """The user manager's memrun.slice, where `systemd-run --user` puts scopes."""
     uid = os.getuid() if uid is None else uid
     user = Path(f"/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service")
-    flat = Path("/sys/fs/cgroup/memrun.slice")
-    return flat if flat.is_dir() else user / "memrun.slice"
+    return user / "memrun.slice"
 
 
 class Cgroups:

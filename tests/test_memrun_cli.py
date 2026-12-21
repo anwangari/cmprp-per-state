@@ -54,7 +54,7 @@ def test_launch_argv_no_memory_max(tmp_path: Path) -> None:
     deps = make_deps(tmp_path, ids=["abc"])
     assert run(deps, "--key", "k", "--", "echo", "hi") == 0
     argv, env = deps.launch.calls[0]
-    assert argv[:7] == [
+    assert argv[:8] == [
         "systemd-run",
         "--user",
         "--scope",
@@ -62,8 +62,9 @@ def test_launch_argv_no_memory_max(tmp_path: Path) -> None:
         "-p",
         "MemoryAccounting=yes",
         "--unit=memrun-abc",
+        "--",
     ]
-    assert argv[7:] == ["echo", "hi"]
+    assert argv[8:] == ["echo", "hi"]
     assert not any("MemoryMax" in a for a in argv)
     assert env["MEMRUN_RUN_ID"] == "abc"
 
@@ -199,3 +200,36 @@ def test_state_is_json_lines(tmp_path: Path) -> None:
     for line in deps.state.runs.read_text().splitlines():
         json.loads(line)
     assert CFG.poll_seconds == 2
+
+
+def test_signal_exit_normalised_to_shell_status(tmp_path: Path) -> None:
+    deps = make_deps(tmp_path)
+    deps.launch = FakeLauncher(deps.cgroup_root, returncode=-15)
+    assert run(deps, "--key", "k", "--", "x") == 143
+    (line,) = lines(deps)
+    assert (line["status"], line["exit"], line["killed"]) == ("done", 143, False)
+
+
+def test_paused_wait_returns_75_at_once(tmp_path: Path) -> None:
+    deps = make_deps(tmp_path)
+    deps.state.pause()
+    assert run(deps, "--key", "k", "--wait", "--", "x") == 75
+    assert deps.clock.sleeps == []
+    assert lines(deps)[0]["status"] == "not_started"
+
+
+def test_paused_keeps_high_class(tmp_path: Path) -> None:
+    deps = make_deps(tmp_path)
+    deps.state.append(rec("k", "guard"))
+    deps.state.pause()
+    run(deps, "--key", "k", "--", "x")
+    assert lines(deps)[-1]["class"] == "high"
+
+
+def test_peak_is_max_observed(tmp_path: Path) -> None:
+    deps = make_deps(tmp_path)
+    deps.launch = FakeLauncher(
+        deps.cgroup_root, polls=2, currents=[400 * MIB, 100 * MIB]
+    )
+    run(deps, "--key", "k", "--", "x")
+    assert lines(deps)[0]["peak_mb"] == 400

@@ -10,7 +10,10 @@ from contextlib import contextmanager
 from pathlib import Path
 
 RUN_ID_ENV = "MEMRUN_RUN_ID"
-STATE_DIR_ENV = "MEMRUN_STATE_DIR"
+
+
+class StateDirError(RuntimeError):
+    """The shared state dir cannot be located."""
 
 
 class HighLockBusy(RuntimeError):
@@ -20,23 +23,20 @@ class HighLockBusy(RuntimeError):
 def state_dir(
     cwd: Path | None = None,
     run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
-    env: Mapping[str, str] | None = None,
 ) -> Path:
     """`.memrun/` in the main checkout, shared by all worktrees."""
-    override = (os.environ if env is None else env).get(STATE_DIR_ENV)
-    if override:
-        return Path(override)
-    cwd = cwd or Path.cwd()
     try:
         out = run(
             ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-            cwd=cwd,
+            cwd=cwd or Path.cwd(),
             capture_output=True,
             text=True,
             check=True,
         ).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        return cwd / ".memrun"
+    except (OSError, subprocess.CalledProcessError) as err:
+        raise StateDirError(
+            "not in a git checkout: no shared .memrun/ state dir"
+        ) from err
     return Path(out).parent / ".memrun"
 
 
@@ -60,7 +60,7 @@ def high_lock(
     if RUN_ID_ENV in (os.environ if env is None else env):
         yield
         return
-    fd = try_lock((directory or state_dir(env=env)) / "high.lock")
+    fd = try_lock((directory or state_dir()) / "high.lock")
     if fd is None:
         raise HighLockBusy("another high-memory run holds .memrun/high.lock")
     try:

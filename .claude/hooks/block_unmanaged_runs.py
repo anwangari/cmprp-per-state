@@ -5,19 +5,19 @@ import json
 import re
 import sys
 
-SEGMENT_SPLIT = re.compile(r"&&|\|\||;|\|")
-BLOCKED = re.compile(
-    r"^(?:uv\s+run\s+)?(?:codex\s+exec|claude\s+-p|cmprp\s+(?:fetch|extract))\b"
-)
+BOUNDARY = re.compile(r"\$\(|[\n;&|`()]")
+MANAGED = re.compile(r"^memrun\s+(?:\S+\s+)*?--\s+\S")
+PIPELINE = re.compile(r"^(?:\w+=\S*\s+)*(?:uv\s+run\s+)?cmprp\s+(?:fetch|extract)\b")
+AGENT = re.compile(r"\b(?:codex\s+exec|claude\s+-p)\b")
 MESSAGE = "Blocked: start this through `memrun --no-wait --key K -- CMD` (ADR-012)."
 
 
 def blocked(command: str) -> bool:
-    for segment in SEGMENT_SPLIT.split(command):
+    for segment in BOUNDARY.split(command):
         segment = segment.strip()
-        if segment.startswith("memrun"):
+        if MANAGED.match(segment):
             continue
-        if BLOCKED.match(segment) or re.search(r"\b(codex exec|claude -p)\b", segment):
+        if PIPELINE.match(segment) or AGENT.search(segment):
             return True
     return False
 

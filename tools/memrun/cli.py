@@ -6,6 +6,8 @@ import argparse
 import sys
 from pathlib import Path
 
+from cmprp.locks import StateDirError
+
 from .config import DEFAULT_PATH, ConfigError, load_config
 from .runner import Deps, Job, default_deps, run
 
@@ -48,7 +50,7 @@ def main(
     if deps is None:
         try:
             deps = default_deps(load_config(config_path))
-        except ConfigError as err:
+        except (ConfigError, StateDirError) as err:
             print(err, file=sys.stderr)
             return 1
     return run(job, deps)

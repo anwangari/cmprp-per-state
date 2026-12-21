@@ -17,6 +17,7 @@ from .clock import iso
 from .config import MIB, Config
 from .guard import Guard
 from .meminfo import available_bytes
+from .procs import pidfd_signal
 from .state import State
 
 BUSY = 75
@@ -35,7 +36,7 @@ class Deps:
     cgroup_root: Any
     clock: Any
     launch: Callable[[list[str], dict[str, str]], Proc]
-    signal: Callable[[int, int], None]
+    signal: Callable[[int, int, Callable[[], bool]], None]
     env: Mapping[str, str]
     new_id: Callable[[], str]
 
@@ -57,7 +58,7 @@ def popen(argv: list[str], env: dict[str, str]) -> Proc:
 def systemd_argv(run_id: str, cmd: list[str]) -> list[str]:
     return [
         "systemd-run", "--user", "--scope", "--slice=memrun.slice",
-        "-p", "MemoryAccounting=yes", f"--unit=memrun-{run_id}", *cmd,
+        "-p", "MemoryAccounting=yes", f"--unit=memrun-{run_id}", "--", *cmd,
     ]  # fmt: skip
 
 
@@ -75,7 +76,7 @@ def _admit(deps: Deps, job: Job) -> Decision:
         decision = admit(
             deps.state, deps.config, available_bytes(deps.meminfo), job.key
         )
-        if decision.admitted or not job.wait:
+        if decision.admitted or not job.wait or decision.reason == "paused":
             return decision
         deps.clock.sleep(deps.config.poll_seconds)
 
@@ -112,6 +113,8 @@ def _run_admitted(job: Job, deps: Deps, run_id: str, cls: str, started: float) -
         guard.poll(available_bytes(deps.meminfo), scopes)
         deps.clock.sleep(deps.config.poll_seconds)
     killed = deps.state.pop_killed(run_id)
+    if code < 0:
+        code = 128 - code
     deps.state.unregister(run_id)
     _record(
         deps, job, run_id, cls, started=iso(started), ended=iso(deps.clock.time()),
@@ -132,5 +135,5 @@ def default_deps(config: Config) -> Deps:
     return Deps(
         state=State(state_dir()), config=config, meminfo=Path("/proc/meminfo"),
         cgroup_root=default_root(), clock=SystemClock(), launch=popen,
-        signal=os.kill, env={}, new_id=lambda: f"{int(time.time())}{os.urandom(3).hex()}",
+        signal=pidfd_signal, env={}, new_id=lambda: f"{int(time.time())}{os.urandom(3).hex()}",
     )  # fmt: skip

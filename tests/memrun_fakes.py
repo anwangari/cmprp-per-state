@@ -117,7 +117,7 @@ def make_deps(
         cgroup_root=root,
         clock=FakeClock(),
         launch=launcher or FakeLauncher(root),
-        signal=lambda pid, sig: None,
+        signal=lambda pid, sig, ok: None,
         env={},
         new_id=lambda: next(id_iter),
     )

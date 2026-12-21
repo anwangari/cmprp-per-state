@@ -34,6 +34,14 @@ def bash(command: str) -> subprocess.CompletedProcess[str]:
         "true; claude -p x",
         "false || uv run cmprp extract --state OH",
         'echo "claude -p"',
+        "memrun --key k -- true\ncodex exec -",
+        "memrun --key k -- true & claude -p x",
+        "memrun --key k -- true $(claude -p x)",
+        "memrun --key k -- true `claude -p x`",
+        "memrun --key k -- true; (claude -p x)",
+        "memrun claude -p x",
+        "echo ok &\nuv run cmprp fetch",
+        "FOO=1 cmprp extract",
     ],
 )
 def test_blocked(command: str) -> None:

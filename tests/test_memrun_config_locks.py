@@ -1,4 +1,6 @@
+import contextlib
 import os
+import signal
 import subprocess
 import sys
 import textwrap
@@ -8,7 +10,7 @@ import pytest
 from memrun.config import ConfigError, load_config
 from memrun.meminfo import available_bytes
 
-from cmprp.locks import HighLockBusy, high_lock, state_dir, try_lock
+from cmprp.locks import HighLockBusy, StateDirError, high_lock, state_dir, try_lock
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -91,15 +93,22 @@ def test_child_does_not_keep_locks_after_parent_exits(tmp_path: Path) -> None:
         d = Path({str(tmp_path)!r})
         assert try_lock(d / "high.lock") is not None
         assert try_lock(d / "guard.lock") is not None
-        subprocess.Popen(["sleep", "5"], close_fds=False)
+        quiet = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        print(subprocess.Popen(["sleep", "30"], close_fds=False, **quiet).pid)
         """
     )
-    subprocess.run([sys.executable, "-c", code], check=True)
-    for name in ("high.lock", "guard.lock"):
-        fd = try_lock(tmp_path / name)
-        assert fd is not None, f"{name} still held by child"
-        os.close(fd)
-    subprocess.run(["pkill", "-f", "^sleep 5$"], check=False)
+    out = subprocess.run(
+        [sys.executable, "-c", code], check=True, capture_output=True, text=True
+    )
+    child = int(out.stdout.strip())
+    try:
+        for name in ("high.lock", "guard.lock"):
+            fd = try_lock(tmp_path / name)
+            assert fd is not None, f"{name} still held by child"
+            os.close(fd)
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(child, signal.SIGKILL)
 
 
 def test_second_process_gets_busy(tmp_path: Path) -> None:
@@ -122,15 +131,35 @@ def test_state_dir_is_main_checkout_root(tmp_path: Path) -> None:
     assert state_dir(tmp_path, run=fake_run) == Path("/main/repo/.memrun")
 
 
-def test_state_dir_worktree_real_git(tmp_path: Path) -> None:
+def test_state_dir_without_git_is_an_error(tmp_path: Path) -> None:
+    def fail(*a, **k):
+        raise subprocess.CalledProcessError(128, "git")
+
+    with pytest.raises(StateDirError):
+        state_dir(tmp_path, run=fail)
+
+
+def test_state_dir_ignores_env_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MEMRUN_STATE_DIR", str(tmp_path / "elsewhere"))
+    assert state_dir(ROOT) != tmp_path / "elsewhere"
+
+
+def test_state_dir_worktree_real_git(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     main = tmp_path / "main"
     main.mkdir()
-    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t"}
-    env |= {"GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    for name in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{name}_NAME", "t")
+        monkeypatch.setenv(f"GIT_{name}_EMAIL", "t@t")
     for cmd in (
-        ["git", "init", "-q"],
+        ["git", "init", "-q", "-b", "main"],
         ["git", "commit", "-q", "--allow-empty", "-m", "x"],
-        ["git", "worktree", "add", "-q", str(tmp_path / "wt")],
+        ["git", "worktree", "add", "-q", "-b", "wt", str(tmp_path / "wt")],
     ):
-        subprocess.run(cmd, cwd=main, check=True, env=env)
-    assert state_dir(tmp_path / "wt") == main.resolve() / ".memrun"
+        subprocess.run(cmd, cwd=main, check=True, capture_output=True)
+    assert state_dir(tmp_path / "wt") == main / ".memrun"

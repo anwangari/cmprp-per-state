@@ -16,6 +16,7 @@ class State:
         self.high_lock = root / "high.lock"
         self.guard_lock = root / "guard.lock"
         self.paused = root / "paused"
+        self.guard_file = root / "guard.json"
 
     def records(self) -> list[dict[str, Any]]:
         return tracker.read(self.runs)
@@ -59,3 +60,18 @@ class State:
         path = self.root / "reports" / f"{run_id}.md"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
+
+    def load_guard(self) -> dict[str, Any] | None:
+        try:
+            return json.loads(self.guard_file.read_text())
+        except (OSError, ValueError):
+            return None
+
+    def save_guard(self, data: dict[str, Any]) -> None:
+        self.root.mkdir(parents=True, exist_ok=True)
+        tmp = self.guard_file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data))
+        tmp.replace(self.guard_file)
+
+    def clear_guard(self) -> None:
+        self.guard_file.unlink(missing_ok=True)
