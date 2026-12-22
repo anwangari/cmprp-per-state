@@ -12,7 +12,7 @@ from jsonschema import Draft202012Validator
 
 from .schema import load_extraction_schema
 
-SCORER_VERSION = "5"
+SCORER_VERSION = "6"
 SELECTED = frozenset({"KY", "IL", "IN", "OH", "WV", "VA", "TN", "MO"})
 DEFAULT_FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "states"
 
@@ -185,8 +185,11 @@ def _score_dates(t: _Tally, references: dict, pred: dict, pages: list[str]) -> N
                 i
                 for i, anchor in enumerate(wanted)
                 if q
-                and any(q in page for page in pages)
-                and _supports_date(q, anchor, references["intake_type"])
+                and any(
+                    q in page
+                    and _supports_date(q, anchor, references["intake_type"], page)
+                    for page in pages
+                )
             ]
             for q in quotes
         ]
@@ -197,7 +200,7 @@ def _score_dates(t: _Tally, references: dict, pred: dict, pages: list[str]) -> N
                 t.unverified.append(field)
 
 
-def _supports_date(quote: str, anchor: str, windows: list[str]) -> bool:
+def _supports_date(quote: str, anchor: str, windows: list[str], page: str) -> bool:
     dates = DATE.findall(anchor)
     if not dates:
         return bool(anchor) and anchor in quote
@@ -208,7 +211,23 @@ def _supports_date(quote: str, anchor: str, windows: list[str]) -> bool:
         return quote == anchor
     if anchor not in dates:
         contexts.append(anchor)
-    return any(quote in context or context in quote for context in contexts)
+    return any(_date_overlap(page, quote, context, dates) for context in contexts)
+
+
+def _date_overlap(page: str, quote: str, context: str, dates: list[str]) -> bool:
+    if context in quote or (quote in context and context in page):
+        return True
+    # A repeated date elsewhere on the page cannot establish window context.
+    for reference in re.finditer(re.escape(context), page):
+        for prediction in re.finditer(re.escape(quote), page):
+            start = max(reference.start(), prediction.start())
+            end = min(reference.end(), prediction.end())
+            shared = page[start:end]
+            if set(dates).issubset(DATE.findall(shared)) and re.search(
+                r"\b[A-Za-z]+\b", DATE.sub("", shared)
+            ):
+                return True
+    return False
 
 
 def score_state(

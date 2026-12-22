@@ -886,3 +886,99 @@ def test_contact_requires_its_own_evidence(field):
     assert score_state(exp, pred, text)[0].earned[field] == 1
     pred["evidence"].pop()
     assert score_state(exp, pred, text)[0].unverified == [field]
+
+
+@pytest.mark.parametrize("st", ["TN", "WV"])
+def test_application_form_rules(st):
+    exp, _ = saved(st)
+    form = (STATES_DIR / st / "sources/form/text.txt").read_text()
+    for kind, phrase in [
+        ("budget_rule", "MUST be the same as the amount reflected"),
+        ("budget_rule", "detailed line-item budget"),
+        ("budget_rule", "certified bed count"),
+        ("budget_rule", "include justification in the budget spreadsheet"),
+        ("eligibility", "must target a different set of nursing homes"),
+        ("reporting", "reported using the CMS-approved criteria"),
+        ("submission_rule", "no later than six (6) months"),
+        ("submission_rule", "Objectives must be achievable"),
+        ("submission_rule", "implementation timeline"),
+        ("submission_rule", "physical items"),
+    ]:
+        (rule,) = [r for r in exp["requirements"] if phrase in r["evidence_quote"]]
+        assert rule["kind"] == kind and rule["evidence_quote"] in form
+
+
+@pytest.mark.parametrize(
+    ("st", "heading", "end", "count"),
+    [
+        ("KY", "Permitted uses of CMP funds include:", "Prohibited uses", 4),
+        ("IN", "the following types of projects:", "Click here", 5),
+    ],
+)
+def test_permitted_uses(st, heading, end, count):
+    exp, _ = saved(st)
+    text = (STATES_DIR / st / "text.txt").read_text()
+    section = text.split(heading)[1].split(end)[0]
+    uses = [line for line in section.splitlines() if line.endswith(".")]
+    assert len(uses) == count
+    for use in uses:
+        (rule,) = [r for r in exp["requirements"] if r["evidence_quote"] == use]
+        assert rule["kind"] == "allowable_use"
+
+
+@pytest.mark.parametrize(
+    ("quote", "credit"),
+    [
+        ("must be received by April 1, 2026, to be considered for funding", 1),
+        ("April 1, 2026, to be considered for funding", 0),
+        ("July 1, 2026 – June 30, 2027", 0),
+        ("Policy effective April 1, 2026", 0),
+        ("must be received by April 1, 2026, to be approved", 0),
+    ],
+)
+def test_deadline_overlap(quote, credit):
+    exp, text = saved("MO")
+    pred = copy.deepcopy(exp)
+    next(e for e in pred["evidence"] if e["field"] == "close_date")["quote"] = quote
+    tally = score_state(exp, pred, text + " Policy effective April 1, 2026.")[0]
+    assert tally.earned["close_date"] == credit
+    assert tally.unverified == ([] if credit else ["close_date"])
+
+
+def test_window_overlap_requires_same_occurrence():
+    exp = copy.deepcopy(EXPECTED)
+    exp["evidence"].extend(
+        [
+            {"field": "intake_type", "quote": "Applications open May 1 through May 9"},
+            {"field": "open_date", "quote": "May 1"},
+            {"field": "close_date", "quote": "May 9"},
+        ]
+    )
+    text = (
+        TEXT
+        + " Applications open May 1 through May 9 at noon. Offices open May 1 daily."
+    )
+    pred = copy.deepcopy(exp)
+    pred["evidence"][-1]["quote"] = "through May 9 at noon"
+    pred["evidence"][-2]["quote"] = "open May 1 daily"
+    tally = score_state(exp, pred, text)[0]
+    assert tally.earned["close_date"] == 1
+    assert tally.unverified == ["open_date"]
+
+
+@pytest.mark.parametrize(
+    ("st", "kind", "phrase"),
+    [
+        ("OH", "submission_rule", "Partial applications will be rejected"),
+        ("OH", "allowable_use", "protect, support, or improve"),
+        ("IL", "submission_rule", "learning objectives which outline deliverables"),
+        ("IL", "other", "IDPH Health Equity Checklist"),
+        ("WV", "allowable_use", "responsible parties"),
+        ("TN", "budget_rule", "including shipping costs"),
+    ],
+)
+def test_additional_state_rules(st, kind, phrase):
+    exp, _ = saved(st)
+    assert any(
+        r["kind"] == kind and phrase in r["evidence_quote"] for r in exp["requirements"]
+    )

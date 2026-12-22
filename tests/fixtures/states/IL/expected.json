@@ -101,6 +101,31 @@
         "kind": "submission_rule",
         "requirement": "Include a budget narrative, itemized budget, monitoring, evaluation and facility and community involvement.",
         "evidence_quote": "Grant application submission requirements should include a budget narrative, itemized budget, performance monitoring and evaluation for intended outcomes, facility, and community involvement."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Define learning objectives and their deliverables.",
+        "evidence_quote": "Include effective and clearly defined learning objectives which outline deliverables"
+      },
+      {
+        "kind": "other",
+        "requirement": "Reviewers consider stakeholder identification and evidence of resident benefit.",
+        "evidence_quote": "Identification of stakeholders, data, facts, and evidence that demonstrate how the proposed project will protect or improve the quality of care or quality of life for residents."
+      },
+      {
+        "kind": "other",
+        "requirement": "Reviewers assess sustainability, duplication of effort, cost effectiveness and feasibility.",
+        "evidence_quote": "Sustainability The continuation of benefits from the project after it is completed. The probability of continued long-term benefits and the resilience to risk of the net benefit over time. Include plans, methods, and metrics to be utilized to ensure health equity goals are met Duplication of Effort The extent to which the objectives of the project do not duplicate existing requirements or other federal or state services; and where duplication of said project is outweighed by creating future improvement to the quality of care and/or quality of life for resident. Cost Effectiveness Productiveness relative to cost and ability to utilize and to optimize resources; and measure the results of strategies, objectives, and outcomes where benefits are non-financial. Feasibility Likelihood the project can be accomplished by the applicant within the proposed time and budget given their experience, expertise, and available resources."
+      },
+      {
+        "kind": "other",
+        "requirement": "Health equity review covers the IDPH checklist, definitions, culturally and linguistically appropriate services and social determinants of health.",
+        "evidence_quote": "A significant portion of the application review will be based on how the application abides with the following areas: Addressing all components of the IDPH Health Equity Checklist Reference the Health Equity Definition Incorporation of key definitions from the IDPH Health Equity Checklist Reference to culturally and linguistically appropriate services Focus on the Social Determinants of Health"
+      },
+      {
+        "kind": "other",
+        "requirement": "Cost sharing does not affect scoring.",
+        "evidence_quote": "Cost share requirements will not be considered as evaluation criteria."
       }
     ],
     "state": {

@@ -85,7 +85,7 @@
       },
       {
         "kind": "budget_rule",
-        "requirement": "Outside agencies cannot rely on CMP funds as their main income.",
+        "requirement": "The outside agency funding range applies per quarter and CMP funds cannot be its main income.",
         "evidence_quote": "The grant funds shall be limited to a range of $1,000 - $50,000 for any one (1) quarterly period (with the stipulation that the outside agency shall not use the CMP funds as its main source of income)."
       },
       {
@@ -125,18 +125,13 @@
       },
       {
         "kind": "required_document",
-        "requirement": "Use the approved application form and budget spreadsheet.",
+        "requirement": "Submit the complete CMS-approved application form and budget spreadsheet.",
         "evidence_quote": "Applicants submitting a project proposal must use the CMS-Approved Application Form, including the and Budget Spreadsheet. Applications and Budget Spreadsheet that are incomplete or submitted in an unapproved version will not be accepted."
       },
       {
         "kind": "required_document",
         "requirement": "Applicants other than nursing homes must include support letters from participating homes.",
         "evidence_quote": "If the primary applicant is not a nursing home, letters of support from the committed participating nursing homes must be submitted with the application."
-      },
-      {
-        "kind": "required_document",
-        "requirement": "List participating homes in the spreadsheet and include prior CMP project results when applicable.",
-        "evidence_quote": "List of Participating Nursing Homes (included in the budget spreadsheet) Project Results for Previously CMP-Funded Projects (if applicable)"
       },
       {
         "kind": "submission_rule",
@@ -157,6 +152,156 @@
         "kind": "submission_rule",
         "requirement": "Sign the submission confirmation.",
         "evidence_quote": "By signing below, I confirm that this application is accurate and complete and that all required materials have been submitted."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Facilities may train residents or responsible parties or run programs to improve residents’ quality of life.",
+        "evidence_quote": "The nursing facility may use the grant funds for training and/or education directed towards the facility�s residents and/or responsible parties or for a program intended to improve the residents� quality of life."
+      },
+      {
+        "kind": "other",
+        "requirement": "Direct care staff training receives priority.",
+        "evidence_quote": "The CMP Committee shall give priority consideration to nursing facilities applying for grant funds for training and/or educational opportunities focused on direct care staff Option 2: An outside agency applies for grant funds for staff training and/or education to benefit multiple nursing facilities."
+      },
+      {
+        "kind": "budget_rule",
+        "requirement": "Facilities may receive further funding for the same or different training topics after a quarterly award.",
+        "evidence_quote": "Receiving grant funds in one (1) quarterly period does not preclude the nursing facility from receiving additional funds, either to continue training on the same topic or to provide training in a different area of knowledge."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Grant applications go to the OHFLAC director for initial logging.",
+        "evidence_quote": "All grant applications are formally submitted to the Director of the Office of Health Facility Licensure and Certification (OHFLAC) for administrative logging and initial processing."
+      },
+      {
+        "kind": "other",
+        "requirement": "CMS approval precedes grant execution and payment.",
+        "evidence_quote": "If the application is approved at the state level, the state formally transmits the pending approved application to the Centers for Medicare & Medicaid Services (CMS) for final federal evaluation and approval prior to grant execution and fund disbursement."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Submit the completed form and attachments to the appropriate state agency for initial review.",
+        "evidence_quote": "Applicants must submit the completed Application Form and accompanying attachments (i.e., the budget spreadsheet, letters of support, list of nursing homes, project results (if applicable), etc.) to the appropriate State Agency for initial review and determination."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Only the state agency may submit the application to CMS.",
+        "evidence_quote": "Applications are only accepted when submitted by the State Agency."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Comply with federal regulations, policy guidance and handbook submission criteria.",
+        "evidence_quote": "Applicants should ensure that the proposed project aligns with CMPRP goals (which benefit nursing home residents and protect or improve their quality of care and life), complies with federal regulations (42 CFR §488.433) and policy guidance, and meets all submission criteria—all of which are detailed in the Application Handbook."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Provide applicant and organization contact details and the CMS certification number for a nursing facility.",
+        "evidence_quote": "Section I: Applicant Contact and Background Name of the Individual Completing the Application (First and Last) Job Title Email address Organization/ Nursing Facility Name Organization Type Street address City State Zip Website CMS Certification Number (CCN) (if the applicant is a nursing facility) Phone Number(s)"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Describe experience, expertise and quality improvement work demonstrating capacity to carry out the project.",
+        "evidence_quote": "Briefly describe your organization’s experience, expertise, and quality improvement work that shows your capacity to execute this proposed project."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Provide the project title, number of homes, duration and anticipated start and end dates.",
+        "evidence_quote": "Section III a: Project Details Project Title Number of Nursing Homes Project Duration Anticipated Start Date (mm-dd-yyyy) Anticipated End Date (mm-dd-yyyy)"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "For prior CMP funding, give the original or latest project identifier, dates and states and attach overflow entries in the same format.",
+        "evidence_quote": "Has this project previously received CMP funding? Yes No If “Yes,” Please provide the unique identifier (UID; Arbitrary UID for reference: TX-0121-AAA-111) of the original or most recent previously approved project, the dates of the project, and the state(s) of implementation, as applicable. If additional space is needed, please provide the remaining projects in the same format as an attachment."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Submit results demonstrating successful implementation before repeating a project in other homes.",
+        "evidence_quote": "UID States Start Date (mm-dd-yyyy) End Date (mm-dd-yyyy) UID States Start Date (mm-dd-yyyy) End Date (mm-dd-yyyy) Additionally, the applicant must submit project results to demonstrate successful implementation before duplicating the project in other nursing homes."
+      },
+      {
+        "kind": "reporting",
+        "requirement": "Report prior results using CMS-approved criteria and show measurable links to care outcomes and quality of life.",
+        "evidence_quote": "These results must be reported using the CMS-approved criteria and must show measurable connections to resident care outcomes and quality of life improvements."
+      },
+      {
+        "kind": "eligibility",
+        "requirement": "Prior CMP recipients expanding a project with the same focus must target different nursing homes.",
+        "evidence_quote": "Applicants who have previously received CMP funding and are submitting a new application with the same project focus for expansion must target a different set of nursing homes."
+      },
+      {
+        "kind": "budget_rule",
+        "requirement": "Give the total request and applicable annual, cost-sharing and per-home amounts.",
+        "evidence_quote": "Total CMP Funding Requested Amount Annual Amount Requested (as applicable) Year 1 Year 2 Year 3 Cost-Sharing Amount (if applicable) Per Year, Per Nursing Home Amount (as applicable) Year 1 Year 2 Year 3"
+      },
+      {
+        "kind": "budget_rule",
+        "requirement": "Application amounts must match the budget documentation.",
+        "evidence_quote": "The amount(s) noted in this application MUST be the same as the amount reflected in your budget documentation."
+      },
+      {
+        "kind": "budget_rule",
+        "requirement": "Itemize and justify costs by budget category.",
+        "evidence_quote": "This budget spreadsheet will reflect a comprehensive, detailed line-item budget outlining specific cost requirements (with justification) within each of the following budget categories (not inclusive): Personnel, Travel, Equipment purchases and rentals, Contractual, Other direct costs, Total indirect costs, and Cost-sharing."
+      },
+      {
+        "kind": "budget_rule",
+        "requirement": "List each participating home’s CMS certification number, name, certified bed count and participation duration in the budget.",
+        "evidence_quote": "Additionally, the budget will include a list of participating nursing homes, including their CMS Certification Number (CCN), name, certified bed count, and duration of project participation."
+      },
+      {
+        "kind": "budget_rule",
+        "requirement": "Justify requests above the category cap in the budget spreadsheet.",
+        "evidence_quote": "If you are requesting funding that exceeds the maximum category funding amount (i.e., the budget cap), please include justification in the budget spreadsheet for consideration."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Identify the project category.",
+        "evidence_quote": "Please identify the category applicable to this project. Refer to the “Allowable Uses of CMP Funds: Project Categories” section in the Application Handbook. Categories Resident and Family Councils Consumer Information Training to Improve Quality of Care Activities to Improve Quality of Life"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Explain the project’s purpose and expected benefit to nursing home residents.",
+        "evidence_quote": "Please provide specific information regarding the intent and the benefit that implementing this project is expected to have on nursing home residents."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Describe the need and set clear, realistic goals aligned with the project purpose.",
+        "evidence_quote": "Describe the problem, gap, or the nursing home need that this project is aiming to address B. Describe clear, realistic project goals that align with the overall purpose of the initiative."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Define measurable objectives aligned with outcomes and achievable on schedule, including targets, methods, metrics and resident impact.",
+        "evidence_quote": "Describe specific, measurable objectives that outline the actions the applicant will take to achieve the stated goal. Each objective should, minimally include the target, method, and metric used to measure success, and demonstrate a direct impact on resident care or quality of life. Objectives must be achievable within the project timeline and aligned with the intended outcomes."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Describe the implementation plan and timeline.",
+        "evidence_quote": "Describe the plan to implement the project, including implementation timeline."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "List physical project deliverables.",
+        "evidence_quote": "List any physical items that will be deliverables as a result of funding this project (e.g., training materials, project evaluation report)."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Complete the handbook checklist and confirm all applicable documents, including prior CMP project results, are attached.",
+        "evidence_quote": "Please confirm that the following documents are included with the application submission materials. To ensure your Application meets all requirements for successful submission and review by the State Agency and the CMS CMPRP Team, be sure to reference and complete the “Application Submission Checklist” provided in the handbook. All attachments must be clearly labeled and cross-referenced to the appropriate sections of the application. Participating Nursing Homes’ Letters of Support Application Budget Spreadsheet (Excel) List of Participating Nursing Homes (included in the budget spreadsheet) Project Results for Previously CMP-Funded Projects (if applicable)"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Identify other attachments by name, application section and relevance.",
+        "evidence_quote": "Other Accompanying Documents (if applicable) Please specify the document name, the associated section, and its relevance below."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Record signature and submission dates, including any CMS resubmissions.",
+        "evidence_quote": "Date of Signature (mm-dd-yyyy) Date of Application Submission to the State Agency (mm-dd-yyyy) Date of Application Submission to CMS CMPRP Team (mm-dd-yyyy) Date(s) of Application Resubmission to the CMS CMPRP Team (if applicable)"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Submit the application to CMS within six months of the submission signature.",
+        "evidence_quote": "The application must be submitted to the CMS CMPRP Team no later than six (6) months from the date of the submission signature."
       }
     ],
     "state": {

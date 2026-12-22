@@ -58,6 +58,31 @@
         "kind": "submission_rule",
         "requirement": "Email both documents during an application period.",
         "evidence_quote": "Email both documents to INCMP@health.IN.gov during an application period"
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Support residents during closure, decertification or downsizing, including time-limited relocation under state Medicaid agreements.",
+        "evidence_quote": "Resident protection and relocation assistance. Support for residents when facilities close, are decertified, or downsize, including time-limited expenses for relocating residents to home/community-based settings or alternative facilities pursuant to agreements with state Medicaid agencies."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Engage residents, families and consumers in improving care.",
+        "evidence_quote": "Consumer engagement initiatives. Programs that engage residents, families, and consumers to improve the quality of care in facilities."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Provide technical assistance and training for quality assurance and performance improvement.",
+        "evidence_quote": "Facility improvement and training. Technical assistance and training programs to implement quality assurance and performance improvement initiatives."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Provide evidence-based behavioral health services tailored to nursing home residents.",
+        "evidence_quote": "Mental and behavioral health. Projects that focus on delivering evidence-based behavioral health services tailored to nursing home residents’ unique needs."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Strengthen the nursing home workforce through training, culture change and professional development.",
+        "evidence_quote": "Workforce enhancement. Projects that strengthen the nursing home workforce through improved competency, education, and training, culture change, and professional development for frontline nursing home staff, including registered nurses (RNs), certified nursing assistants (CNAs), and licensed practical nurses (LPNs)."
       }
     ],
     "state": {

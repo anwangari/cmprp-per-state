@@ -68,6 +68,26 @@
         "kind": "unallowable_use",
         "requirement": "Do not fund ombudsman recruitment, certification or complaint resolution.",
         "evidence_quote": "Funding for recruitment or certification training for long-term care ombudsman staff or volunteers or to investigate and work to resolve complaints."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Support and protect residents when a facility closes or loses certification.",
+        "evidence_quote": "Support and protection of residents of a facility that closes either voluntarily or involuntarily or is decertified."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Support resident and family councils in assuring quality care in facilities.",
+        "evidence_quote": "Projects that support resident and family councils in assuring quality care in facilities."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Support consumer involvement in assuring quality care in facilities.",
+        "evidence_quote": "Projects that support consumer involvement in assuring quality care in facilities."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Support facility improvement initiatives.",
+        "evidence_quote": "Projects that support facility improvement initiatives."
       }
     ],
     "state": {

@@ -49,6 +49,46 @@
         "kind": "other",
         "requirement": "Wait for an executed agreement to start and purchase order approval for billable work.",
         "evidence_quote": "Work on the project cannot begin until the grant agreement is fully executed nor can an invoice for payment be submitted for work performed for any time prior to the approval of a purchase order."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Use funds only to protect, support or improve residents’ quality of care and life.",
+        "evidence_quote": "used entirely for activities that protect, support, or improve the quality of care and life for nursing facility residents."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Submit a complete application.",
+        "evidence_quote": "Applications must be completed in full, which includes completing a budget spreadsheet and submitting letters of support from nursing facilities, as appropriate. Partial applications will be rejected."
+      },
+      {
+        "kind": "other",
+        "requirement": "Screening checks documentation and compliance with CMS requirements.",
+        "evidence_quote": "The Ohio CMP-RP review team will conduct an initial screening to ensure that the application is completed in full, contains all the required documentation and meets CMS requirements."
+      },
+      {
+        "kind": "other",
+        "requirement": "Scoring considers resident benefit, applicant capacity, budget fit, cost effectiveness, realistic plans and funding priorities.",
+        "evidence_quote": "Scoring is based on: 1. Benefit to residents; 2. Capacity of applicant to complete the project; 3. Budget is consistent with the size and scope of the project; 4. Project is cost effective; and 5. Goals, objectives, and timeline are realistic, actionable, and relevant to the project’s objective. 6. Aligns with ODM’s funding priorities."
+      },
+      {
+        "kind": "other",
+        "requirement": "CMS must approve all proposed uses of funds.",
+        "evidence_quote": "All activities and plans for the utilization of CMP funds must be approved by CMS."
+      },
+      {
+        "kind": "other",
+        "requirement": "Applicants may reapply in a later cycle but cannot appeal CMS denials.",
+        "evidence_quote": "Once CMS denies a proposal, there is no appeal process. o The applicant may reapply during any subsequent CMP-RP funding cycle."
+      },
+      {
+        "kind": "other",
+        "requirement": "The application contents become contractual obligations.",
+        "evidence_quote": "The contents of the application will become contractual obligations."
+      },
+      {
+        "kind": "other",
+        "requirement": "Agreements and renewals depend on performance, available funding and approvals.",
+        "evidence_quote": "Grant agreements and renewals are contingent upon satisfactory performance, continued availability of funding, and all required approvals."
       }
     ],
     "state": {
