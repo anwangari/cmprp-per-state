@@ -159,7 +159,7 @@
       {
         "kind": "submission_rule",
         "requirement": "Provide applicant and organization contact details and the CMS certification number for a nursing facility.",
-        "evidence_quote": "Section I: Applicant Contact and Background Name of the Individual Completing the Application (First and Last) Job Title Email address Organization/ Nursing Facility Name Organization Type Street address City State Zip Website CMS Certification Number (CCN) (if the applicant is a nursing facility) Phone Number(s)"
+        "evidence_quote": "Name of the Individual Completing the Application (First and Last) Job Title Email address Organization/ Nursing Facility Name Organization Type Street address City State Zip Website CMS Certification Number (CCN) (if the applicant is a nursing facility) Phone Number(s)"
       },
       {
         "kind": "submission_rule",
@@ -169,7 +169,7 @@
       {
         "kind": "submission_rule",
         "requirement": "Provide the project title, number of homes, duration and anticipated start and end dates.",
-        "evidence_quote": "Section III a: Project Details Project Title Number of Nursing Homes Project Duration Anticipated Start Date (mm-dd-yyyy) Anticipated End Date (mm-dd-yyyy)"
+        "evidence_quote": "Project Title Number of Nursing Homes Project Duration Anticipated Start Date (mm-dd-yyyy) Anticipated End Date (mm-dd-yyyy)"
       },
       {
         "kind": "submission_rule",
@@ -179,7 +179,7 @@
       {
         "kind": "required_document",
         "requirement": "Submit results demonstrating successful implementation before repeating a project in other homes.",
-        "evidence_quote": "UID States Start Date (mm-dd-yyyy) End Date (mm-dd-yyyy) UID States Start Date (mm-dd-yyyy) End Date (mm-dd-yyyy) Additionally, the applicant must submit project results to demonstrate successful implementation before duplicating the project in other nursing homes."
+        "evidence_quote": "Additionally, the applicant must submit project results to demonstrate successful implementation before duplicating the project in other nursing homes."
       },
       {
         "kind": "reporting",
@@ -219,7 +219,7 @@
       {
         "kind": "submission_rule",
         "requirement": "Identify the project category.",
-        "evidence_quote": "Please identify the category applicable to this project. Refer to the “Allowable Uses of CMP Funds: Project Categories” section in the Application Handbook. Categories Resident and Family Councils Consumer Information Training to Improve Quality of Care Activities to Improve Quality of Life"
+        "evidence_quote": "Please identify the category applicable to this project."
       },
       {
         "kind": "submission_rule",

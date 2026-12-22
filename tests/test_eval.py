@@ -889,6 +889,37 @@ def test_contact_requires_its_own_evidence(field):
 
 
 @pytest.mark.parametrize("st", ["TN", "WV"])
+def test_standalone_requirement_quotes_score_in_full(st):
+    exp, _ = saved(st)
+    pred = copy.deepcopy(exp)
+    directory = STATES_DIR / st
+    form = (directory / "sources/form/text.txt").read_text()
+    quotes = [
+        (
+            "Additionally, the applicant must submit project results to demonstrate "
+            "successful implementation before duplicating the project in other nursing homes."
+        ),
+        "Please identify the category applicable to this project.",
+    ]
+    for quote in quotes:
+        assert quote in form
+    if st == "WV":
+        quotes.append(
+            next(
+                line
+                for line in (directory / "text.txt").read_text().splitlines()
+                if line.endswith("direct care staff")
+            )
+        )
+    for quote in quotes:
+        (rule,) = [r for r in pred["requirements"] if quote in r["evidence_quote"]]
+        rule["evidence_quote"] = quote
+    pages = [p.read_text() for p in directory.rglob("text.txt")]
+    tally, extra, missing = score_state(exp, pred, pages)
+    assert tally.earned == tally.total and not extra and not missing
+
+
+@pytest.mark.parametrize("st", ["TN", "WV"])
 def test_application_form_rules(st):
     exp, _ = saved(st)
     form = (STATES_DIR / st / "sources/form/text.txt").read_text()
