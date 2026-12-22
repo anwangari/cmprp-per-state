@@ -1,0 +1,25 @@
+{
+  "content_type": "text/html",
+  "fetched_at": "2026-12-21T23:38:30.778474Z",
+  "final_url": "https://ohflac.wvdhhr.org/NH/cmp.html",
+  "linked_pdfs": [
+    "https://ohflac.wvdhhr.org/Content/Forms/NH/CMP Reinvestment Application Template_September 2023.pdf",
+    "https://ohflac.wvdhhr.org/Content/Forms/NH/CMPRP Application Form.pdf",
+    "https://ohflac.wvdhhr.org/Content/Forms/NH/CMPRP Application Handbook.pdf",
+    "https://ohflac.wvdhhr.org/Content/Forms/NH/10 2025 CMPRP FAQ's.pdf",
+    "https://ohflac.wvdhhr.org/Content/Forms/NH/2025-state-cmp-fund-balances.pdf",
+    "https://ohflac.wvdhhr.org/Content/Forms/NH/State CMP Reinvestment Projects Funded in CY 2024.pdf",
+    "https://ohflac.wvdhhr.org/Content/Forms/NH/State CMP Reinvestment Projects Funded in CY 2023.pdf"
+  ],
+  "method": "http",
+  "redacted": [
+    "Local snapshot path",
+    "Scripts, hidden content, comments and attributes except program links"
+  ],
+  "sha256": "5785d6c2ad9f5c5cc9482608e37135cea99581789c69b4586e694fa279c91c7b",
+  "sources": [
+    "form",
+    "index"
+  ],
+  "url": "https://ohflac.wvdhhr.org/NH/cmp.html"
+}

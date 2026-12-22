@@ -1,0 +1,15 @@
+{
+  "content_type": "text/html",
+  "fetched_at": "2026-12-21T23:38:47.015465Z",
+  "final_url": "https://dph.illinois.gov/topics-services/health-care-regulation/nursing-homes/cmp-reinvestment-program/cmp-application-evaluation.html",
+  "linked_pdfs": [],
+  "method": "http",
+  "original_text_sha256": "83a8de9906c8c6efceee157c3ebf9a27b833df8ac1e629ddf52b6fc39a661a5d",
+  "redacted": [
+    "Local snapshot path",
+    "Scripts, hidden content, comments and attributes except program links",
+    "Named officials"
+  ],
+  "sha256": "0991f9b6a8a8e9e03e580c7c95d76f37e9f99e9e1ad77d234a0c2841e4070abc",
+  "url": "https://dph.illinois.gov/topics-services/health-care-regulation/nursing-homes/cmp-reinvestment-program/cmp-application-evaluation.html"
+}

@@ -1,0 +1,1015 @@
+import copy
+import hashlib
+import json
+import re
+from html import unescape
+from pathlib import Path
+from urllib.parse import unquote
+
+import pytest
+from jsonschema import Draft202012Validator
+from pypdf import PdfReader
+
+from cmprp.cli import main
+from cmprp.eval import quote_in_text, score_state
+from cmprp.fetch.text import decode_html, html_to_text, pdf_to_text
+from cmprp.schema import load_extraction_schema
+
+SELECTED = ["IL", "IN", "KY", "MO", "OH", "TN", "VA", "WV"]
+STATES_DIR = Path(__file__).parent / "fixtures" / "states"
+
+TEXT = (
+    "Awards of up to $50,000 per project.\n"
+    "Letter of support required.\n"
+    "Send applications to cmp-grants@example.org by email.\n"
+    "Contact the office at cmp-office@example.org or 555-0100."
+)
+
+OPP_A = {
+    "title": "Synthetic Quality Grant",
+    "administering_agency": "Example Department of Health",
+    "eligible_applicants": ["nursing_facility", "nonprofit"],
+    "intake_type": "rolling",
+    "funding_min": 0,
+    "funding_max": 50000,
+    "funding_basis": "project",
+    "application_method": "email",
+    "application_contact": "cmp-grants@example.org",
+}
+OPP_B = {
+    "title": "Synthetic Council Grant",
+    "administering_agency": None,
+    "eligible_applicants": None,
+    "intake_type": None,
+    "funding_min": None,
+    "funding_max": None,
+    "funding_basis": None,
+    "application_method": None,
+    "application_contact": None,
+}
+EXPECTED = {
+    "opportunities": [OPP_A, OPP_B],
+    "requirements": [
+        {
+            "kind": "required_document",
+            "requirement": "Letter of support required.",
+            "evidence_quote": "Letter of support required.",
+        }
+    ],
+    "state": {
+        "agency": "Example Department of Health",
+        "contact_email": "cmp-office@example.org",
+        "contact_phone": "555-0100",
+        "mailing_address": None,
+        "contact_page_url": None,
+    },
+    "evidence": [
+        {"field": "funding_max", "quote": "Awards of up to $50,000"},
+        {
+            "field": "application_contact",
+            "quote": "Send applications to cmp-grants@example.org",
+        },
+        {"field": "contact_email", "quote": "cmp-office@example.org"},
+        {"field": "funding_min", "quote": "Awards of up to $50,000"},
+        {"field": "contact_phone", "quote": "555-0100"},
+    ],
+    "federal_caps": [],
+}
+
+
+def save_page(d, text):
+    (d / "text.txt").write_text(text)
+    (d / "page.html").write_text(text)
+    (d / "meta.json").write_text(
+        json.dumps(
+            {
+                "method": "http",
+                "sha256": hashlib.sha256(text.encode()).hexdigest(),
+                "url": "https://example.org",
+                "final_url": "https://example.org",
+                "fetched_at": "2026-01-01T00:00:00Z",
+            }
+        )
+    )
+
+
+def make_fixtures(root: Path, approved: bool = True, state: str = "XX") -> Path:
+    d = root / "fx" / state
+    d.mkdir(parents=True)
+    save_page(d, TEXT)
+    (d / "expected.json").write_text(
+        json.dumps({"approved": approved, "expected": EXPECTED})
+    )
+    return root / "fx"
+
+
+def make_preds(root: Path, pred: dict | None = None, state: str = "XX") -> Path:
+    d = root / "preds"
+    d.mkdir(exist_ok=True)
+    (d / f"{state}.json").write_text(json.dumps(EXPECTED if pred is None else pred))
+    return d
+
+
+def run(tmp_path, capsys, *extra, fixtures=None, preds=None):
+    fixtures = fixtures or tmp_path / "fx"
+    preds = preds or tmp_path / "preds"
+    code = main(
+        ["eval", "--predictions", str(preds), "--fixtures", str(fixtures), *extra]
+    )
+    out = capsys.readouterr().out
+    return code, out
+
+
+def report_of(tmp_path, capsys, *extra):
+    rp = tmp_path / "report.json"
+    code, out = run(tmp_path, capsys, "--report", str(rp), *extra)
+    return code, out, json.loads(rp.read_text())
+
+
+def test_quote_in_text_collapses_whitespace():
+    assert quote_in_text("up to  $50,000\nper", "Awards of up to $50,000 per project")
+    assert not quote_in_text("up to $60,000", "Awards of up to $50,000")
+    assert not quote_in_text("", "anything")
+
+
+def test_perfect_predictions_score_one(tmp_path, capsys):
+    make_fixtures(tmp_path)
+    make_preds(tmp_path)
+    code, out, rep = report_of(tmp_path, capsys)
+    assert code == 0
+    assert rep["overall"]["score"] == 1.0
+    assert out.strip().splitlines()[-1].startswith("eval: 1.0000 (1 states, ")
+
+
+def test_all_null_scores_zero_on_stated_fields_and_one_on_null(tmp_path, capsys):
+    make_fixtures(tmp_path)
+    nulls = copy.deepcopy(EXPECTED)
+    for o in nulls["opportunities"]:
+        for k in o:
+            if k != "title":
+                o[k] = None
+    nulls["state"] = dict.fromkeys(nulls["state"])
+    nulls["evidence"] = []
+    nulls["requirements"] = []
+    make_preds(tmp_path, nulls)
+    _, _, rep = report_of(tmp_path, capsys)
+    f = rep["fields"]
+    assert f["funding_max"]["score"] == 0.5  # stated slot 0, null slot 1
+    assert f["application_contact"]["score"] == 0.5
+    assert f["contact_email"]["score"] == 0.0
+    assert f["mailing_address"]["score"] == 1.0
+    assert f["contact_page_url"]["score"] == 1.0
+    assert f["funding_min"]["score"] == 0.5
+    assert 0.0 < rep["overall"]["score"] < 1.0
+
+
+def test_one_wrong_field_lowers_only_that_field(tmp_path, capsys):
+    make_fixtures(tmp_path)
+    pred = copy.deepcopy(EXPECTED)
+    pred["opportunities"][0]["funding_max"] = 40000
+    make_preds(tmp_path, pred)
+    _, _, rep = report_of(tmp_path, capsys)
+    for name, f in rep["fields"].items():
+        assert (f["score"] < 1.0) == (name == "funding_max"), name
+    assert "Synthetic Quality Grant::funding_max" in rep["states"]["XX"]["wrong"]
+
+
+def test_extra_opportunity_is_an_error(tmp_path, capsys):
+    make_fixtures(tmp_path)
+    pred = copy.deepcopy(EXPECTED)
+    pred["opportunities"].append({**OPP_B, "title": "Invented Grant"})
+    make_preds(tmp_path, pred)
+    _, _, rep = report_of(tmp_path, capsys)
+    assert rep["states"]["XX"]["extra"] == 1
+    assert rep["states"]["XX"]["missing"] == 0
+    assert rep["overall"]["score"] < 1.0
+
+
+def test_missing_opportunity_is_an_error(tmp_path, capsys):
+    make_fixtures(tmp_path)
+    pred = copy.deepcopy(EXPECTED)
+    pred["opportunities"].pop()
+    make_preds(tmp_path, pred)
+    _, _, rep = report_of(tmp_path, capsys)
+    assert rep["states"]["XX"]["missing"] == 1
+    assert rep["states"]["XX"]["extra"] == 0
+    assert rep["overall"]["score"] < 1.0
+
+
+def test_duplicate_normalized_title_counts_as_extra(tmp_path, capsys):
+    make_fixtures(tmp_path)
+    pred = copy.deepcopy(EXPECTED)
+    pred["opportunities"].append({**OPP_A, "title": OPP_A["title"].upper()})
+    make_preds(tmp_path, pred)
+    _, _, rep = report_of(tmp_path, capsys)
+    assert rep["overall"]["extra"] == 1
+    assert rep["overall"]["score"] < 1
+
+
+def test_requirement_kind_scores_separately(tmp_path, capsys):
+    make_fixtures(tmp_path)
+    pred = copy.deepcopy(EXPECTED)
+    pred["requirements"][0]["kind"] = "other"
+    make_preds(tmp_path, pred)
+    _, _, rep = report_of(tmp_path, capsys)
+    assert rep["fields"]["requirements"]["score"] == 1
+    assert rep["fields"]["kind"]["score"] == 0
+
+
+def test_date_evidence_must_match_snapshot(tmp_path, capsys):
+    state_dir = make_fixtures(tmp_path) / "XX"
+    quote = "Applications close May 1."
+    save_page(state_dir, TEXT + "\n" + quote)
+    path = state_dir / "expected.json"
+    doc = json.loads(path.read_text())
+    doc["expected"]["evidence"].append({"field": "close_date", "quote": quote})
+    path.write_text(json.dumps(doc))
+    pred = doc["expected"]
+    make_preds(tmp_path, pred)
+    _, _, rep = report_of(tmp_path, capsys)
+    assert rep["fields"]["close_date"]["score"] == 1
+    pred["evidence"][-1]["quote"] = "May 1"
+    make_preds(tmp_path, pred)
+    assert report_of(tmp_path, capsys)[2]["fields"]["close_date"]["score"] == 1
+    pred["evidence"][-1]["quote"] = "Applications close June 1."
+    make_preds(tmp_path, pred)
+    _, _, rep = report_of(tmp_path, capsys)
+    assert rep["fields"]["close_date"]["score"] == 0
+    assert rep["states"]["XX"]["unverified_quote"] == ["close_date"]
+
+
+def test_title_matching_is_normalized(tmp_path, capsys):
+    make_fixtures(tmp_path)
+    pred = copy.deepcopy(EXPECTED)
+    pred["opportunities"][0]["title"] = "  synthetic   QUALITY grant. "
+    make_preds(tmp_path, pred)
+    _, _, rep = report_of(tmp_path, capsys)
+    assert rep["overall"]["score"] == 1.0
+
+
+def test_amount_without_verified_quote_scores_zero(tmp_path, capsys):
+    make_fixtures(tmp_path)
+    pred = copy.deepcopy(EXPECTED)
+    pred["evidence"][0]["quote"] = "Awards of up to $50,000 for everyone"  # not on page
+    make_preds(tmp_path, pred)
+    _, _, rep = report_of(tmp_path, capsys)
+    assert rep["fields"]["funding_max"]["score"] == 0.5  # stated slot 0, null slot 1
+    assert "Synthetic Quality Grant::funding_max" in rep["states"]["XX"]["wrong"]
+    assert rep["states"]["XX"]["unverified_quote"] == ["funding_max"]
+    assert rep["fields"]["funding_max"]["unverified_quote"] == 1
+
+
+def test_amount_with_no_evidence_entry_is_unverified(tmp_path, capsys):
+    make_fixtures(tmp_path)
+    pred = copy.deepcopy(EXPECTED)
+    pred["evidence"] = [e for e in pred["evidence"] if e["field"] != "contact_phone"]
+    make_preds(tmp_path, pred)
+    _, _, rep = report_of(tmp_path, capsys)
+    assert rep["fields"]["contact_phone"]["score"] == 0.0
+    assert "contact_phone" in rep["states"]["XX"]["unverified_quote"]
+
+
+def test_unapproved_fixture_refused_and_baseline_blocked(tmp_path, capsys):
+    make_fixtures(tmp_path, approved=False)
+    make_preds(tmp_path)
+    code, out = run(tmp_path, capsys)
+    assert code == 0
+    assert "refused unapproved: XX" in out
+    assert out.strip().splitlines()[-1] == "eval: 0.0000 (0 states, 0 fields)"
+    code, out = run(tmp_path, capsys, "--write-baseline")
+    assert code != 0
+    assert not (tmp_path / "fx" / "baseline.json").exists()
+
+
+def test_baseline_written_when_all_approved(tmp_path, capsys):
+    for st in SELECTED:
+        make_fixtures(tmp_path, state=st)
+        make_preds(tmp_path, state=st)
+    code, _ = run(tmp_path, capsys, "--write-baseline")
+    assert code == 0
+    base = json.loads((tmp_path / "fx" / "baseline.json").read_text())
+    assert base["overall"] == 1.0
+    assert base["states"] == dict.fromkeys(SELECTED, 1.0)
+    assert base["scorer_version"]
+    assert [f["state"] for f in base["fixtures"]] == SELECTED
+    assert len(base["fixtures"][0]["expected_sha256"]) == 64
+
+
+def test_same_input_is_byte_identical(tmp_path, capsys):
+    make_fixtures(tmp_path)
+    pred = copy.deepcopy(EXPECTED)
+    pred["opportunities"][0]["funding_max"] = 1
+    make_preds(tmp_path, pred)
+    rp = tmp_path / "r.json"
+    _, out1 = run(tmp_path, capsys, "--report", str(rp))
+    b1 = rp.read_bytes()
+    _, out2 = run(tmp_path, capsys, "--report", str(rp))
+    assert b1 == rp.read_bytes()
+    assert out1 == out2
+    assert list(json.loads(b1)) == sorted(json.loads(b1))
+
+
+def test_missing_prediction_file_scores_zero(tmp_path, capsys):
+    make_fixtures(tmp_path)
+    (tmp_path / "preds").mkdir()
+    _, _, rep = report_of(tmp_path, capsys)
+    assert rep["states"]["XX"]["score"] == 0.0
+    assert rep["states"]["XX"]["missing_prediction"] is True
+
+
+def test_invalid_prediction_scores_zero(tmp_path, capsys):
+    make_fixtures(tmp_path)
+    make_preds(tmp_path, {"opportunities": "nope"})
+    _, _, rep = report_of(tmp_path, capsys)
+    assert rep["states"]["XX"]["score"] == 0.0
+    assert rep["states"]["XX"]["invalid_prediction"] is True
+
+
+def test_malformed_prediction_scores_zero(tmp_path, capsys):
+    make_fixtures(tmp_path)
+    (make_preds(tmp_path) / "XX.json").write_text("{")
+    _, _, rep = report_of(tmp_path, capsys)
+    assert rep["states"]["XX"]["invalid_prediction"] is True
+    assert rep["states"]["XX"]["score"] == 0
+
+
+def test_eval_without_predictions_exits_2(capsys):
+    with pytest.raises(SystemExit) as e:
+        main(["eval"])
+    assert e.value.code == 2
+    assert "--predictions" in capsys.readouterr().err
+
+
+def test_help_lists_all_subcommands(capsys):
+    with pytest.raises(SystemExit):
+        main(["--help"])
+    out = capsys.readouterr().out
+    for name in ("fetch", "extract", "build", "gate", "release", "eval"):
+        assert name in out
+
+
+@pytest.mark.parametrize(
+    "field", ["funding_min", "funding_max", "application_contact", "contact_email"]
+)
+def test_unrelated_real_quote_fails(field):
+    exp, text = EXPECTED, TEXT
+    pred = copy.deepcopy(exp)
+    for e in pred["evidence"]:
+        if e["field"] == field:
+            e["quote"] = "Letter of support required."
+    assert score_state(exp, pred, text)[0].unverified == [field]
+
+
+@pytest.mark.parametrize("field", ["funding_max", "application_contact"])
+def test_evidence_used_once_per_field(field):
+    exp = copy.deepcopy(EXPECTED)
+    exp["opportunities"][1][field] = OPP_A[field]
+    pred = copy.deepcopy(exp)
+    exp["evidence"].append(next(e for e in exp["evidence"] if e["field"] == field))
+    assert score_state(exp, pred, TEXT)[0].earned[field] == 1
+    assert score_state(exp, exp, TEXT)[0].earned[field] == 2
+
+
+@pytest.mark.parametrize(
+    "quote",
+    ["Letter of support", "Made up", "Send applications to cmp-grants@example.org"],
+)
+def test_requirement_needs_supporting_quote(quote):
+    pred = copy.deepcopy(EXPECTED)
+    pred["requirements"][0]["evidence_quote"] = quote
+    tally = score_state(EXPECTED, pred, TEXT)[0]
+    assert tally.earned["requirements"] == 0
+    assert tally.unverified == ["requirements"]
+
+
+def test_invented_federal_cap():
+    exp, text = EXPECTED, TEXT
+    pred = copy.deepcopy(exp)
+    pred["federal_caps"].append(
+        {
+            "category": "Other",
+            "cap_per_facility_per_year": 999999,
+            "multi_year_max": None,
+            "max_duration_months": None,
+        }
+    )
+    assert score_state(exp, pred, text)[0].earned["federal_caps"] == 0
+
+
+@pytest.mark.parametrize("alias", ["direct", "symlink", "hardlink"])
+def test_report_cannot_overwrite_baseline(tmp_path, capsys, alias):
+    fx = make_fixtures(tmp_path, approved=False)
+    base = fx / "baseline.json"
+    base.write_text("original")
+    report = tmp_path / "alias.json"
+    if alias == "symlink":
+        report.symlink_to(base)
+    elif alias == "hardlink":
+        report.hardlink_to(base)
+    else:
+        report = base
+    assert run(tmp_path, capsys, "--report", str(report))[0] != 0
+    assert base.read_text() == "original"
+
+
+@pytest.mark.parametrize("missing", ["expected.json", "text.txt", "all"])
+def test_incomplete_set_blocks_baseline(tmp_path, capsys, missing):
+    fx = make_fixtures(tmp_path)
+    if missing == "all":
+        fx = tmp_path / "empty"
+        fx.mkdir()
+    else:
+        make_fixtures(tmp_path, state="YY")
+        (fx / "YY" / missing).unlink()
+    make_preds(tmp_path)
+    assert run(tmp_path, capsys, "--write-baseline", fixtures=fx)[0] != 0
+    assert not (fx / "baseline.json").exists()
+
+
+@pytest.mark.parametrize(
+    "gap", ["missing", "pending", "failure", "hash", "raw", "invalid", "empty"]
+)
+def test_baseline_preserved(tmp_path, capsys, gap):
+    fx = tmp_path / "fx"
+    fx.mkdir()
+    for st in SELECTED:
+        if gap == "empty" or (st == "KY" and gap == "missing"):
+            continue
+        make_fixtures(
+            tmp_path, state=st, approved=not (gap == "pending" and st == "KY")
+        )
+        make_preds(tmp_path, state=st)
+    d = fx / "KY"
+    if gap == "failure":
+        (d / "meta.json").write_text('{"fetch_error":"connect"}')
+    if gap == "hash":
+        (d / "text.txt").write_text("changed")
+    if gap == "raw":
+        (d / "page.html").unlink()
+    if gap == "invalid":
+        (d / "expected.json").write_text('{"approved":true,"expected":{}}')
+    base = fx / "baseline.json"
+    base.write_text("keep")
+    code, out = run(tmp_path, capsys, "--write-baseline")
+    assert code and base.read_text() == "keep"
+    if gap not in {"empty", "missing"}:
+        assert "7 states" in out
+        assert (
+            "refused unapproved: KY" if gap == "pending" else "refused incomplete: KY"
+        ) in out
+
+
+def test_zero_minimum_and_unrelated_amount():
+    pred = copy.deepcopy(EXPECTED)
+    for e in pred["evidence"]:
+        if e["field"].startswith("funding_"):
+            e["quote"] = "Historical spending $50,000 in 2020."
+    tally = score_state(EXPECTED, pred, TEXT + " Historical spending $50,000 in 2020.")[
+        0
+    ]
+    assert set(tally.unverified) == {"funding_min", "funding_max"}
+
+
+def test_requirement_matching():
+    pred = copy.deepcopy(EXPECTED)
+    req = pred["requirements"][0]
+    req["requirement"] = " LETTER  of support required!"
+    req["evidence_quote"] = "Letter of support required. Send applications"
+    assert score_state(EXPECTED, pred, TEXT)[0].earned["requirements"] == 1
+    pred["requirements"].append(req)
+    t, extra, missing = score_state(EXPECTED, pred, TEXT)
+    assert (t.total["requirements"], extra, missing) == (2, 1, 0)
+    pred["requirements"].clear()
+    assert score_state(EXPECTED, pred, TEXT)[2] == 1
+
+
+def test_recurring_windows():
+    exp = copy.deepcopy(EXPECTED)
+    exp["opportunities"][0]["intake_type"] = "recurring_windows"
+    text = TEXT + " Policy effective May 2."
+    for start, end in [("May 2", "May 9"), ("June 3", "June 8"), ("July 4", "July 7")]:
+        window = f"Apply {start} through {end}."
+        text += " " + window
+        for field, q in [
+            ("intake_type", window),
+            ("open_date", start),
+            ("close_date", end),
+        ]:
+            exp["evidence"].append({"field": field, "quote": q})
+    pred = copy.deepcopy(exp)
+    pred["evidence"][-2]["quote"] = window
+    assert score_state(exp, pred, text)[0].earned["open_date"] == 3
+    pred["evidence"][-2]["quote"] = "July 7"
+    pred["evidence"][-1]["quote"] = "July 4"
+    t = score_state(exp, pred, text)[0]
+    assert t.earned["open_date"] == t.earned["close_date"] == 2
+    pred = copy.deepcopy(exp)
+    pred["evidence"][-8]["quote"] = "Policy effective May 2."
+    pred["evidence"].pop()
+    t = score_state(exp, pred, text)[0]
+    assert sorted(t.unverified) == ["close_date", "open_date"]
+    assert t.total["close_date"] == 3 and t.earned["open_date"] == 2
+
+
+def test_no_public_page_is_incomplete(tmp_path, capsys):
+    d = make_fixtures(tmp_path) / "XX"
+    (d / "meta.json").write_text('{"fetch_error":"no_public_page"}')
+    (d / "text.txt").unlink()
+    assert "refused incomplete: XX" in run(tmp_path, capsys)[1]
+
+
+def test_no_opportunity():
+    exp = {
+        **EXPECTED,
+        "opportunities": [],
+        "requirements": [],
+        "evidence": [],
+        "state": dict.fromkeys(EXPECTED["state"]),
+    }
+    t, extra, missing = score_state(exp, exp, "Historical awards only.")
+    assert t.earned == t.total and not extra and not missing
+    assert score_state(exp, {**EXPECTED, "requirements": []}, TEXT)[1] == 2
+
+
+def test_selected_fixtures(capsys, tmp_path):
+    assert sorted(p.name for p in STATES_DIR.iterdir() if p.is_dir()) == SELECTED
+    code, out = run(tmp_path, capsys, fixtures=STATES_DIR)
+    assert code == 0 and out.splitlines()[-1] == "eval: 0.0000 (0 states, 0 fields)"
+    for st in SELECTED:
+        assert f"refused unapproved: {st}" in out
+
+
+@pytest.mark.parametrize("st", SELECTED)
+def test_saved_answers(st):
+    d = STATES_DIR / st
+    doc = json.loads((d / "expected.json").read_text())
+    assert set(doc) == {"approved", "expected"} and doc["approved"] is False
+    exp = doc["expected"]
+    Draft202012Validator(load_extraction_schema()).validate(exp)
+    assert exp["federal_caps"] == []
+    pages = []
+    for source in [d, *sorted((d / "sources").glob("*/"))]:
+        meta = json.loads((source / "meta.json").read_text())
+        assert meta["url"].startswith("https://")
+        assert "snapshot_path" not in meta
+        if source == d:
+            assert not meta.get("fetch_error")
+            assert meta.get("sources", []) == sorted(
+                p.name for p in (d / "sources").glob("*/")
+            )
+        if meta.get("fetch_error"):
+            assert not (source / "text.txt").exists()
+            continue
+        assert meta["final_url"] and meta["fetched_at"] and meta["redacted"]
+        if "original_text_sha256" in meta:
+            assert re.fullmatch("[a-f0-9]{64}", meta["original_text_sha256"])
+            assert meta["original_text_sha256"] != meta["sha256"]
+        raw = (source / "text.txt").read_bytes()
+        assert meta["sha256"] == hashlib.sha256(raw).hexdigest()
+        if meta["method"] == "pdf":
+            replay = pdf_to_text((source / "page.pdf").read_bytes(), meta["url"])
+        else:
+            name = "rendered.html" if meta["method"] == "browser" else "page.html"
+            replay = html_to_text(decode_html((source / name).read_bytes(), None))
+        assert replay.encode() == raw
+        pages.append(replay)
+    quotes = [e["quote"] for e in exp["evidence"]] + [
+        r["evidence_quote"] for r in exp["requirements"]
+    ]
+    for q in quotes:
+        assert any(quote_in_text(q, page) for page in pages)
+    assert pages
+    tally, extra, missing = score_state(exp, exp, pages)
+    assert tally.earned == tally.total and not extra and not missing
+
+
+@pytest.mark.parametrize("st", SELECTED)
+def test_fixture_privacy(st):
+    for path in (STATES_DIR / st).rglob("*"):
+        if not path.is_file():
+            continue
+        if path.suffix == ".pdf":
+            pdf = PdfReader(path)
+            assert not pdf.metadata and "/Metadata" not in pdf.root_object
+            assert "/AcroForm" not in pdf.root_object
+            assert all("/Annots" not in p for p in pdf.pages)
+            data = " ".join(p.extract_text() for p in pdf.pages)
+        else:
+            data = unquote(unescape(path.read_text()))
+        for public in (
+            "CMP-info@cms.hhs.gov",
+            "DPH.HCR.CMPGRANT@illinois.gov",
+            "INCMP@health.IN.gov",
+            "slcrcmp@health.mo.gov",
+            "(217) 782-5180",
+            "(317) 233-1325",
+            "(317) 233-7442",
+            "1-800-457-8283",
+            "1-888-311-1846",
+            "304.558.0050",
+            "304.957.7615",
+            "304.558.2278",
+            "304.558.1992",
+        ):
+            data = data.replace(public, "")
+        private = re.compile(
+            r"@|(?:\(\d{3}\)|\b\d{3})[-. ]?\d{3}[-. ]?\d{4}\b|"
+            r"/(?:home|tmp|Users)/|[A-Z]:\\|file://|mailto:|tel:|"
+            r"\b(?:Governor|Commissioner|Dr\.)\s+[A-Z][a-z]+\s+[A-Z][a-z]+"
+        )
+        if private.search(data):
+            pytest.fail(f"Review contacts and paths in {path.relative_to(STATES_DIR)}")
+
+
+def test_separate_sources(tmp_path, capsys):
+    d = make_fixtures(tmp_path) / "XX"
+    left, right = TEXT.split("\n", 1)
+    save_page(d, left)
+    linked = d / "sources" / "rules"
+    linked.mkdir(parents=True)
+    save_page(linked, right)
+    make_preds(tmp_path)
+    assert report_of(tmp_path, capsys)[2]["overall"]["score"] == 1
+    pred = copy.deepcopy(EXPECTED)
+    pred["evidence"][0]["quote"] = left + " Letter of support required."
+    make_preds(tmp_path, pred)
+    assert report_of(tmp_path, capsys)[2]["states"]["XX"]["unverified_quote"] == [
+        "funding_max"
+    ]
+    (linked / "meta.json").write_text('{"fetch_error":"connect"}')
+    assert "refused incomplete: XX" in run(tmp_path, capsys)[1]
+
+
+def test_normalization_and_exact_contacts():
+    pred = copy.deepcopy(EXPECTED)
+    opp = pred["opportunities"][0]
+    opp["eligible_applicants"].reverse()
+    opp["administering_agency"] = " EXAMPLE department  of health!"
+    opp["application_contact"] = "CMP-GRANTS@example.org."
+    pred["state"]["contact_phone"] = "  555-0100 "
+    pred["state"]["contact_email"] = "CMP-office@example.org"
+    tally = score_state(EXPECTED, pred, TEXT)[0]
+    assert tally.wrong == ["state::contact_email"]
+
+
+def test_date_occurrences_cannot_share_a_quote():
+    exp = copy.deepcopy(EXPECTED)
+    window = "Apply May 1 through May 8 or June 1 through June 8."
+    exp["evidence"].extend(
+        [
+            {"field": "intake_type", "quote": window},
+            {"field": "open_date", "quote": "May 1"},
+            {"field": "open_date", "quote": "June 1"},
+        ]
+    )
+    pred = copy.deepcopy(exp)
+    pred["evidence"].pop()
+    pred["evidence"][-1]["quote"] = window
+    t = score_state(exp, pred, TEXT + " " + window)[0]
+    assert t.total["open_date"] == 2 and t.earned["open_date"] == 1
+    assert t.unverified == ["open_date"]
+
+
+def saved(st):
+    d = STATES_DIR / st
+    exp = json.loads((d / "expected.json").read_text())["expected"]
+    return exp, " ".join((d / "text.txt").read_text().split())
+
+
+def citations(exp, field):
+    return [e["quote"] for e in exp["evidence"] if e["field"] == field]
+
+
+def test_kentucky_year_round():
+    exp, text = saved("KY")
+    assert "Applications may be submitted year-round" in text
+    assert exp["opportunities"][0]["intake_type"] == "rolling"
+    assert not citations(exp, "open_date") and not citations(exp, "close_date")
+
+
+def test_illinois_notice():
+    exp, text = saved("IL")
+    (opp,) = exp["opportunities"]
+    assert opp["title"] in text and "Fiscal Year 2026" in opp["title"]
+    assert (
+        "Grief and Loss Training" in text
+        and "Alzheimer’s and other Dementia Training" in text
+    )
+    assert "deadlines provided in the individual NOFOs" in text
+    assert opp["funding_min"] is opp["funding_max"] is None
+    assert not citations(exp, "open_date") and not citations(exp, "close_date")
+    assert "yearly cycle" in (STATES_DIR / "IL/sources/program/text.txt").read_text()
+    assert opp["intake_type"] == "annual_cycle"
+
+
+def test_indiana_windows():
+    exp, text = saved("IN")
+    assert exp["opportunities"][0]["intake_type"] == "recurring_windows"
+    windows = [
+        "March 1 to April 30",
+        "July 1 to August 31",
+        "November 1 to December 31",
+    ]
+    for window in windows:
+        assert window in text and any(
+            window in q for q in citations(exp, "intake_type")
+        )
+    for i, field in enumerate(["open_date", "close_date"]):
+        assert citations(exp, field) == [w.split(" to ")[i] for w in windows]
+
+
+def test_ohio_process():
+    exp, text = saved("OH")
+    assert (STATES_DIR / "OH/page.pdf").read_bytes().startswith(b"%PDF")
+    assert "at least one time per year" in text and "rev. 1/13/26" in text
+    assert exp["opportunities"][0]["intake_type"] == "annual_cycle"
+    assert not citations(exp, "open_date") and not citations(exp, "close_date")
+    for phrase in [
+        "sixty (60) days",
+        "budget spreadsheet",
+        "letters of support from nursing facilities, as appropriate",
+    ]:
+        assert any(phrase in r["evidence_quote"] for r in exp["requirements"])
+
+
+def test_west_virginia_options():
+    exp, text = saved("WV")
+    d = STATES_DIR / "WV"
+    assert (
+        json.loads((d / "meta.json").read_text())["url"]
+        in (d / "sources/index/page.html").read_text()
+    )
+    assert (
+        "CMP Application Form 2025" in text
+        and "CMP Application Budget Spreadsheet" in text
+    )
+    assert "quarterly period" in text and "via mail or email" in text
+    assert [(o["funding_min"], o["funding_max"]) for o in exp["opportunities"]] == [
+        (1000, 5000),
+        (1000, 25000),
+        (1000, 50000),
+    ]
+    assert all(o["intake_type"] is None for o in exp["opportunities"])
+
+
+def test_virginia_announcements():
+    exp, text = saved("VA")
+    assert "projects that have received funding" in text
+    assert "$552,900 award total, 3-year project" in text
+    assert not exp["opportunities"] and not exp["requirements"]
+    assert not any(
+        e["field"].startswith("funding_") or e["field"].endswith("_date")
+        for e in exp["evidence"]
+    )
+
+
+def test_tennessee_applications():
+    exp, text = saved("TN")
+    notice, equipment = exp["opportunities"]
+    assert "Application Deadline September 25, 2026" in text
+    assert citations(exp, "close_date") == ["Application Deadline September 25, 2026"]
+    assert (
+        notice["application_method"] == "online"
+        and notice["application_contact"] in text
+    )
+    assert (
+        "A maximum use of $3,000 per facility"
+        in (STATES_DIR / "TN/sources/program/text.txt").read_text()
+    )
+    assert (
+        equipment["funding_min"],
+        equipment["funding_max"],
+        equipment["funding_basis"],
+    ) == (0, 3000, "facility")
+    assert equipment["application_contact"] is None
+    for st in ("TN", "WV"):
+        assert (
+            "CMS-Approved Application Form"
+            in (STATES_DIR / st / "sources/form/text.txt").read_text()
+        )
+
+
+def test_missouri_deadline():
+    exp, text = saved("MO")
+    assert "July 1, 2026 – June 30, 2027" in text
+    assert citations(exp, "close_date") == [
+        "Applications must be received by April 1, 2026"
+    ]
+    assert not citations(exp, "open_date")
+    (opp,) = exp["opportunities"]
+    assert opp["intake_type"] is opp["funding_min"] is opp["funding_max"] is None
+
+
+def test_missing_linked_directory_blocks_baseline(tmp_path, capsys):
+    for st in SELECTED:
+        fx = make_fixtures(tmp_path, state=st)
+        make_preds(tmp_path, state=st)
+    path = fx / "TN/meta.json"
+    path.write_text(
+        json.dumps({**json.loads(path.read_text()), "sources": ["overview"]})
+    )
+    code, out = run(tmp_path, capsys, "--write-baseline")
+    assert (
+        code and "refused incomplete: TN" in out and not (fx / "baseline.json").exists()
+    )
+
+
+def test_real_refusals_and_unresolved_sources(tmp_path, capsys):
+    code, out = run(tmp_path, capsys, fixtures=STATES_DIR)
+    assert not code
+    failures = {}
+    for path in STATES_DIR.glob("*/sources/*/meta.json"):
+        meta = json.loads(path.read_text())
+        if meta.get("fetch_error"):
+            failures[str(path.parent.relative_to(STATES_DIR))] = meta["fetch_error"]
+    assert failures == {
+        "KY/sources/handbook": "pdf_parse",
+        "TN/sources/overview": "http_4xx",
+        "OH/sources/alt": "http_404",
+        "OH/sources/program": "http_404",
+    }
+    assert {line for line in out.splitlines() if "incomplete" in line} == {
+        f"refused incomplete: {st}" for st in ["KY", "OH", "TN"]
+    }
+
+
+def test_cap_needs_amount_not_a_digit():
+    pred = copy.deepcopy(EXPECTED)
+    pred["evidence"][3]["quote"] = "0"
+    assert score_state(EXPECTED, pred, TEXT)[0].unverified == ["funding_min"]
+
+
+def test_duplicate_amount_context():
+    exp, _ = saved("WV")
+    pages = [p.read_text() for p in (STATES_DIR / "WV").rglob("text.txt")]
+    pred = copy.deepcopy(exp)
+    minima = [e for e in pred["evidence"] if e["field"] == "funding_min"]
+    minima[1]["quote"] = minima[0]["quote"]
+    assert score_state(exp, pred, pages)[0].earned["funding_min"] == 2
+
+
+def test_incomplete_pending_answer(tmp_path, capsys):
+    fx = make_fixtures(tmp_path, approved=False)
+    (fx / "XX/expected.json").write_text('{"approved":false,"expected":{}}')
+    _, out = run(tmp_path, capsys)
+    assert "refused unapproved: XX" in out and "refused incomplete: XX" in out
+
+
+def test_missing_first_option_preserves_later_evidence():
+    exp, _ = saved("WV")
+    pages = [p.read_text() for p in (STATES_DIR / "WV").rglob("text.txt")]
+    pred = copy.deepcopy(exp)
+    pred["opportunities"].pop(0)
+    for field in ("funding_min", "funding_max"):
+        pred["evidence"].remove(
+            next(e for e in pred["evidence"] if e["field"] == field)
+        )
+    tally, extra, missing = score_state(exp, pred, pages)
+    assert (extra, missing) == (0, 1)
+    assert tally.earned["funding_min"] == tally.earned["funding_max"] == 2
+    assert not tally.unverified
+
+
+@pytest.mark.parametrize("field", ["contact_page_url", "mailing_address"])
+def test_contact_requires_its_own_evidence(field):
+    value = (
+        "https://example.org/office"
+        if field == "contact_page_url"
+        else "100 Example Street"
+    )
+    exp = copy.deepcopy(EXPECTED)
+    exp["state"][field] = value
+    exp["evidence"].append({"field": field, "quote": value})
+    text = TEXT + " " + value
+    pred = copy.deepcopy(exp)
+    pred["state"][field] = " " + value + " "
+    assert score_state(exp, pred, text)[0].earned[field] == 1
+    pred["evidence"].pop()
+    assert score_state(exp, pred, text)[0].unverified == [field]
+
+
+@pytest.mark.parametrize("st", ["TN", "WV"])
+def test_standalone_requirement_quotes_score_in_full(st):
+    exp, _ = saved(st)
+    pred = copy.deepcopy(exp)
+    directory = STATES_DIR / st
+    form = (directory / "sources/form/text.txt").read_text()
+    quotes = [
+        (
+            "Additionally, the applicant must submit project results to demonstrate "
+            "successful implementation before duplicating the project in other nursing homes."
+        ),
+        "Please identify the category applicable to this project.",
+    ]
+    for quote in quotes:
+        assert quote in form
+    if st == "WV":
+        quotes.append(
+            next(
+                line
+                for line in (directory / "text.txt").read_text().splitlines()
+                if line.endswith("direct care staff")
+            )
+        )
+    for quote in quotes:
+        (rule,) = [r for r in pred["requirements"] if quote in r["evidence_quote"]]
+        rule["evidence_quote"] = quote
+    pages = [p.read_text() for p in directory.rglob("text.txt")]
+    tally, extra, missing = score_state(exp, pred, pages)
+    assert tally.earned == tally.total and not extra and not missing
+
+
+@pytest.mark.parametrize("st", ["TN", "WV"])
+def test_application_form_rules(st):
+    exp, _ = saved(st)
+    form = (STATES_DIR / st / "sources/form/text.txt").read_text()
+    for kind, phrase in [
+        ("budget_rule", "MUST be the same as the amount reflected"),
+        ("budget_rule", "detailed line-item budget"),
+        ("budget_rule", "certified bed count"),
+        ("budget_rule", "include justification in the budget spreadsheet"),
+        ("eligibility", "must target a different set of nursing homes"),
+        ("reporting", "reported using the CMS-approved criteria"),
+        ("submission_rule", "no later than six (6) months"),
+        ("submission_rule", "Objectives must be achievable"),
+        ("submission_rule", "implementation timeline"),
+        ("submission_rule", "physical items"),
+    ]:
+        (rule,) = [r for r in exp["requirements"] if phrase in r["evidence_quote"]]
+        assert rule["kind"] == kind and rule["evidence_quote"] in form
+
+
+@pytest.mark.parametrize(
+    ("st", "heading", "end", "count"),
+    [
+        ("KY", "Permitted uses of CMP funds include:", "Prohibited uses", 4),
+        ("IN", "the following types of projects:", "Click here", 5),
+    ],
+)
+def test_permitted_uses(st, heading, end, count):
+    exp, _ = saved(st)
+    text = (STATES_DIR / st / "text.txt").read_text()
+    section = text.split(heading)[1].split(end)[0]
+    uses = [line for line in section.splitlines() if line.endswith(".")]
+    assert len(uses) == count
+    for use in uses:
+        (rule,) = [r for r in exp["requirements"] if r["evidence_quote"] == use]
+        assert rule["kind"] == "allowable_use"
+
+
+@pytest.mark.parametrize(
+    ("quote", "credit"),
+    [
+        ("must be received by April 1, 2026, to be considered for funding", 1),
+        ("April 1, 2026, to be considered for funding", 0),
+        ("July 1, 2026 – June 30, 2027", 0),
+        ("Policy effective April 1, 2026", 0),
+        ("must be received by April 1, 2026, to be approved", 0),
+    ],
+)
+def test_deadline_overlap(quote, credit):
+    exp, text = saved("MO")
+    pred = copy.deepcopy(exp)
+    next(e for e in pred["evidence"] if e["field"] == "close_date")["quote"] = quote
+    tally = score_state(exp, pred, text + " Policy effective April 1, 2026.")[0]
+    assert tally.earned["close_date"] == credit
+    assert tally.unverified == ([] if credit else ["close_date"])
+
+
+def test_window_overlap_requires_same_occurrence():
+    exp = copy.deepcopy(EXPECTED)
+    exp["evidence"].extend(
+        [
+            {"field": "intake_type", "quote": "Applications open May 1 through May 9"},
+            {"field": "open_date", "quote": "May 1"},
+            {"field": "close_date", "quote": "May 9"},
+        ]
+    )
+    text = (
+        TEXT
+        + " Applications open May 1 through May 9 at noon. Offices open May 1 daily."
+    )
+    pred = copy.deepcopy(exp)
+    pred["evidence"][-1]["quote"] = "through May 9 at noon"
+    pred["evidence"][-2]["quote"] = "open May 1 daily"
+    tally = score_state(exp, pred, text)[0]
+    assert tally.earned["close_date"] == 1
+    assert tally.unverified == ["open_date"]
+
+
+@pytest.mark.parametrize(
+    ("st", "kind", "phrase"),
+    [
+        ("OH", "submission_rule", "Partial applications will be rejected"),
+        ("OH", "allowable_use", "protect, support, or improve"),
+        ("IL", "submission_rule", "learning objectives which outline deliverables"),
+        ("IL", "other", "IDPH Health Equity Checklist"),
+        ("WV", "allowable_use", "responsible parties"),
+        ("TN", "budget_rule", "including shipping costs"),
+    ],
+)
+def test_additional_state_rules(st, kind, phrase):
+    exp, _ = saved(st)
+    assert any(
+        r["kind"] == kind and phrase in r["evidence_quote"] for r in exp["requirements"]
+    )

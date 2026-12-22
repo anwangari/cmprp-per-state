@@ -1,0 +1,276 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/cmprp/extraction.schema.json",
+  "title": "CMPRP per-page extraction",
+  "description": "LLM output for one page. Unstated facts are null; every key is required.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "opportunities",
+    "requirements",
+    "state",
+    "evidence",
+    "federal_caps"
+  ],
+  "properties": {
+    "opportunities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "administering_agency",
+          "eligible_applicants",
+          "intake_type",
+          "funding_min",
+          "funding_max",
+          "funding_basis",
+          "application_method",
+          "application_contact"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "administering_agency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "eligible_applicants": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "nursing_facility",
+                "resident_or_family_council",
+                "ombudsman_program",
+                "nonprofit",
+                "academic_institution",
+                "qio",
+                "government_agency",
+                "other"
+              ]
+            }
+          },
+          "intake_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "rolling",
+              "annual_cycle",
+              "recurring_windows",
+              "one_time",
+              null
+            ]
+          },
+          "funding_min": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "funding_max": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "funding_basis": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "project",
+              "facility",
+              "group",
+              null
+            ]
+          },
+          "application_method": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "email",
+              "online",
+              "mail",
+              null
+            ]
+          },
+          "application_contact": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "requirements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "requirement",
+          "evidence_quote"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "eligibility",
+              "allowable_use",
+              "unallowable_use",
+              "required_document",
+              "submission_rule",
+              "budget_rule",
+              "reporting",
+              "other"
+            ]
+          },
+          "requirement": {
+            "type": "string"
+          },
+          "evidence_quote": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "agency",
+        "contact_email",
+        "contact_phone",
+        "mailing_address",
+        "contact_page_url"
+      ],
+      "properties": {
+        "agency": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "contact_email": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "contact_phone": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mailing_address": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "contact_page_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "field",
+          "quote"
+        ],
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "open_date",
+              "close_date",
+              "intake_type",
+              "funding_min",
+              "funding_max",
+              "funding_basis",
+              "application_method",
+              "application_contact",
+              "administering_agency",
+              "contact_email",
+              "contact_phone",
+              "mailing_address",
+              "contact_page_url",
+              "eligible_applicants",
+              "title"
+            ]
+          },
+          "quote": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "federal_caps": {
+      "type": "array",
+      "description": "Empty for state pages.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "category",
+          "cap_per_facility_per_year",
+          "multi_year_max",
+          "max_duration_months"
+        ],
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "cap_per_facility_per_year": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "multi_year_max": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "max_duration_months": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}

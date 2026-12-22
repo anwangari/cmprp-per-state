@@ -1,0 +1,21 @@
+{
+  "content_type": "text/html",
+  "fetched_at": "2026-12-21T23:38:20.194579Z",
+  "final_url": "https://secure.in.gov/health/cshcr/healthcare-quality-resource-center/civil-money-penalty-project-center",
+  "linked_pdfs": [
+    "https://www.cms.gov/files/document/cmprp-general-frequently-asked-questions-faqs.pdf",
+    "https://www.chfs.ky.gov/agencies/os/oig/Documents/CMPRP_Application_Handbook_2026.pdf",
+    "https://www.chfs.ky.gov/agencies/os/oig/Documents/CMPRP_Application_Form_2026.pdf",
+    "https://secure.in.gov/health/cdhhe/files/2026 IDOH Org Chart 1.pdf",
+    "https://secure.in.gov/health/files/Notice-of-Privacy-Practices-Approved-by-OPA.pdf"
+  ],
+  "method": "http",
+  "original_text_sha256": "032617fd3a2bfbc0790a8f29e1dabceed04f5b2d2f71507be712d59558350405",
+  "redacted": [
+    "Local snapshot path",
+    "Scripts, hidden content, comments and attributes except program links",
+    "Named officials"
+  ],
+  "sha256": "636b3a923066072ef552f5b8f1ae7eebe78475722a37a30f0df488cbe90a8ba7",
+  "url": "https://secure.in.gov/health/cshcr/healthcare-quality-resource-center/civil-money-penalty-project-center"
+}

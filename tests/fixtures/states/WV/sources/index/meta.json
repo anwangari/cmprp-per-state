@@ -1,0 +1,13 @@
+{
+  "content_type": "text/html",
+  "fetched_at": "2026-12-21T23:38:31.867780Z",
+  "final_url": "https://oig.wv.gov/OHFLAC",
+  "linked_pdfs": [],
+  "method": "http",
+  "redacted": [
+    "Local snapshot path",
+    "Scripts, hidden content, comments and attributes except program links"
+  ],
+  "sha256": "ceb80ffcfd57f6e18125046541f7c67d86d1f59071cb64144700f8ccfbce6317",
+  "url": "https://oig.wv.gov/OHFLAC"
+}

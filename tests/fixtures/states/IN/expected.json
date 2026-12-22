@@ -1,0 +1,171 @@
+{
+  "approved": false,
+  "expected": {
+    "opportunities": [
+      {
+        "title": "Civil Money Penalty (CMP) Project Center",
+        "administering_agency": "Indiana Department of Health",
+        "eligible_applicants": [
+          "nursing_facility",
+          "resident_or_family_council",
+          "ombudsman_program",
+          "nonprofit",
+          "academic_institution",
+          "qio",
+          "government_agency",
+          "other"
+        ],
+        "intake_type": "recurring_windows",
+        "funding_min": null,
+        "funding_max": null,
+        "funding_basis": null,
+        "application_method": "email",
+        "application_contact": "INCMP@health.IN.gov"
+      }
+    ],
+    "requirements": [
+      {
+        "kind": "allowable_use",
+        "requirement": "Benefit residents directly without duplicating funded services.",
+        "evidence_quote": "All CMP-funded projects must demonstrate a clear and direct benefit to nursing home residents and must not duplicate services already funded through Medicare, Medicaid, or other existing funding sources."
+      },
+      {
+        "kind": "eligibility",
+        "requirement": "Non-facility and out-of-state applicants must partner with Indiana nursing facilities.",
+        "evidence_quote": "Organizations that are not nursing facilities—and organizations located outside Indiana—must partner with specific Indiana nursing facilities. Applicants must submit letters of support confirming that participating facilities have agreed to collaborate on the proposed project."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Include letters confirming facility participation.",
+        "evidence_quote": "Applicants must submit letters of support confirming that participating facilities have agreed to collaborate on the proposed project."
+      },
+      {
+        "kind": "eligibility",
+        "requirement": "Applicants must be qualified and have no conflicts or duplicate public funding.",
+        "evidence_quote": "Applicants must: Be qualified and capable of carrying out the proposed project Not have a conflict of interest with any entity that will benefit from the project Not receive other federal or state funding for the same project Not be paid by a federal or state source to perform the same function as the proposed project"
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "Do not expand an equivalent appropriation or statutory purpose.",
+        "evidence_quote": "Funds cannot be used to supplement or expand an existing appropriation or statutory purpose that is substantially the same as the proposed use/project."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Complete both the application and the budget worksheet.",
+        "evidence_quote": "Complete the CMP Fund Application Complete the CMP Budget Worksheet"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Email both documents during an application period.",
+        "evidence_quote": "Email both documents to INCMP@health.IN.gov during an application period"
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Support residents during closure, decertification or downsizing, including time-limited relocation under state Medicaid agreements.",
+        "evidence_quote": "Resident protection and relocation assistance. Support for residents when facilities close, are decertified, or downsize, including time-limited expenses for relocating residents to home/community-based settings or alternative facilities pursuant to agreements with state Medicaid agencies."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Engage residents, families and consumers in improving care.",
+        "evidence_quote": "Consumer engagement initiatives. Programs that engage residents, families, and consumers to improve the quality of care in facilities."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Provide technical assistance and training for quality assurance and performance improvement.",
+        "evidence_quote": "Facility improvement and training. Technical assistance and training programs to implement quality assurance and performance improvement initiatives."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Provide evidence-based behavioral health services tailored to nursing home residents.",
+        "evidence_quote": "Mental and behavioral health. Projects that focus on delivering evidence-based behavioral health services tailored to nursing home residents’ unique needs."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Strengthen the nursing home workforce through training, culture change and professional development.",
+        "evidence_quote": "Workforce enhancement. Projects that strengthen the nursing home workforce through improved competency, education, and training, culture change, and professional development for frontline nursing home staff, including registered nurses (RNs), certified nursing assistants (CNAs), and licensed practical nurses (LPNs)."
+      }
+    ],
+    "state": {
+      "agency": "Indiana Department of Health",
+      "contact_email": "INCMP@health.IN.gov",
+      "contact_phone": "(317) 233-7442",
+      "mailing_address": "2 N. Meridian Street #4A Indianapolis, IN 46204",
+      "contact_page_url": null
+    },
+    "evidence": [
+      {
+        "field": "administering_agency",
+        "quote": "Indiana Department of Health"
+      },
+      {
+        "field": "title",
+        "quote": "Civil Money Penalty (CMP) Project Center"
+      },
+      {
+        "field": "application_contact",
+        "quote": "INCMP@health.IN.gov"
+      },
+      {
+        "field": "intake_type",
+        "quote": "IDOH accepts CMP applications on the annual schedule below: March 1 to April 30 July 1 to August 31 November 1 to December 31"
+      },
+      {
+        "field": "eligible_applicants",
+        "quote": "Nursing facilities are encouraged to apply, although a range of organizations may also be eligible, including: Resident or family councils Hospitals and healthcare organizations Quality improvement organizations Professional or state nursing home associations Any organization capable of planning, implementing, and evaluating projects that improve the quality of life or care for nursing facility residents Consumer advocacy groups Academic or research institutions Private businesses or contractors Non-profit or for-profit organizations State long-term care ombudsman programs State, local, tribal, or other government entities"
+      },
+      {
+        "field": "application_method",
+        "quote": "Email both documents to INCMP@health.IN.gov during an application period"
+      },
+      {
+        "field": "intake_type",
+        "quote": "March 1 to April 30"
+      },
+      {
+        "field": "open_date",
+        "quote": "March 1"
+      },
+      {
+        "field": "close_date",
+        "quote": "April 30"
+      },
+      {
+        "field": "intake_type",
+        "quote": "July 1 to August 31"
+      },
+      {
+        "field": "open_date",
+        "quote": "July 1"
+      },
+      {
+        "field": "close_date",
+        "quote": "August 31"
+      },
+      {
+        "field": "intake_type",
+        "quote": "November 1 to December 31"
+      },
+      {
+        "field": "open_date",
+        "quote": "November 1"
+      },
+      {
+        "field": "close_date",
+        "quote": "December 31"
+      },
+      {
+        "field": "contact_email",
+        "quote": "INCMP@health.IN.gov"
+      },
+      {
+        "field": "contact_phone",
+        "quote": "Commission Switchboard (317) 233-7442"
+      },
+      {
+        "field": "mailing_address",
+        "quote": "2 N. Meridian Street #4A Indianapolis, IN 46204"
+      }
+    ],
+    "federal_caps": []
+  }
+}

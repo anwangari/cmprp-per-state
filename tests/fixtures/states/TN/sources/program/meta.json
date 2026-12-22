@@ -1,0 +1,19 @@
+{
+  "content_type": "text/html",
+  "fetched_at": "2026-12-21T23:38:42.822052Z",
+  "final_url": "https://www.tn.gov/hfc/division-of-licensure-and-regulation/tennessee-civil-monetary-penalty--cmp--reinvestment-program.html",
+  "linked_pdfs": [
+    "https://secure.in.gov/isdh/files/SOM_7535_Use_of_CMP_Funds.pdf",
+    "https://secure.in.gov/isdh/files/USC_Title_42_CH_7_SC_XIX_SE_1396r_-_2_pgs.pdf",
+    "https://www.tn.gov/content/dam/tn/hfc/documents/HFC-COVID-19_In-Person_Visitation-Application22.pdf"
+  ],
+  "method": "http",
+  "original_text_sha256": "5aa1e06a74505ed7f9efa279f48c117fe2d49fe4c64aa75a347f228c609e88dd",
+  "redacted": [
+    "Local snapshot path",
+    "Scripts, hidden content, comments and attributes except program links",
+    "Staff names, personal mailboxes and footer contacts"
+  ],
+  "sha256": "aac2f5ab2ae7bc0f5e32d362d0e365baf59bcbd768277e3fe25ff4325744f2f0",
+  "url": "https://www.tn.gov/hfc/division-of-licensure-and-regulation/tennessee-civil-monetary-penalty--cmp--reinvestment-program.html"
+}

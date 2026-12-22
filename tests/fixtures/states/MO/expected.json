@@ -1,0 +1,79 @@
+{
+  "approved": false,
+  "expected": {
+    "opportunities": [
+      {
+        "title": "Applications for Use of Civil Money Penalty Funds",
+        "administering_agency": "Missouri Department of Health and Senior Services",
+        "eligible_applicants": null,
+        "intake_type": null,
+        "funding_min": null,
+        "funding_max": null,
+        "funding_basis": null,
+        "application_method": "email",
+        "application_contact": "slcrcmp@health.mo.gov"
+      }
+    ],
+    "requirements": [
+      {
+        "kind": "allowable_use",
+        "requirement": "Projects must go beyond normal operations and cannot fund existing or legally required services.",
+        "evidence_quote": "CMP fund grants are only available for quality improvement initiatives that are outside the scope of normal facility operations and cannot be used to fund goods or services that the applicant already offers or is required to provide by state or federal law or regulation."
+      },
+      {
+        "kind": "eligibility",
+        "requirement": "Benefit residents of facilities subject to CMS participation requirements, excluding state-only facilities.",
+        "evidence_quote": "Because CMPs are only imposed on facilities that are in violation of CMS conditions of participation, applications must benefit nursing home residents residing in these facilities. CMPs cannot be used for state licensed only facilities."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Eligible uses include councils, consumer information, training, quality of life, behavioral health, workforce and technology.",
+        "evidence_quote": "CMP Funds Can Be Used For: Resident or Family Councils Consumer Information Training to Improve Quality of Care Activities to Improve Quality of Life Mental and Behavioral Health Workforce Enhancement Technology Projects"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Review CMS application resources and the handbook.",
+        "evidence_quote": "Review the CMP Reinvestment Program (CMPRP) information located on the CMS CMPRP Website, CMPRP Application Resources folder, including the CMPRP Application Handbook, which includes for creating and submitting applications as well as what type of projects are allowable, and the funding available to nursing homes. The application and budget spreadsheet are also included in this folder."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Email the application and budget spreadsheet.",
+        "evidence_quote": "Complete the application and budget spreadsheet and submit to slcrcmp@health.mo.gov."
+      }
+    ],
+    "state": {
+      "agency": "Missouri Department of Health and Senior Services",
+      "contact_email": "slcrcmp@health.mo.gov",
+      "contact_phone": null,
+      "mailing_address": null,
+      "contact_page_url": null
+    },
+    "evidence": [
+      {
+        "field": "administering_agency",
+        "quote": "Missouri Department of Health and Senior Services"
+      },
+      {
+        "field": "title",
+        "quote": "Applications for Use of Civil Money Penalty Funds"
+      },
+      {
+        "field": "application_contact",
+        "quote": "slcrcmp@health.mo.gov"
+      },
+      {
+        "field": "application_method",
+        "quote": "Complete the application and budget spreadsheet and submit to slcrcmp@health.mo.gov."
+      },
+      {
+        "field": "close_date",
+        "quote": "Applications must be received by April 1, 2026"
+      },
+      {
+        "field": "contact_email",
+        "quote": "Questions regarding the application process may be sent to slcrcmp@health.mo.gov."
+      }
+    ],
+    "federal_caps": []
+  }
+}

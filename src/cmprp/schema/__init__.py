@@ -1,0 +1,22 @@
+"""Schema contract: extraction JSON Schema and DuckDB tables."""
+
+import json
+from pathlib import Path
+
+import duckdb
+
+from .ddl import generate_ddl
+
+_DIR = Path(__file__).parent
+_DICTIONARY = _DIR / "DATA_DICTIONARY.md"
+if not _DICTIONARY.is_file():
+    _DICTIONARY = _DIR.resolve().parents[2] / "docs" / _DICTIONARY.name
+
+
+def load_extraction_schema() -> dict:
+    return json.loads((_DIR / "extraction.schema.json").read_text())
+
+
+def create_tables(conn: duckdb.DuckDBPyConnection) -> None:
+    """Create the five tables. Safe to run more than once."""
+    conn.execute(generate_ddl(_DICTIONARY.read_text(encoding="utf-8")))
