@@ -403,7 +403,7 @@
       {
         "kind": "submission_rule",
         "requirement": "Tell the state in advance about any contract terms the applicant cannot accept.",
-        "evidence_quote": "notify the State in advance if it cannot accept any terms or conditions"
+        "evidence_quote": "each applicant review the entire Sample Contract with their legal counsel prior to submitting an application for a HFC Nursing Home CMP Program grant award and notify the State in advance if it cannot accept any terms or conditions"
       },
       {
         "kind": "submission_rule",
@@ -439,11 +439,6 @@
         "kind": "required_document",
         "requirement": "Complete the CMS grant application, the RFA competitive requirements and the grant budget.",
         "evidence_quote": "please complete the CMS Civil Monetary Penalty Grant Application, RFA competitive requirements, and grant budget."
-      },
-      {
-        "kind": "allowable_use",
-        "requirement": "Fund initiatives that improve care or quality of life for residents of Tennessee nursing homes.",
-        "evidence_quote": "This funding is intended to support initiatives that improve the quality of life and quality of care of residents living in Tennessee nursing homes."
       },
       {
         "kind": "allowable_use",
