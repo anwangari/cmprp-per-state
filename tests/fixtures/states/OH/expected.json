@@ -18,77 +18,92 @@
       {
         "kind": "submission_rule",
         "requirement": "Apply during a 60-day cycle.",
-        "evidence_quote": "Grant cycles are open for sixty (60) days."
+        "evidence_quote": "Grant cycles are open for sixty (60) days.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Follow the application handbook.",
-        "evidence_quote": "Applicants are responsible for reading and complying with all application instructions which are fully described in the application handbook."
+        "evidence_quote": "Applicants are responsible for reading and complying with all application instructions which are fully described in the application handbook.",
+        "opportunity_index": 0
       },
       {
         "kind": "required_document",
         "requirement": "Include a completed budget spreadsheet.",
-        "evidence_quote": "Applications must be completed in full, which includes completing a budget spreadsheet"
+        "evidence_quote": "Applications must be completed in full, which includes completing a budget spreadsheet",
+        "opportunity_index": 0
       },
       {
         "kind": "required_document",
         "requirement": "Provide nursing facility support letters when appropriate.",
-        "evidence_quote": "submitting letters of support from nursing facilities, as appropriate."
+        "evidence_quote": "submitting letters of support from nursing facilities, as appropriate.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Resubmit rejected applications before the cycle closes.",
-        "evidence_quote": "Partial applications will be rejected. Applicants can complete and re-submit a rejected application while the funding cycle is open."
+        "evidence_quote": "Partial applications will be rejected. Applicants can complete and re-submit a rejected application while the funding cycle is open.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Use only the CMP mailbox before the cycle closes.",
-        "evidence_quote": "Applications will NOT be accepted through other ODM mailboxes, any mail service, fax or after the funding cycle closes."
+        "evidence_quote": "Applications will NOT be accepted through other ODM mailboxes, any mail service, fax or after the funding cycle closes.",
+        "opportunity_index": 0
       },
       {
         "kind": "other",
         "requirement": "Wait for an executed agreement to start and purchase order approval for billable work.",
-        "evidence_quote": "Work on the project cannot begin until the grant agreement is fully executed nor can an invoice for payment be submitted for work performed for any time prior to the approval of a purchase order."
+        "evidence_quote": "Work on the project cannot begin until the grant agreement is fully executed nor can an invoice for payment be submitted for work performed for any time prior to the approval of a purchase order.",
+        "opportunity_index": 0
       },
       {
         "kind": "allowable_use",
         "requirement": "Use funds only to protect, support or improve residents’ quality of care and life.",
-        "evidence_quote": "used entirely for activities that protect, support, or improve the quality of care and life for nursing facility residents."
+        "evidence_quote": "used entirely for activities that protect, support, or improve the quality of care and life for nursing facility residents.",
+        "opportunity_index": null
       },
       {
         "kind": "submission_rule",
         "requirement": "Submit a complete application.",
-        "evidence_quote": "Applications must be completed in full, which includes completing a budget spreadsheet and submitting letters of support from nursing facilities, as appropriate. Partial applications will be rejected."
+        "evidence_quote": "Applications must be completed in full, which includes completing a budget spreadsheet and submitting letters of support from nursing facilities, as appropriate. Partial applications will be rejected.",
+        "opportunity_index": 0
       },
       {
         "kind": "other",
         "requirement": "Screening checks documentation and compliance with CMS requirements.",
-        "evidence_quote": "The Ohio CMP-RP review team will conduct an initial screening to ensure that the application is completed in full, contains all the required documentation and meets CMS requirements."
+        "evidence_quote": "The Ohio CMP-RP review team will conduct an initial screening to ensure that the application is completed in full, contains all the required documentation and meets CMS requirements.",
+        "opportunity_index": 0
       },
       {
         "kind": "other",
         "requirement": "Scoring considers resident benefit, applicant capacity, budget fit, cost effectiveness, realistic plans and funding priorities.",
-        "evidence_quote": "Scoring is based on: 1. Benefit to residents; 2. Capacity of applicant to complete the project; 3. Budget is consistent with the size and scope of the project; 4. Project is cost effective; and 5. Goals, objectives, and timeline are realistic, actionable, and relevant to the project’s objective. 6. Aligns with ODM’s funding priorities."
+        "evidence_quote": "Scoring is based on: 1. Benefit to residents; 2. Capacity of applicant to complete the project; 3. Budget is consistent with the size and scope of the project; 4. Project is cost effective; and 5. Goals, objectives, and timeline are realistic, actionable, and relevant to the project’s objective. 6. Aligns with ODM’s funding priorities.",
+        "opportunity_index": 0
       },
       {
         "kind": "other",
         "requirement": "CMS must approve all proposed uses of funds.",
-        "evidence_quote": "All activities and plans for the utilization of CMP funds must be approved by CMS."
+        "evidence_quote": "All activities and plans for the utilization of CMP funds must be approved by CMS.",
+        "opportunity_index": null
       },
       {
         "kind": "other",
         "requirement": "Applicants may reapply in a later cycle but cannot appeal CMS denials.",
-        "evidence_quote": "Once CMS denies a proposal, there is no appeal process. o The applicant may reapply during any subsequent CMP-RP funding cycle."
+        "evidence_quote": "Once CMS denies a proposal, there is no appeal process. o The applicant may reapply during any subsequent CMP-RP funding cycle.",
+        "opportunity_index": 0
       },
       {
         "kind": "other",
         "requirement": "The application contents become contractual obligations.",
-        "evidence_quote": "The contents of the application will become contractual obligations."
+        "evidence_quote": "The contents of the application will become contractual obligations.",
+        "opportunity_index": 0
       },
       {
         "kind": "other",
         "requirement": "Agreements and renewals depend on performance, available funding and approvals.",
-        "evidence_quote": "Grant agreements and renewals are contingent upon satisfactory performance, continued availability of funding, and all required approvals."
+        "evidence_quote": "Grant agreements and renewals are contingent upon satisfactory performance, continued availability of funding, and all required approvals.",
+        "opportunity_index": 0
       }
     ],
     "state": {
@@ -101,19 +116,23 @@
     "evidence": [
       {
         "field": "administering_agency",
-        "quote": "Ohio Department of Medicaid"
+        "quote": "Ohio Department of Medicaid",
+        "opportunity_index": 0
       },
       {
         "field": "title",
-        "quote": "Civil Money Penalty Reinvestment Program (CMP-RP), Nursing Facility Grant Program"
+        "quote": "Civil Money Penalty Reinvestment Program (CMP-RP), Nursing Facility Grant Program",
+        "opportunity_index": 0
       },
       {
         "field": "intake_type",
-        "quote": "Per the state plan for Ohio, at least one time per year, Ohio will solicit CMP-Reinvestment Program nursing facility grant applications."
+        "quote": "Per the state plan for Ohio, at least one time per year, Ohio will solicit CMP-Reinvestment Program nursing facility grant applications.",
+        "opportunity_index": 0
       },
       {
         "field": "application_method",
-        "quote": "Applications will only be accepted electronically through the CMP mailbox."
+        "quote": "Applications will only be accepted electronically through the CMP mailbox.",
+        "opportunity_index": 0
       }
     ],
     "federal_caps": []

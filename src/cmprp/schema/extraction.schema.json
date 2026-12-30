@@ -128,7 +128,8 @@
         "required": [
           "kind",
           "requirement",
-          "evidence_quote"
+          "evidence_quote",
+          "opportunity_index"
         ],
         "properties": {
           "kind": {
@@ -150,6 +151,14 @@
           "evidence_quote": {
             "type": "string",
             "minLength": 1
+          },
+          "opportunity_index": {
+            "description": "0-based position in this answer's opportunities. Null when the item covers every grant or none in particular, or is a contact quote.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
           }
         }
       }
@@ -204,7 +213,8 @@
         "additionalProperties": false,
         "required": [
           "field",
-          "quote"
+          "quote",
+          "opportunity_index"
         ],
         "properties": {
           "field": {
@@ -230,6 +240,14 @@
           "quote": {
             "type": "string",
             "minLength": 1
+          },
+          "opportunity_index": {
+            "description": "0-based position in this answer's opportunities. Null when the item covers every grant or none in particular, or is a contact quote.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
           }
         }
       }

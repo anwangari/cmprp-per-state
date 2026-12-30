@@ -22,6 +22,12 @@ and support letters for applicants other than nursing homes. Each PDF is
 stored under its own state. No successful page moved or required browser
 rendering. B03 offline tests cover redirects and JavaScript rendering.
 
+## Which grant a rule or quote belongs to
+
+`opportunity_index` is the 0-based position in that answer's `opportunities`.
+Use null for a rule that covers all or several grants, or CMP funds in general,
+and for agency contact quotes. A single grant's application rules get 0.
+
 ## Source order and provenance
 
 Read the state root first, then the directories listed in its `meta.json`

@@ -38,487 +38,584 @@
       {
         "kind": "required_document",
         "requirement": "Use the visitation aid application for fans or air cleaners.",
-        "evidence_quote": "Federally certified nursing homes interested in this funding opportunity are asked to submit a competed CMP In-Person Visitation Aid Application"
+        "evidence_quote": "Federally certified nursing homes interested in this funding opportunity are asked to submit a competed CMP In-Person Visitation Aid Application",
+        "opportunity_index": 1
       },
       {
         "kind": "submission_rule",
         "requirement": "Specify the equipment type, brand and model.",
-        "evidence_quote": "To be considered for funding, each application must list the type of equipment including the brand and model."
+        "evidence_quote": "To be considered for funding, each application must list the type of equipment including the brand and model.",
+        "opportunity_index": 1
       },
       {
         "kind": "allowable_use",
         "requirement": "Use indoor portable fans or indoor portable air cleaners with HEPA H-13 or H-14 filters.",
-        "evidence_quote": "nursing homes can request the use of Civil Money Penalty (CMP) reinvestment funds to purchase indoor portable fans or indoor portable air cleaners with high-efficiency particulate air (HEPA, H-13 or 14) filters"
+        "evidence_quote": "nursing homes can request the use of Civil Money Penalty (CMP) reinvestment funds to purchase indoor portable fans or indoor portable air cleaners with high-efficiency particulate air (HEPA, H-13 or 14) filters",
+        "opportunity_index": 1
       },
       {
         "kind": "other",
         "requirement": "Meet applicable life safety requirements for visitation equipment unless waived.",
-        "evidence_quote": "When utilizing these items for visitation purposes, facilities need to ensure appropriate life safety code requirements found at 42 CFR 483.90 are met, unless waived under the PHE declaration."
+        "evidence_quote": "When utilizing these items for visitation purposes, facilities need to ensure appropriate life safety code requirements found at 42 CFR 483.90 are met, unless waived under the PHE declaration.",
+        "opportunity_index": 1
       },
       {
         "kind": "unallowable_use",
         "requirement": "Do not expand statutory programs.",
-        "evidence_quote": "To support or expand existing statutory programs"
+        "evidence_quote": "To support or expand existing statutory programs",
+        "opportunity_index": null
       },
       {
         "kind": "unallowable_use",
         "requirement": "Do not pay for construction, capital improvements or routine nursing home obligations.",
-        "evidence_quote": "To pay for capital improvements to a nursing home, or to build a nursing home To pay for nursing home services or supplies that are already the responsibility of the nursing home, such as laundry, linen, food, heat, staffing costs etc."
+        "evidence_quote": "To pay for capital improvements to a nursing home, or to build a nursing home To pay for nursing home services or supplies that are already the responsibility of the nursing home, such as laundry, linen, food, heat, staffing costs etc.",
+        "opportunity_index": null
       },
       {
         "kind": "unallowable_use",
         "requirement": "Funds cannot benefit non-nursing home residents.",
-        "evidence_quote": "For non-nursing home residents"
+        "evidence_quote": "For non-nursing home residents",
+        "opportunity_index": null
       },
       {
         "kind": "unallowable_use",
         "requirement": "Do not pay temporary managers or staff salaries.",
-        "evidence_quote": "To pay the salaries of temporary managers who are actively managing a nursing home To pay staff salaries"
+        "evidence_quote": "To pay the salaries of temporary managers who are actively managing a nursing home To pay staff salaries",
+        "opportunity_index": null
       },
       {
         "kind": "unallowable_use",
         "requirement": "Exclude generators, vehicles, out-of-state travel and administrative computers.",
-        "evidence_quote": "For generators or motor vehicles For out of state travel reimbursement For computers or computer systems for administrative purposes"
+        "evidence_quote": "For generators or motor vehicles For out of state travel reimbursement For computers or computer systems for administrative purposes",
+        "opportunity_index": null
       },
       {
         "kind": "unallowable_use",
         "requirement": "Exclude items reimbursed through the Medicaid rate.",
-        "evidence_quote": "For any item which has been or will be included on the facility cost report which eventually will be included in the Medicaid nursing home reimbursement rate"
+        "evidence_quote": "For any item which has been or will be included on the facility cost report which eventually will be included in the Medicaid nursing home reimbursement rate",
+        "opportunity_index": null
       },
       {
         "kind": "unallowable_use",
         "requirement": "Do not remove nurses stations.",
-        "evidence_quote": "For removal of nurses stations"
+        "evidence_quote": "For removal of nurses stations",
+        "opportunity_index": null
       },
       {
         "kind": "unallowable_use",
         "requirement": "Exclude training already funded with CMPs.",
-        "evidence_quote": "For any current or previous training initiative(s) funded with CMPs"
+        "evidence_quote": "For any current or previous training initiative(s) funded with CMPs",
+        "opportunity_index": null
       },
       {
         "kind": "unallowable_use",
         "requirement": "Do not duplicate public appropriations or paid functions.",
-        "evidence_quote": "To enlarge or enhance an existing appropriation or statutory purpose that is substantially the same as the intended project(s) or use(s) To perform functions for which the applicant may have already been paid to perform by State or Federal sources"
+        "evidence_quote": "To enlarge or enhance an existing appropriation or statutory purpose that is substantially the same as the intended project(s) or use(s) To perform functions for which the applicant may have already been paid to perform by State or Federal sources",
+        "opportunity_index": null
       },
       {
         "kind": "unallowable_use",
         "requirement": "Avoid potential conflicts of interest.",
-        "evidence_quote": "To engage in projects that might result in a conflict of interest."
+        "evidence_quote": "To engage in projects that might result in a conflict of interest.",
+        "opportunity_index": null
       },
       {
         "kind": "required_document",
         "requirement": "Submit the complete CMS-approved application form and budget spreadsheet.",
-        "evidence_quote": "Applicants submitting a project proposal must use the CMS-Approved Application Form, including the and Budget Spreadsheet. Applications and Budget Spreadsheet that are incomplete or submitted in an unapproved version will not be accepted."
+        "evidence_quote": "Applicants submitting a project proposal must use the CMS-Approved Application Form, including the and Budget Spreadsheet. Applications and Budget Spreadsheet that are incomplete or submitted in an unapproved version will not be accepted.",
+        "opportunity_index": 0
       },
       {
         "kind": "required_document",
         "requirement": "Applicants other than nursing homes must include support letters from participating homes.",
-        "evidence_quote": "If the primary applicant is not a nursing home, letters of support from the committed participating nursing homes must be submitted with the application."
+        "evidence_quote": "If the primary applicant is not a nursing home, letters of support from the committed participating nursing homes must be submitted with the application.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Label attachments and cross-reference them to the application.",
-        "evidence_quote": "All attachments must be clearly labeled and cross-referenced to the appropriate sections of the application."
+        "evidence_quote": "All attachments must be clearly labeled and cross-referenced to the appropriate sections of the application.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Consult the application handbook throughout the process.",
-        "evidence_quote": "The Civil Money Penalty Reinvestment Program (CMPRP) Application Handbook is the essential reference document that must be consulted throughout the application process."
+        "evidence_quote": "The Civil Money Penalty Reinvestment Program (CMPRP) Application Handbook is the essential reference document that must be consulted throughout the application process.",
+        "opportunity_index": 0
       },
       {
         "kind": "reporting",
         "requirement": "Describe performance measures and how results will be sustained.",
-        "evidence_quote": "Describe how the project’s performance will be monitored and evaluated throughout its duration, including the specific outcome metrics that will be used to assess progress toward the intended goals. In addition, outline a plan for sustaining the project or its outcomes beyond the conclusion of the project."
+        "evidence_quote": "Describe how the project’s performance will be monitored and evaluated throughout its duration, including the specific outcome metrics that will be used to assess progress toward the intended goals. In addition, outline a plan for sustaining the project or its outcomes beyond the conclusion of the project.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Sign the submission confirmation.",
-        "evidence_quote": "By signing below, I confirm that this application is accurate and complete and that all required materials have been submitted."
+        "evidence_quote": "By signing below, I confirm that this application is accurate and complete and that all required materials have been submitted.",
+        "opportunity_index": 0
       },
       {
         "kind": "budget_rule",
         "requirement": "Include shipping in the facility equipment cap.",
-        "evidence_quote": "A maximum use of $3,000 per facility including shipping costs may be requested."
+        "evidence_quote": "A maximum use of $3,000 per facility including shipping costs may be requested.",
+        "opportunity_index": 1
       },
       {
         "kind": "allowable_use",
         "requirement": "Support activities that benefit residents and protect or improve their care or quality of life.",
-        "evidence_quote": "Tennessee CMP funds are reinvested to support activities that benefit nursing home residents and that protect or improve their quality of care or quality of life."
+        "evidence_quote": "Tennessee CMP funds are reinvested to support activities that benefit nursing home residents and that protect or improve their quality of care or quality of life.",
+        "opportunity_index": null
       },
       {
         "kind": "submission_rule",
         "requirement": "Submit the completed form and attachments to the appropriate state agency for initial review.",
-        "evidence_quote": "Applicants must submit the completed Application Form and accompanying attachments (i.e., the budget spreadsheet, letters of support, list of nursing homes, project results (if applicable), etc.) to the appropriate State Agency for initial review and determination."
+        "evidence_quote": "Applicants must submit the completed Application Form and accompanying attachments (i.e., the budget spreadsheet, letters of support, list of nursing homes, project results (if applicable), etc.) to the appropriate State Agency for initial review and determination.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Only the state agency may submit the application to CMS.",
-        "evidence_quote": "Applications are only accepted when submitted by the State Agency."
+        "evidence_quote": "Applications are only accepted when submitted by the State Agency.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Comply with federal regulations, policy guidance and handbook submission criteria.",
-        "evidence_quote": "Applicants should ensure that the proposed project aligns with CMPRP goals (which benefit nursing home residents and protect or improve their quality of care and life), complies with federal regulations (42 CFR §488.433) and policy guidance, and meets all submission criteria—all of which are detailed in the Application Handbook."
+        "evidence_quote": "Applicants should ensure that the proposed project aligns with CMPRP goals (which benefit nursing home residents and protect or improve their quality of care and life), complies with federal regulations (42 CFR §488.433) and policy guidance, and meets all submission criteria—all of which are detailed in the Application Handbook.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Provide applicant and organization contact details and the CMS certification number for a nursing facility.",
-        "evidence_quote": "Name of the Individual Completing the Application (First and Last) Job Title Email address Organization/ Nursing Facility Name Organization Type Street address City State Zip Website CMS Certification Number (CCN) (if the applicant is a nursing facility) Phone Number(s)"
+        "evidence_quote": "Name of the Individual Completing the Application (First and Last) Job Title Email address Organization/ Nursing Facility Name Organization Type Street address City State Zip Website CMS Certification Number (CCN) (if the applicant is a nursing facility) Phone Number(s)",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Describe experience, expertise and quality improvement work demonstrating capacity to carry out the project.",
-        "evidence_quote": "Briefly describe your organization’s experience, expertise, and quality improvement work that shows your capacity to execute this proposed project."
+        "evidence_quote": "Briefly describe your organization’s experience, expertise, and quality improvement work that shows your capacity to execute this proposed project.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Provide the project title, number of homes, duration and anticipated start and end dates.",
-        "evidence_quote": "Project Title Number of Nursing Homes Project Duration Anticipated Start Date (mm-dd-yyyy) Anticipated End Date (mm-dd-yyyy)"
+        "evidence_quote": "Project Title Number of Nursing Homes Project Duration Anticipated Start Date (mm-dd-yyyy) Anticipated End Date (mm-dd-yyyy)",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "For prior CMP funding, give the original or latest project identifier, dates and states and attach overflow entries in the same format.",
-        "evidence_quote": "Has this project previously received CMP funding? Yes No If “Yes,” Please provide the unique identifier (UID; Arbitrary UID for reference: TX-0121-AAA-111) of the original or most recent previously approved project, the dates of the project, and the state(s) of implementation, as applicable. If additional space is needed, please provide the remaining projects in the same format as an attachment."
+        "evidence_quote": "Has this project previously received CMP funding? Yes No If “Yes,” Please provide the unique identifier (UID; Arbitrary UID for reference: TX-0121-AAA-111) of the original or most recent previously approved project, the dates of the project, and the state(s) of implementation, as applicable. If additional space is needed, please provide the remaining projects in the same format as an attachment.",
+        "opportunity_index": 0
       },
       {
         "kind": "required_document",
         "requirement": "Submit results demonstrating successful implementation before repeating a project in other homes.",
-        "evidence_quote": "Additionally, the applicant must submit project results to demonstrate successful implementation before duplicating the project in other nursing homes."
+        "evidence_quote": "Additionally, the applicant must submit project results to demonstrate successful implementation before duplicating the project in other nursing homes.",
+        "opportunity_index": 0
       },
       {
         "kind": "reporting",
         "requirement": "Report prior results using CMS-approved criteria and show measurable links to care outcomes and quality of life.",
-        "evidence_quote": "These results must be reported using the CMS-approved criteria and must show measurable connections to resident care outcomes and quality of life improvements."
+        "evidence_quote": "These results must be reported using the CMS-approved criteria and must show measurable connections to resident care outcomes and quality of life improvements.",
+        "opportunity_index": 0
       },
       {
         "kind": "eligibility",
         "requirement": "Prior CMP recipients expanding a project with the same focus must target different nursing homes.",
-        "evidence_quote": "Applicants who have previously received CMP funding and are submitting a new application with the same project focus for expansion must target a different set of nursing homes."
+        "evidence_quote": "Applicants who have previously received CMP funding and are submitting a new application with the same project focus for expansion must target a different set of nursing homes.",
+        "opportunity_index": 0
       },
       {
         "kind": "budget_rule",
         "requirement": "Give the total request and applicable annual, cost-sharing and per-home amounts.",
-        "evidence_quote": "Total CMP Funding Requested Amount Annual Amount Requested (as applicable) Year 1 Year 2 Year 3 Cost-Sharing Amount (if applicable) Per Year, Per Nursing Home Amount (as applicable) Year 1 Year 2 Year 3"
+        "evidence_quote": "Total CMP Funding Requested Amount Annual Amount Requested (as applicable) Year 1 Year 2 Year 3 Cost-Sharing Amount (if applicable) Per Year, Per Nursing Home Amount (as applicable) Year 1 Year 2 Year 3",
+        "opportunity_index": 0
       },
       {
         "kind": "budget_rule",
         "requirement": "Application amounts must match the budget documentation.",
-        "evidence_quote": "The amount(s) noted in this application MUST be the same as the amount reflected in your budget documentation."
+        "evidence_quote": "The amount(s) noted in this application MUST be the same as the amount reflected in your budget documentation.",
+        "opportunity_index": 0
       },
       {
         "kind": "budget_rule",
         "requirement": "Itemize and justify costs by budget category.",
-        "evidence_quote": "This budget spreadsheet will reflect a comprehensive, detailed line-item budget outlining specific cost requirements (with justification) within each of the following budget categories (not inclusive): Personnel, Travel, Equipment purchases and rentals, Contractual, Other direct costs, Total indirect costs, and Cost-sharing."
+        "evidence_quote": "This budget spreadsheet will reflect a comprehensive, detailed line-item budget outlining specific cost requirements (with justification) within each of the following budget categories (not inclusive): Personnel, Travel, Equipment purchases and rentals, Contractual, Other direct costs, Total indirect costs, and Cost-sharing.",
+        "opportunity_index": 0
       },
       {
         "kind": "budget_rule",
         "requirement": "List each participating home’s CMS certification number, name, certified bed count and participation duration in the budget.",
-        "evidence_quote": "Additionally, the budget will include a list of participating nursing homes, including their CMS Certification Number (CCN), name, certified bed count, and duration of project participation."
+        "evidence_quote": "Additionally, the budget will include a list of participating nursing homes, including their CMS Certification Number (CCN), name, certified bed count, and duration of project participation.",
+        "opportunity_index": 0
       },
       {
         "kind": "budget_rule",
         "requirement": "Justify requests above the category cap in the budget spreadsheet.",
-        "evidence_quote": "If you are requesting funding that exceeds the maximum category funding amount (i.e., the budget cap), please include justification in the budget spreadsheet for consideration."
+        "evidence_quote": "If you are requesting funding that exceeds the maximum category funding amount (i.e., the budget cap), please include justification in the budget spreadsheet for consideration.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Identify the project category.",
-        "evidence_quote": "Please identify the category applicable to this project."
+        "evidence_quote": "Please identify the category applicable to this project.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Explain the project’s purpose and expected benefit to nursing home residents.",
-        "evidence_quote": "Please provide specific information regarding the intent and the benefit that implementing this project is expected to have on nursing home residents."
+        "evidence_quote": "Please provide specific information regarding the intent and the benefit that implementing this project is expected to have on nursing home residents.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Describe the need and set clear, realistic goals aligned with the project purpose.",
-        "evidence_quote": "Describe the problem, gap, or the nursing home need that this project is aiming to address B. Describe clear, realistic project goals that align with the overall purpose of the initiative."
+        "evidence_quote": "Describe the problem, gap, or the nursing home need that this project is aiming to address B. Describe clear, realistic project goals that align with the overall purpose of the initiative.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Define measurable objectives aligned with outcomes and achievable on schedule, including targets, methods, metrics and resident impact.",
-        "evidence_quote": "Describe specific, measurable objectives that outline the actions the applicant will take to achieve the stated goal. Each objective should, minimally include the target, method, and metric used to measure success, and demonstrate a direct impact on resident care or quality of life. Objectives must be achievable within the project timeline and aligned with the intended outcomes."
+        "evidence_quote": "Describe specific, measurable objectives that outline the actions the applicant will take to achieve the stated goal. Each objective should, minimally include the target, method, and metric used to measure success, and demonstrate a direct impact on resident care or quality of life. Objectives must be achievable within the project timeline and aligned with the intended outcomes.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Describe the implementation plan and timeline.",
-        "evidence_quote": "Describe the plan to implement the project, including implementation timeline."
+        "evidence_quote": "Describe the plan to implement the project, including implementation timeline.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "List physical project deliverables.",
-        "evidence_quote": "List any physical items that will be deliverables as a result of funding this project (e.g., training materials, project evaluation report)."
+        "evidence_quote": "List any physical items that will be deliverables as a result of funding this project (e.g., training materials, project evaluation report).",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Complete the handbook checklist and confirm all applicable documents, including prior CMP project results, are attached.",
-        "evidence_quote": "Please confirm that the following documents are included with the application submission materials. To ensure your Application meets all requirements for successful submission and review by the State Agency and the CMS CMPRP Team, be sure to reference and complete the “Application Submission Checklist” provided in the handbook. All attachments must be clearly labeled and cross-referenced to the appropriate sections of the application. Participating Nursing Homes’ Letters of Support Application Budget Spreadsheet (Excel) List of Participating Nursing Homes (included in the budget spreadsheet) Project Results for Previously CMP-Funded Projects (if applicable)"
+        "evidence_quote": "Please confirm that the following documents are included with the application submission materials. To ensure your Application meets all requirements for successful submission and review by the State Agency and the CMS CMPRP Team, be sure to reference and complete the “Application Submission Checklist” provided in the handbook. All attachments must be clearly labeled and cross-referenced to the appropriate sections of the application. Participating Nursing Homes’ Letters of Support Application Budget Spreadsheet (Excel) List of Participating Nursing Homes (included in the budget spreadsheet) Project Results for Previously CMP-Funded Projects (if applicable)",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Identify other attachments by name, application section and relevance.",
-        "evidence_quote": "Other Accompanying Documents (if applicable) Please specify the document name, the associated section, and its relevance below."
+        "evidence_quote": "Other Accompanying Documents (if applicable) Please specify the document name, the associated section, and its relevance below.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Record signature and submission dates, including any CMS resubmissions.",
-        "evidence_quote": "Date of Signature (mm-dd-yyyy) Date of Application Submission to the State Agency (mm-dd-yyyy) Date of Application Submission to CMS CMPRP Team (mm-dd-yyyy) Date(s) of Application Resubmission to the CMS CMPRP Team (if applicable)"
+        "evidence_quote": "Date of Signature (mm-dd-yyyy) Date of Application Submission to the State Agency (mm-dd-yyyy) Date of Application Submission to CMS CMPRP Team (mm-dd-yyyy) Date(s) of Application Resubmission to the CMS CMPRP Team (if applicable)",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Submit the application to CMS within six months of the submission signature.",
-        "evidence_quote": "The application must be submitted to the CMS CMPRP Team no later than six (6) months from the date of the submission signature."
+        "evidence_quote": "The application must be submitted to the CMS CMPRP Team no later than six (6) months from the date of the submission signature.",
+        "opportunity_index": 0
       },
       {
         "kind": "budget_rule",
         "requirement": "Training projects are capped at $6,000 per nursing home per year, up to $18,000 for three years.",
-        "evidence_quote": "Training to Improve Quality of Care • Training topics include, but are not limited to: o Alzheimer’s Disease and Dementia, o Wound Care, o Patient Safety, o Trauma Centered Care, o Pain Management, o Cultural Sensitivity, o Culture Change o Person-Centered Care o Safe Medication Management o Oral Health o Non-Pharmaceutical Solutions o Falls Education 8/24/26 RFA 3 • Maximum Project Funding Per Nursing Home Per Year -$6,000, (max of $18,000 for a three-year project)"
+        "evidence_quote": "Training to Improve Quality of Care • Training topics include, but are not limited to: o Alzheimer’s Disease and Dementia, o Wound Care, o Patient Safety, o Trauma Centered Care, o Pain Management, o Cultural Sensitivity, o Culture Change o Person-Centered Care o Safe Medication Management o Oral Health o Non-Pharmaceutical Solutions o Falls Education 8/24/26 RFA 3 • Maximum Project Funding Per Nursing Home Per Year -$6,000, (max of $18,000 for a three-year project)",
+        "opportunity_index": 0
       },
       {
         "kind": "budget_rule",
         "requirement": "Quality of life activities are capped at $6,000 per nursing home per year for each topic, up to $18,000 for three years.",
-        "evidence_quote": "Activities to Improve Quality of Life • CMP funds can be used for projects to foster social interaction, movement, and minimize loneliness. Projects include, but are not limited to: o Horticulture/Gardening o Music Therapy o Animal Therapy Including Robotic Pets o Activities and games fostering movement and function- This may include activities (e.g., Tai Chi), group games (e.g., bingo with movement components), or technology-assisted games (e.g., Nintendo Wii movement games). o Reading and Memory Interventions o Crafting • Maximum Project Funding Per Nursing Home Per Year for each topic -$6,000, (max of $18,000 for a three-year project)"
+        "evidence_quote": "Activities to Improve Quality of Life • CMP funds can be used for projects to foster social interaction, movement, and minimize loneliness. Projects include, but are not limited to: o Horticulture/Gardening o Music Therapy o Animal Therapy Including Robotic Pets o Activities and games fostering movement and function- This may include activities (e.g., Tai Chi), group games (e.g., bingo with movement components), or technology-assisted games (e.g., Nintendo Wii movement games). o Reading and Memory Interventions o Crafting • Maximum Project Funding Per Nursing Home Per Year for each topic -$6,000, (max of $18,000 for a three-year project)",
+        "opportunity_index": 0
       },
       {
         "kind": "budget_rule",
         "requirement": "Resident or family council projects are capped at $6,000 per nursing home, one time.",
-        "evidence_quote": "Resident or Family Councils • CMP funds may be used for projects by not-for-profit resident advocacy organizations that: Assist in the development of new independent family councils; • Assist resident and family councils in effective advocacy on their family member’s behalf; • Develop materials and training sessions for resident and family councils on state implementation of new federal or state legislation. • Maximum project funding per nursing home-$6,000 (one-time funding)"
+        "evidence_quote": "Resident or Family Councils • CMP funds may be used for projects by not-for-profit resident advocacy organizations that: Assist in the development of new independent family councils; • Assist resident and family councils in effective advocacy on their family member’s behalf; • Develop materials and training sessions for resident and family councils on state implementation of new federal or state legislation. • Maximum project funding per nursing home-$6,000 (one-time funding)",
+        "opportunity_index": 0
       },
       {
         "kind": "budget_rule",
         "requirement": "Consumer information projects are capped at $6,000 per nursing home, one time.",
-        "evidence_quote": "Consumer Information • CMP funds may be used to develop and disseminate information that is directly useful to nursing home residents and their families in becoming knowledgeable about their rights, nursing home care processes, and other information useful to a resident. o For example, developing educational materials (e.g., flyers, brochures, booklets, web-based materials, etc.) to promote awareness of the unnecessary use of psychotropic medications, facility requirements or residents’ rights related to discharge, advance care planning, etc. • Maximum project funding per nursing home-$6,000 (one-time funding)"
+        "evidence_quote": "Consumer Information • CMP funds may be used to develop and disseminate information that is directly useful to nursing home residents and their families in becoming knowledgeable about their rights, nursing home care processes, and other information useful to a resident. o For example, developing educational materials (e.g., flyers, brochures, booklets, web-based materials, etc.) to promote awareness of the unnecessary use of psychotropic medications, facility requirements or residents’ rights related to discharge, advance care planning, etc. • Maximum project funding per nursing home-$6,000 (one-time funding)",
+        "opportunity_index": 0
       },
       {
         "kind": "eligibility",
         "requirement": "This funding cycle is for training to improve quality of care or activities to improve quality of life.",
-        "evidence_quote": "For this funding cycle, successful applicants should submit applications related to training to improve quality of care or activities to improve quality of life."
+        "evidence_quote": "For this funding cycle, successful applicants should submit applications related to training to improve quality of care or activities to improve quality of life.",
+        "opportunity_index": 0
       },
       {
         "kind": "allowable_use",
         "requirement": "Fund training on listed quality of care topics.",
-        "evidence_quote": "Training topics include, but are not limited to: o Alzheimer’s Disease and Dementia, o Wound Care, o Patient Safety, o Trauma Centered Care, o Pain Management, o Cultural Sensitivity, o Culture Change o Person-Centered Care o Safe Medication Management o Oral Health o Non-Pharmaceutical Solutions o Falls Education"
+        "evidence_quote": "Training topics include, but are not limited to: o Alzheimer’s Disease and Dementia, o Wound Care, o Patient Safety, o Trauma Centered Care, o Pain Management, o Cultural Sensitivity, o Culture Change o Person-Centered Care o Safe Medication Management o Oral Health o Non-Pharmaceutical Solutions o Falls Education",
+        "opportunity_index": 0
       },
       {
         "kind": "allowable_use",
         "requirement": "Fund projects that foster social interaction and movement and reduce loneliness.",
-        "evidence_quote": "CMP funds can be used for projects to foster social interaction, movement, and minimize loneliness."
+        "evidence_quote": "CMP funds can be used for projects to foster social interaction, movement, and minimize loneliness.",
+        "opportunity_index": 0
       },
       {
         "kind": "allowable_use",
         "requirement": "Fund not-for-profit resident advocacy organizations that develop and support resident and family councils.",
-        "evidence_quote": "CMP funds may be used for projects by not-for-profit resident advocacy organizations that: Assist in the development of new independent family councils; • Assist resident and family councils in effective advocacy on their family member’s behalf; • Develop materials and training sessions for resident and family councils on state implementation of new federal or state legislation."
+        "evidence_quote": "CMP funds may be used for projects by not-for-profit resident advocacy organizations that: Assist in the development of new independent family councils; • Assist resident and family councils in effective advocacy on their family member’s behalf; • Develop materials and training sessions for resident and family councils on state implementation of new federal or state legislation.",
+        "opportunity_index": 0
       },
       {
         "kind": "allowable_use",
         "requirement": "Develop and share information that helps residents and families understand rights and care processes.",
-        "evidence_quote": "CMP funds may be used to develop and disseminate information that is directly useful to nursing home residents and their families in becoming knowledgeable about their rights, nursing home care processes, and other information useful to a resident."
+        "evidence_quote": "CMP funds may be used to develop and disseminate information that is directly useful to nursing home residents and their families in becoming knowledgeable about their rights, nursing home care processes, and other information useful to a resident.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Submit only one proposal per RFA.",
-        "evidence_quote": "An applicant can submit only one proposal per Request For Application (RFA) opportunity."
+        "evidence_quote": "An applicant can submit only one proposal per Request For Application (RFA) opportunity.",
+        "opportunity_index": 0
       },
       {
         "kind": "other",
         "requirement": "The project period may not exceed 36 months.",
-        "evidence_quote": "The project period for each grant may not extend beyond 36 months."
+        "evidence_quote": "The project period for each grant may not extend beyond 36 months.",
+        "opportunity_index": 0
       },
       {
         "kind": "eligibility",
         "requirement": "Show financial stability, evidence-based practices and measurable results.",
-        "evidence_quote": "Applicants must demonstrate evidence of financial stability, utilize evidence-based practices, and show measurable results in their project."
+        "evidence_quote": "Applicants must demonstrate evidence of financial stability, utilize evidence-based practices, and show measurable results in their project.",
+        "opportunity_index": 0
       },
       {
         "kind": "required_document",
         "requirement": "Support letters must include the facility letterhead, CMS certification number, project title, time frame, budget cap acknowledgement, project commitment and authorized signature.",
-        "evidence_quote": "Each letter of support must include the following items: Required Element Description Letterhead Name of Facility, address, title phone number and email CMS Certification Number (CCN) The nursing home’s official CMS Certification number Project Title The exact title of the proposed project Time Frame Complete duration/timeline of the proposed project Budget Cap Acknowledgement Statement acknowledging that funding counts again the nursing home’s maximum cap/per category Project Commitment Statement acknowledging participation of the entire duration, understanding the review process Authorized Signature Must be signed by an individual authorized to commit the nursing home"
+        "evidence_quote": "Each letter of support must include the following items: Required Element Description Letterhead Name of Facility, address, title phone number and email CMS Certification Number (CCN) The nursing home’s official CMS Certification number Project Title The exact title of the proposed project Time Frame Complete duration/timeline of the proposed project Budget Cap Acknowledgement Statement acknowledging that funding counts again the nursing home’s maximum cap/per category Project Commitment Statement acknowledging participation of the entire duration, understanding the review process Authorized Signature Must be signed by an individual authorized to commit the nursing home",
+        "opportunity_index": 0
       },
       {
         "kind": "required_document",
         "requirement": "A corporate or chain support letter needs each participating facility administrator’s acknowledgement, signature and contact information.",
-        "evidence_quote": "CMS will accept a letter of support from a nursing home corporation or chain, provided that each participating nursing home facility acknowledges receipt through its Nursing Home Administrator. This includes the administrator’s signature and complete contact information."
+        "evidence_quote": "CMS will accept a letter of support from a nursing home corporation or chain, provided that each participating nursing home facility acknowledges receipt through its Nursing Home Administrator. This includes the administrator’s signature and complete contact information.",
+        "opportunity_index": 0
       },
       {
         "kind": "eligibility",
         "requirement": "Do not plan to recruit nursing homes after funding is granted.",
-        "evidence_quote": "Applications will not be approved if the applicant indicates plans to approach or recruit nursing homes after funding has been granted."
+        "evidence_quote": "Applications will not be approved if the applicant indicates plans to approach or recruit nursing homes after funding has been granted.",
+        "opportunity_index": 0
       },
       {
         "kind": "eligibility",
         "requirement": "Participating nursing homes must commit to the entire project.",
-        "evidence_quote": "Nursing homes cannot indicate specific years they would like to participate in the project; the applicant must ensure that they are committed to the entire duration of the project."
+        "evidence_quote": "Nursing homes cannot indicate specific years they would like to participate in the project; the applicant must ensure that they are committed to the entire duration of the project.",
+        "opportunity_index": 0
       },
       {
         "kind": "budget_rule",
         "requirement": "Spend funds only on activities approved by the state and CMS.",
-        "evidence_quote": "All awarded CMP funds must be spent in furtherance of the proposed program and may not be utilized for activities not approved by the State and CMS."
+        "evidence_quote": "All awarded CMP funds must be spent in furtherance of the proposed program and may not be utilized for activities not approved by the State and CMS.",
+        "opportunity_index": 0
       },
       {
         "kind": "unallowable_use",
         "requirement": "Do not pay for medical equipment, resident transportation, resident beds or telemedicine services.",
-        "evidence_quote": "For nursing home services or supplies that are already the responsibility of the nursing home (e.g. linen, food, staffing costs, medical equipment, resident transportation, resident beds, or telemedicine services)"
+        "evidence_quote": "For nursing home services or supplies that are already the responsibility of the nursing home (e.g. linen, food, staffing costs, medical equipment, resident transportation, resident beds, or telemedicine services)",
+        "opportunity_index": null
       },
       {
         "kind": "unallowable_use",
         "requirement": "Do not pay for refreshments.",
-        "evidence_quote": "For refreshments"
+        "evidence_quote": "For refreshments",
+        "opportunity_index": null
       },
       {
         "kind": "unallowable_use",
         "requirement": "Do not pay for incentives such as payments or gift cards.",
-        "evidence_quote": "For incentives (e.g., for attending training or completing a survey—this includes items such as payments or gift cards)"
+        "evidence_quote": "For incentives (e.g., for attending training or completing a survey—this includes items such as payments or gift cards)",
+        "opportunity_index": null
       },
       {
         "kind": "unallowable_use",
         "requirement": "Do not pay for palliative care services.",
-        "evidence_quote": "For Palliative Care Services"
+        "evidence_quote": "For Palliative Care Services",
+        "opportunity_index": null
       },
       {
         "kind": "unallowable_use",
         "requirement": "Do not pay for complex technology.",
-        "evidence_quote": "For complex technology"
+        "evidence_quote": "For complex technology",
+        "opportunity_index": null
       },
       {
         "kind": "unallowable_use",
         "requirement": "Do not pay for research projects.",
-        "evidence_quote": "For research projects"
+        "evidence_quote": "For research projects",
+        "opportunity_index": null
       },
       {
         "kind": "submission_rule",
         "requirement": "Submit the application and all attachments online by the deadline.",
-        "evidence_quote": "Please submit the completed application with all attachments by online submission via the CMP Proposal Submission link no later than the deadline specified in Section III, Schedule of Events in the form and detail specified in this RFA."
+        "evidence_quote": "Please submit the completed application with all attachments by online submission via the CMP Proposal Submission link no later than the deadline specified in Section III, Schedule of Events in the form and detail specified in this RFA.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Submit all questions about the RFA in writing through the online form.",
-        "evidence_quote": "All questions concerning this RFA must be submitted to https://stateoftennessee- cvlyz.formstack.com/forms/cmp_teleconference_questions in writing"
+        "evidence_quote": "All questions concerning this RFA must be submitted to https://stateoftennessee- cvlyz.formstack.com/forms/cmp_teleconference_questions in writing",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Incomplete applications and those with significant inconsistencies or inaccuracies are rejected.",
-        "evidence_quote": "Any application that is incomplete or contains significant inconsistencies or inaccuracies shall be rejected."
+        "evidence_quote": "Any application that is incomplete or contains significant inconsistencies or inaccuracies shall be rejected.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Tell the state in advance about any contract terms the applicant cannot accept.",
-        "evidence_quote": "each applicant review the entire Sample Contract with their legal counsel prior to submitting an application for a HFC Nursing Home CMP Program grant award and notify the State in advance if it cannot accept any terms or conditions"
+        "evidence_quote": "each applicant review the entire Sample Contract with their legal counsel prior to submitting an application for a HFC Nursing Home CMP Program grant award and notify the State in advance if it cannot accept any terms or conditions",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Submit the application by 2:00 p.m. Central Time on September 25, 2026.",
-        "evidence_quote": "EVENT Time (Central Time) Date (All dates are state business days) 1. RFA Issued August 24, 2026 2. Pre-response webinar 1:00 p.m. August 31, 2026 3. Written “Questions & Comments” Deadline 1:00 p.m. September 2, 2026 4. State Response to Written “Questions & Comments” September 8, 2026 5. Deadline for Applications 2:00 p.m. September 25, 2026"
+        "evidence_quote": "EVENT Time (Central Time) Date (All dates are state business days) 1. RFA Issued August 24, 2026 2. Pre-response webinar 1:00 p.m. August 31, 2026 3. Written “Questions & Comments” Deadline 1:00 p.m. September 2, 2026 4. State Response to Written “Questions & Comments” September 8, 2026 5. Deadline for Applications 2:00 p.m. September 25, 2026",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Submit written questions by 1:00 p.m. Central Time on September 2, 2026.",
-        "evidence_quote": "EVENT Time (Central Time) Date (All dates are state business days) 1. RFA Issued August 24, 2026 2. Pre-response webinar 1:00 p.m. August 31, 2026 3. Written “Questions & Comments” Deadline 1:00 p.m. September 2, 2026"
+        "evidence_quote": "EVENT Time (Central Time) Date (All dates are state business days) 1. RFA Issued August 24, 2026 2. Pre-response webinar 1:00 p.m. August 31, 2026 3. Written “Questions & Comments” Deadline 1:00 p.m. September 2, 2026",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "The online submission time alone determines when an application was received.",
-        "evidence_quote": "The clock-in time will be determined by the time of the online submission. No other clock or watch will have any bearing on the time of application receipt."
+        "evidence_quote": "The clock-in time will be determined by the time of the online submission. No other clock or watch will have any bearing on the time of application receipt.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Late documents are not accepted.",
-        "evidence_quote": "If documents are submitted late, they will be deemed to be late and cannot be accepted."
+        "evidence_quote": "If documents are submitted late, they will be deemed to be late and cannot be accepted.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "An application submitted after the deadline fails and is not evaluated.",
-        "evidence_quote": "If an application is submitted after the deadline, the application will fail and not move forward for evaluation."
+        "evidence_quote": "If an application is submitted after the deadline, the application will fail and not move forward for evaluation.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Applicants bear the risk of how they send an application or communication.",
-        "evidence_quote": "Each applicant shall assume the risk of the method of dispatching any communication or application to the State."
+        "evidence_quote": "Each applicant shall assume the risk of the method of dispatching any communication or application to the State.",
+        "opportunity_index": 0
       },
       {
         "kind": "required_document",
         "requirement": "Complete the CMS grant application, the RFA competitive requirements and the grant budget.",
-        "evidence_quote": "please complete the CMS Civil Monetary Penalty Grant Application, RFA competitive requirements, and grant budget."
+        "evidence_quote": "please complete the CMS Civil Monetary Penalty Grant Application, RFA competitive requirements, and grant budget.",
+        "opportunity_index": 0
       },
       {
         "kind": "allowable_use",
         "requirement": "Fund activities such as gardening, music and animal therapy, movement games, reading and memory interventions, and crafting.",
-        "evidence_quote": "Projects include, but are not limited to: o Horticulture/Gardening o Music Therapy o Animal Therapy Including Robotic Pets o Activities and games fostering movement and function- This may include activities (e.g., Tai Chi), group games (e.g., bingo with movement components), or technology-assisted games (e.g., Nintendo Wii movement games). o Reading and Memory Interventions o Crafting"
+        "evidence_quote": "Projects include, but are not limited to: o Horticulture/Gardening o Music Therapy o Animal Therapy Including Robotic Pets o Activities and games fostering movement and function- This may include activities (e.g., Tai Chi), group games (e.g., bingo with movement components), or technology-assisted games (e.g., Nintendo Wii movement games). o Reading and Memory Interventions o Crafting",
+        "opportunity_index": 0
       },
       {
         "kind": "unallowable_use",
         "requirement": "Do not pay to redesign a nursing home.",
-        "evidence_quote": "For capital improvements to a nursing home, or to build or redesign a nursing home"
+        "evidence_quote": "For capital improvements to a nursing home, or to build or redesign a nursing home",
+        "opportunity_index": null
       },
       {
         "kind": "other",
         "requirement": "Project approval depends on available funding.",
-        "evidence_quote": "Project approval will be based on available funding."
+        "evidence_quote": "Project approval will be based on available funding.",
+        "opportunity_index": 0
       },
       {
         "kind": "other",
         "requirement": "Organizational capabilities count for 10 points in scoring.",
-        "evidence_quote": "ORGANIZATIONAL CAPABILITIES (10 Points)"
+        "evidence_quote": "ORGANIZATIONAL CAPABILITIES (10 Points)",
+        "opportunity_index": 0
       },
       {
         "kind": "other",
         "requirement": "Expected outcomes count for 40 points in scoring.",
-        "evidence_quote": "EXPECTED OUTCOMES (40 Points)"
+        "evidence_quote": "EXPECTED OUTCOMES (40 Points)",
+        "opportunity_index": 0
       },
       {
         "kind": "other",
         "requirement": "Results measurement counts for 20 points in scoring.",
-        "evidence_quote": "RESULTS MEASUREMENT (20 Points)"
+        "evidence_quote": "RESULTS MEASUREMENT (20 Points)",
+        "opportunity_index": 0
       },
       {
         "kind": "other",
         "requirement": "Benefits to nursing home residents count for 20 points in scoring.",
-        "evidence_quote": "BENEFITS TO NURSING HOME RESIDENTS (20 Points)"
+        "evidence_quote": "BENEFITS TO NURSING HOME RESIDENTS (20 Points)",
+        "opportunity_index": 0
       },
       {
         "kind": "other",
         "requirement": "Funding counts for 10 points in scoring.",
-        "evidence_quote": "FUNDING (10 Points)"
+        "evidence_quote": "FUNDING (10 Points)",
+        "opportunity_index": 0
       },
       {
         "kind": "other",
         "requirement": "Proposals must meet the minimum scoring threshold to reach state review.",
-        "evidence_quote": "Proposals meeting the minimum threshold in tier-2 will be reviewed by Health Facilities Commission Nursing Home CMP Program."
+        "evidence_quote": "Proposals meeting the minimum threshold in tier-2 will be reviewed by Health Facilities Commission Nursing Home CMP Program.",
+        "opportunity_index": 0
       },
       {
         "kind": "other",
         "requirement": "CMS makes the final decision to approve or deny a proposal.",
-        "evidence_quote": "CMS will review proposals and determine final approval or denial."
+        "evidence_quote": "CMS will review proposals and determine final approval or denial.",
+        "opportunity_index": 0
       },
       {
         "kind": "other",
         "requirement": "A CMS denial cannot be appealed.",
-        "evidence_quote": "If CMS denies an application, there is no appeal process."
+        "evidence_quote": "If CMS denies an application, there is no appeal process.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Review the entire sample contract with legal counsel before applying.",
-        "evidence_quote": "It is imperative that each applicant review the entire Sample Contract with their legal counsel prior to submitting an application"
+        "evidence_quote": "It is imperative that each applicant review the entire Sample Contract with their legal counsel prior to submitting an application",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "List any contract terms the organization cannot accept.",
-        "evidence_quote": "The HFC Nursing Home CMP Reinvestment Program grant award asks you to list any terms or conditions that your organization cannot accept."
+        "evidence_quote": "The HFC Nursing Home CMP Reinvestment Program grant award asks you to list any terms or conditions that your organization cannot accept.",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Taking exception to state contract language may lead to rejection.",
-        "evidence_quote": "Taking any exceptions to State contract language may result in the application being deemed non-responsive and rejected."
+        "evidence_quote": "Taking any exceptions to State contract language may result in the application being deemed non-responsive and rejected.",
+        "opportunity_index": 0
       },
       {
         "kind": "other",
         "requirement": "The grant contract needs approval by the State Central Procurement Office.",
-        "evidence_quote": "The grant contract is also subject to approval by the State Central Procurement Office"
+        "evidence_quote": "The grant contract is also subject to approval by the State Central Procurement Office",
+        "opportunity_index": 0
       },
       {
         "kind": "submission_rule",
         "requirement": "Later requests to change the contract are not considered.",
-        "evidence_quote": "Any later requests for contract changes will not be considered."
+        "evidence_quote": "Any later requests for contract changes will not be considered.",
+        "opportunity_index": 0
       }
     ],
     "state": {
@@ -531,51 +628,63 @@
     "evidence": [
       {
         "field": "administering_agency",
-        "quote": "Health Facilities Commission"
+        "quote": "Health Facilities Commission",
+        "opportunity_index": 0
       },
       {
         "field": "mailing_address",
-        "quote": "Andrew Jackson Building, 9th Floor 502 Deaderick Street Nashville, TN 37243"
+        "quote": "Andrew Jackson Building, 9th Floor 502 Deaderick Street Nashville, TN 37243",
+        "opportunity_index": null
       },
       {
         "field": "title",
-        "quote": "CMP Request for Application (RFA)"
+        "quote": "CMP Request for Application (RFA)",
+        "opportunity_index": 0
       },
       {
         "field": "application_contact",
-        "quote": "https://stateoftennessee-cvlyz.formstack.com/forms/cmp_application_submission"
+        "quote": "https://stateoftennessee-cvlyz.formstack.com/forms/cmp_application_submission",
+        "opportunity_index": 0
       },
       {
         "field": "eligible_applicants",
-        "quote": "Eligible applicants include but are not limited to licensed and Medicaid-certified nursing facilities, healthcare systems, state agencies, for-profit or non-profit organizations, provider associations, and universities."
+        "quote": "Eligible applicants include but are not limited to licensed and Medicaid-certified nursing facilities, healthcare systems, state agencies, for-profit or non-profit organizations, provider associations, and universities.",
+        "opportunity_index": 0
       },
       {
         "field": "application_method",
-        "quote": "CMP Application Submission: https://stateoftennessee-cvlyz.formstack.com/forms/cmp_application_submission"
+        "quote": "CMP Application Submission: https://stateoftennessee-cvlyz.formstack.com/forms/cmp_application_submission",
+        "opportunity_index": 0
       },
       {
         "field": "close_date",
-        "quote": "Application Deadline September 25, 2026"
+        "quote": "Application Deadline September 25, 2026",
+        "opportunity_index": 0
       },
       {
         "field": "title",
-        "quote": "Portable Fans and Portable Air Cleaners Application"
+        "quote": "Portable Fans and Portable Air Cleaners Application",
+        "opportunity_index": 1
       },
       {
         "field": "funding_min",
-        "quote": "A maximum use of $3,000 per facility including shipping costs may be requested."
+        "quote": "A maximum use of $3,000 per facility including shipping costs may be requested.",
+        "opportunity_index": 1
       },
       {
         "field": "funding_max",
-        "quote": "A maximum use of $3,000 per facility including shipping costs may be requested."
+        "quote": "A maximum use of $3,000 per facility including shipping costs may be requested.",
+        "opportunity_index": 1
       },
       {
         "field": "funding_basis",
-        "quote": "A maximum use of $3,000 per facility including shipping costs may be requested."
+        "quote": "A maximum use of $3,000 per facility including shipping costs may be requested.",
+        "opportunity_index": 1
       },
       {
         "field": "eligible_applicants",
-        "quote": "Federally certified nursing homes interested in this funding opportunity are asked to submit a competed CMP In-Person Visitation Aid Application"
+        "quote": "Federally certified nursing homes interested in this funding opportunity are asked to submit a competed CMP In-Person Visitation Aid Application",
+        "opportunity_index": 1
       }
     ],
     "federal_caps": []

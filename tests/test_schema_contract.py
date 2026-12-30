@@ -285,8 +285,11 @@ def llm_columns(dd_rows) -> list[str]:
 def test_schema_keys_equal_dd_llm_columns(dd_text, schema):
     dd = parse_dd(dd_text)
     for table in TABLES:
-        props = schema_props(schema, table)
-        assert set(props) == set(llm_columns(dd[table])), table
+        expected = set(llm_columns(dd[table]))
+        if table in ("requirements", "evidence"):
+            # Not a column: the build turns it into opportunity_id (#41).
+            expected.add("opportunity_index")
+        assert set(schema_props(schema, table)) == expected, table
 
 
 def test_all_llm_keys_required_and_objects_closed(schema):

@@ -139,12 +139,27 @@ def test_nullable_fields_accept_null_everywhere():
         lambda d: d["opportunities"][0].update(eligible_applicants="nonprofit"),
         lambda d: d["state"].update(name="Jane Doe"),
         lambda d: d["state"].pop("contact_email"),
+        lambda d: d["requirements"][0].pop("opportunity_index"),
+        lambda d: d["evidence"][0].pop("opportunity_index"),
+        lambda d: d["requirements"][0].update(opportunity_index=-1),
+        lambda d: d["evidence"][0].update(opportunity_index=-1),
+        lambda d: d["requirements"][0].update(opportunity_index="0"),
+        lambda d: d["evidence"][0].update(opportunity_index=0.5),
+        lambda d: d["evidence"][0].update(opportunity_index=True),
     ],
 )
 def test_more_invalid_cases(mutate):
     doc = copy.deepcopy(load("valid_page.json"))
     mutate(doc)
     assert errors(doc)
+
+
+@pytest.mark.parametrize("key", ["requirements", "evidence"])
+@pytest.mark.parametrize("index", [0, 1, None])
+def test_opportunity_index_is_a_position_or_null(key, index):
+    doc = load("valid_page.json")
+    doc[key][0]["opportunity_index"] = index
+    assert errors(doc) == []
 
 
 def test_federal_caps_negative_and_float_months_rejected():
