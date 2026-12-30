@@ -24,8 +24,8 @@ Handbook scope: federal rules, plus the statement on p17 "Each state manages its
 | `government_agency` | SUPPORTED | "State Agencies, Government Entities: State Agency (SA), State/Local/Tribal Governments" |
 | `nonprofit` | UNSUPPORTED | Not an applicant category. p14 only has an application field "Organization Status (Profit vs Non-Profit)". |
 | `other` | UNSUPPORTED | Catch-all; no handbook counterpart. Keep. |
-| (missing) industry association | GAP | p4 lists "Industry Associations: State Healthcare and Provider Association"; no value fits except `other`. |
-| (missing) commercial vendor | GAP | p4 lists "Commercial Vendors" as an eligible type; no value fits except `other`. |
+| `industry_association` | SUPPORTED | "Industry Associations: State Healthcare and Provider Association" |
+| `commercial_vendor` | SUPPORTED | "Commercial Vendors" |
 
 ## `intake_type`
 

@@ -68,7 +68,7 @@ All rules in one long table, so "every state that requires letters of support" i
 |---|---|---|---|
 | `state_abb` | text | registry | Two-letter code. All 50 states + DC. |
 | `state_name` | text | registry | Full name. |
-| `has_public_page` | boolean | registry | False when the state has no public CMPRP page (e.g. ND applies by email). |
+| `has_public_page` | boolean | registry | False when the state has no public page with CMPRP information. A CMPRP section on a wider page counts as public. |
 | `program_page_url` | text | registry | Main program page. |
 | `agency` | text | LLM | Agency that runs the program, as named on its page. |
 | `contact_email` | text | LLM | The agency's public program mailbox, e.g. a CMP or licensing office address. |
@@ -104,7 +104,7 @@ All rules in one long table, so "every state that requires letters of support" i
 
 ## Vocabularies (draft, confirm against the CMS handbook)
 
-- `eligible_applicants`: `nursing_facility`, `resident_or_family_council`, `ombudsman_program`, `nonprofit`, `academic_institution`, `qio`, `government_agency`, `other`
+- `eligible_applicants`: `nursing_facility`, `resident_or_family_council`, `ombudsman_program`, `nonprofit`, `academic_institution`, `qio`, `government_agency`, `industry_association`, `commercial_vendor`, `other`
 - `intake_type`: `rolling`, `annual_cycle`, `recurring_windows`, `one_time`
 - `kind`: `eligibility`, `allowable_use`, `unallowable_use`, `required_document`, `submission_rule`, `budget_rule`, `reporting`, `other`
 

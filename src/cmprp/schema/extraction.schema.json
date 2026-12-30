@@ -54,6 +54,8 @@
                 "academic_institution",
                 "qio",
                 "government_agency",
+                "industry_association",
+                "commercial_vendor",
                 "other"
               ]
             }
