@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/cmprp/state_file.schema.json",
+  "title": "CMPRP build input, one file per state",
+  "description": "US.json holds only state_abb and pages. Each extraction is checked against extraction.schema.json.",
+  "type": "object",
+  "required": ["state_abb", "pages"],
+  "properties": {
+    "state_abb": {"type": "string", "pattern": "^[A-Z]{2}$"},
+    "pages": {"type": "array", "items": {"$ref": "#/$defs/page"}}
+  },
+  "if": {"properties": {"state_abb": {"const": "US"}}},
+  "then": {
+    "additionalProperties": false,
+    "properties": {"state_abb": true, "pages": true}
+  },
+  "else": {
+    "additionalProperties": false,
+    "required": [
+      "state_name",
+      "has_public_page",
+      "program_page_url",
+      "fetch_status",
+      "last_checked",
+      "contact_verified"
+    ],
+    "properties": {
+      "state_abb": true,
+      "pages": true,
+      "state_name": {"$ref": "#/$defs/text"},
+      "has_public_page": {"type": "boolean"},
+      "program_page_url": {"type": ["string", "null"]},
+      "fetch_status": {"type": "string", "enum": ["ok", "failed", "no_public_page"]},
+      "last_checked": {"$ref": "#/$defs/date"},
+      "contact_verified": {"$ref": "#/$defs/date"}
+    }
+  },
+  "$defs": {
+    "text": {"type": "string", "pattern": "\\S"},
+    "date": {"type": ["string", "null"], "format": "date"},
+    "flags": {"type": "array", "items": {"type": "boolean"}},
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_url", "extracted_by", "extraction", "quote_verified"],
+      "properties": {
+        "source_url": {"$ref": "#/$defs/text"},
+        "extracted_by": {"$ref": "#/$defs/text"},
+        "extraction": {"type": "object"},
+        "quote_verified": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["requirements", "evidence"],
+          "properties": {
+            "requirements": {"$ref": "#/$defs/flags"},
+            "evidence": {"$ref": "#/$defs/flags"}
+          }
+        }
+      }
+    }
+  }
+}
