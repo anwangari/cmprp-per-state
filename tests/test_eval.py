@@ -3,12 +3,14 @@ import hashlib
 import json
 import re
 from html import unescape
+from io import BytesIO
 from pathlib import Path
 from urllib.parse import unquote
 
 import pytest
 from jsonschema import Draft202012Validator
-from pypdf import PdfReader
+from pypdf import PdfReader, PdfWriter
+from pypdf.generic import NameObject, StreamObject
 
 from cmprp.cli import main
 from cmprp.eval import quote_in_text, score_state
@@ -623,21 +625,47 @@ def test_fixture_privacy(st):
             pytest.fail(f"Review contacts and paths in {path.relative_to(STATES_DIR)}")
 
 
-def test_no_saved_text_has_meeting_access():
-    access = re.compile(
-        r"webex\.com|(?:passcode|access code|meeting (?:number|id)):?\s+(?!Meeting Link:)\S",
-        re.IGNORECASE,
+MEETING_ACCESS = re.compile(
+    r"webex\.com|(?:passcode|access code|meeting (?:number|id)):?\s+(?!Meeting Link:)\S",
+    re.IGNORECASE,
+)
+
+
+def pdf_contents(pdf: PdfReader) -> str:
+    """Visible text, object dictionaries, and decoded streams with split strings joined."""
+    parts = [p.extract_text() for p in pdf.pages]
+    for number in range(1, int(pdf.trailer["/Size"])):
+        obj = pdf.get_object(number)
+        parts.append(repr(obj))
+        if hasattr(obj, "get_data") and obj.get("/Subtype") != "/Image":
+            data = obj.get_data().decode("latin-1")
+            parts.append(data)
+            parts.append("".join(re.findall(r"\(((?:\\.|[^\\()])*)\)", data)))
+    return "\n".join(parts)
+
+
+def test_meeting_access_check_reads_split_pdf_strings():
+    writer = PdfWriter()
+    stream = StreamObject()
+    stream.set_data(b"BT [(example.we) -2 (bex.c) 4 (om)] TJ ET")
+    writer.add_blank_page(72, 72)[NameObject("/Contents")] = writer._add_object(
+        stream.flate_encode()
     )
-    assert access.search("Meeting passcode: example1")
-    assert access.search("https://example.webex.com/j.php")
+    body = BytesIO()
+    writer.write(body)
+    assert MEETING_ACCESS.search(pdf_contents(PdfReader(body)))
+
+
+def test_no_saved_file_has_meeting_access():
+    assert MEETING_ACCESS.search("Meeting passcode: example1")
     for path in STATES_DIR.rglob("*"):
-        if path.name in {"text.txt", "page.html", "rendered.html", "expected.json"}:
-            text = path.read_text()
-        elif path.suffix == ".pdf":
-            text = " ".join(p.extract_text() for p in PdfReader(path).pages)
-        else:
+        if not path.is_file():
             continue
-        if access.search(text):
+        if path.suffix == ".pdf":
+            text = pdf_contents(PdfReader(path))
+        else:
+            text = path.read_text().replace("Webinar passcode and join link", "")
+        if MEETING_ACCESS.search(text):
             pytest.fail(f"Meeting access details in {path.relative_to(STATES_DIR)}")
 
 
@@ -848,20 +876,108 @@ def test_real_refusals_and_unresolved_sources(tmp_path, capsys):
     assert not (STATES_DIR / "OH/sources").exists()
 
 
+# Each cap: topic heading, requirement sentence, and the closing words of its quote.
+TN_CAPS = {
+    "Training to Improve Quality of Care": (
+        (
+            "Training projects are capped at $6,000 per nursing home per year, "
+            "up to $18,000 for three years."
+        ),
+        (
+            "Maximum Project Funding Per Nursing Home Per Year -$6,000, "
+            "(max of $18,000 for a three-year project)"
+        ),
+    ),
+    "Activities to Improve Quality of Life": (
+        (
+            "Quality of life activities are capped at $6,000 per nursing home per year "
+            "for each topic, up to $18,000 for three years."
+        ),
+        (
+            "Maximum Project Funding Per Nursing Home Per Year for each topic -$6,000, "
+            "(max of $18,000 for a three-year project)"
+        ),
+    ),
+    "Resident or Family Councils": (
+        (
+            "Resident or family council projects are capped at $6,000 per nursing home, "
+            "one time."
+        ),
+        "Maximum project funding per nursing home-$6,000 (one-time funding)",
+    ),
+    "Consumer Information": (
+        "Consumer information projects are capped at $6,000 per nursing home, one time.",
+        "Maximum project funding per nursing home-$6,000 (one-time funding)",
+    ),
+}
+
+
+def check_tennessee_caps(exp, rfa):
+    caps = {
+        r["requirement"]: r["evidence_quote"]
+        for r in exp["requirements"]
+        if r["kind"] == "budget_rule" and "$6,000" in r["evidence_quote"]
+    }
+    assert set(caps) == {sentence for sentence, _ in TN_CAPS.values()}
+    for topic, (sentence, cap) in TN_CAPS.items():
+        quote = caps[sentence]
+        assert quote.startswith(f"{topic} •") and quote.endswith(cap)
+        assert quote in rfa
+        assert not any(f"{other} •" in quote for other in TN_CAPS if other != topic)
+
+
 def test_tennessee_rfa_caps():
     exp, _ = saved("TN")
     rfa = " ".join((STATES_DIR / "TN/sources/overview/text.txt").read_text().split())
     # Caps differ by topic (yearly, three-year, one-time), so no single maximum is right.
     assert exp["opportunities"][0]["funding_max"] is None
-    caps = [
-        r
-        for r in exp["requirements"]
-        if r["kind"] == "budget_rule" and "$6,000" in r["evidence_quote"]
-    ]
-    assert len(caps) == rfa.count("$6,000") == 4
-    assert sum("$18,000" in r["evidence_quote"] for r in caps) == 2
-    assert sum("one-time funding" in r["evidence_quote"] for r in caps) == 2
-    assert "Deadline for Applications 2:00 p.m. September 25, 2026" in rfa
+    check_tennessee_caps(exp, rfa)
+
+    def cap(doc, word):
+        return next(r for r in doc["requirements"] if r["requirement"].startswith(word))
+
+    swapped = copy.deepcopy(exp)
+    a, b = cap(swapped, "Training projects"), cap(swapped, "Quality of life")
+    a["evidence_quote"], b["evidence_quote"] = b["evidence_quote"], a["evidence_quote"]
+    amount = copy.deepcopy(exp)
+    rule = cap(amount, "Consumer information")
+    rule["requirement"] = rule["requirement"].replace("$6,000", "$5,000")
+    for broken in (swapped, amount):
+        with pytest.raises(AssertionError):
+            check_tennessee_caps(broken, rfa)
+
+
+def test_tennessee_deadlines():
+    exp, _ = saved("TN")
+    assert citations(exp, "close_date") == ["Application Deadline September 25, 2026"]
+    rules = {r["requirement"]: r["evidence_quote"] for r in exp["requirements"]}
+    for sentence, ending in {
+        "Submit the application by 2:00 p.m. Central Time on September 25, 2026.": (
+            "Deadline for Applications 2:00 p.m. September 25, 2026"
+        ),
+        "Submit written questions by 1:00 p.m. Central Time on September 2, 2026.": (
+            "Written “Questions & Comments” Deadline 1:00 p.m. September 2, 2026"
+        ),
+    }.items():
+        assert rules[sentence].startswith("EVENT Time (Central Time)")
+        assert rules[sentence].endswith(ending)
+
+
+@pytest.mark.parametrize(
+    ("kind", "word", "phrase"),
+    [
+        ("submission_rule", "significant", "significant inconsistencies"),
+        ("submission_rule", "online submission time", "No other clock or watch"),
+        ("submission_rule", "legal counsel", "with their legal counsel"),
+        ("submission_rule", "may lead to rejection", "non-responsive and rejected"),
+        ("submission_rule", "not considered", "Any later requests"),
+        ("other", "cannot be appealed", "no appeal process"),
+    ],
+)
+def test_tennessee_rfa_terms(kind, word, phrase):
+    exp, _ = saved("TN")
+    (rule,) = [r for r in exp["requirements"] if phrase in r["evidence_quote"]]
+    assert rule["kind"] == kind and word in rule["requirement"]
 
 
 @pytest.mark.parametrize("st", ["KY", "IN", "TN"])

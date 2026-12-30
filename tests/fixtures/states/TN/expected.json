@@ -273,22 +273,22 @@
       {
         "kind": "budget_rule",
         "requirement": "Training projects are capped at $6,000 per nursing home per year, up to $18,000 for three years.",
-        "evidence_quote": "Maximum Project Funding Per Nursing Home Per Year -$6,000, (max of $18,000 for a three-year project)."
+        "evidence_quote": "Training to Improve Quality of Care • Training topics include, but are not limited to: o Alzheimer’s Disease and Dementia, o Wound Care, o Patient Safety, o Trauma Centered Care, o Pain Management, o Cultural Sensitivity, o Culture Change o Person-Centered Care o Safe Medication Management o Oral Health o Non-Pharmaceutical Solutions o Falls Education 8/24/26 RFA 3 • Maximum Project Funding Per Nursing Home Per Year -$6,000, (max of $18,000 for a three-year project)"
       },
       {
         "kind": "budget_rule",
         "requirement": "Quality of life activities are capped at $6,000 per nursing home per year for each topic, up to $18,000 for three years.",
-        "evidence_quote": "Maximum Project Funding Per Nursing Home Per Year for each topic -$6,000, (max of $18,000 for a three-year project)"
+        "evidence_quote": "Activities to Improve Quality of Life • CMP funds can be used for projects to foster social interaction, movement, and minimize loneliness. Projects include, but are not limited to: o Horticulture/Gardening o Music Therapy o Animal Therapy Including Robotic Pets o Activities and games fostering movement and function- This may include activities (e.g., Tai Chi), group games (e.g., bingo with movement components), or technology-assisted games (e.g., Nintendo Wii movement games). o Reading and Memory Interventions o Crafting • Maximum Project Funding Per Nursing Home Per Year for each topic -$6,000, (max of $18,000 for a three-year project)"
       },
       {
         "kind": "budget_rule",
         "requirement": "Resident or family council projects are capped at $6,000 per nursing home, one time.",
-        "evidence_quote": "Develop materials and training sessions for resident and family councils on state implementation of new federal or state legislation. • Maximum project funding per nursing home-$6,000 (one-time funding)"
+        "evidence_quote": "Resident or Family Councils • CMP funds may be used for projects by not-for-profit resident advocacy organizations that: Assist in the development of new independent family councils; • Assist resident and family councils in effective advocacy on their family member’s behalf; • Develop materials and training sessions for resident and family councils on state implementation of new federal or state legislation. • Maximum project funding per nursing home-$6,000 (one-time funding)"
       },
       {
         "kind": "budget_rule",
         "requirement": "Consumer information projects are capped at $6,000 per nursing home, one time.",
-        "evidence_quote": "or residents’ rights related to discharge, advance care planning, etc. • Maximum project funding per nursing home-$6,000 (one-time funding)"
+        "evidence_quote": "Consumer Information • CMP funds may be used to develop and disseminate information that is directly useful to nursing home residents and their families in becoming knowledgeable about their rights, nursing home care processes, and other information useful to a resident. o For example, developing educational materials (e.g., flyers, brochures, booklets, web-based materials, etc.) to promote awareness of the unnecessary use of psychotropic medications, facility requirements or residents’ rights related to discharge, advance care planning, etc. • Maximum project funding per nursing home-$6,000 (one-time funding)"
       },
       {
         "kind": "eligibility",
@@ -392,18 +392,138 @@
       },
       {
         "kind": "submission_rule",
-        "requirement": "Submit questions in writing through the online form by the questions deadline.",
-        "evidence_quote": "All questions concerning this RFA must be submitted to https://stateoftennessee- cvlyz.formstack.com/forms/cmp_teleconference_questions in writing, on or before the deadline for Written Questions and Comments as detailed above in the Schedule of Events."
+        "requirement": "Submit all questions about the RFA in writing through the online form.",
+        "evidence_quote": "All questions concerning this RFA must be submitted to https://stateoftennessee- cvlyz.formstack.com/forms/cmp_teleconference_questions in writing"
       },
       {
         "kind": "submission_rule",
-        "requirement": "Incomplete, inconsistent or inaccurate applications are rejected.",
+        "requirement": "Incomplete applications and those with significant inconsistencies or inaccuracies are rejected.",
         "evidence_quote": "Any application that is incomplete or contains significant inconsistencies or inaccuracies shall be rejected."
       },
       {
         "kind": "submission_rule",
         "requirement": "Tell the state in advance about any contract terms the applicant cannot accept.",
-        "evidence_quote": "It is imperative that each applicant review the entire Sample Contract with their legal counsel prior to submitting an application for a HFC Nursing Home CMP Program grant award and notify the State in advance if it cannot accept any terms or conditions."
+        "evidence_quote": "notify the State in advance if it cannot accept any terms or conditions"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Submit the application by 2:00 p.m. Central Time on September 25, 2026.",
+        "evidence_quote": "EVENT Time (Central Time) Date (All dates are state business days) 1. RFA Issued August 24, 2026 2. Pre-response webinar 1:00 p.m. August 31, 2026 3. Written “Questions & Comments” Deadline 1:00 p.m. September 2, 2026 4. State Response to Written “Questions & Comments” September 8, 2026 5. Deadline for Applications 2:00 p.m. September 25, 2026"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Submit written questions by 1:00 p.m. Central Time on September 2, 2026.",
+        "evidence_quote": "EVENT Time (Central Time) Date (All dates are state business days) 1. RFA Issued August 24, 2026 2. Pre-response webinar 1:00 p.m. August 31, 2026 3. Written “Questions & Comments” Deadline 1:00 p.m. September 2, 2026"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "The online submission time alone determines when an application was received.",
+        "evidence_quote": "The clock-in time will be determined by the time of the online submission. No other clock or watch will have any bearing on the time of application receipt."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Late documents are not accepted.",
+        "evidence_quote": "If documents are submitted late, they will be deemed to be late and cannot be accepted."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "An application submitted after the deadline fails and is not evaluated.",
+        "evidence_quote": "If an application is submitted after the deadline, the application will fail and not move forward for evaluation."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Applicants bear the risk of how they send an application or communication.",
+        "evidence_quote": "Each applicant shall assume the risk of the method of dispatching any communication or application to the State."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Complete the CMS grant application, the RFA competitive requirements and the grant budget.",
+        "evidence_quote": "please complete the CMS Civil Monetary Penalty Grant Application, RFA competitive requirements, and grant budget."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Fund initiatives that improve care or quality of life for residents of Tennessee nursing homes.",
+        "evidence_quote": "This funding is intended to support initiatives that improve the quality of life and quality of care of residents living in Tennessee nursing homes."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Fund activities such as gardening, music and animal therapy, movement games, reading and memory interventions, and crafting.",
+        "evidence_quote": "Projects include, but are not limited to: o Horticulture/Gardening o Music Therapy o Animal Therapy Including Robotic Pets o Activities and games fostering movement and function- This may include activities (e.g., Tai Chi), group games (e.g., bingo with movement components), or technology-assisted games (e.g., Nintendo Wii movement games). o Reading and Memory Interventions o Crafting"
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "Do not pay to redesign a nursing home.",
+        "evidence_quote": "For capital improvements to a nursing home, or to build or redesign a nursing home"
+      },
+      {
+        "kind": "other",
+        "requirement": "Project approval depends on available funding.",
+        "evidence_quote": "Project approval will be based on available funding."
+      },
+      {
+        "kind": "other",
+        "requirement": "Organizational capabilities count for 10 points in scoring.",
+        "evidence_quote": "ORGANIZATIONAL CAPABILITIES (10 Points)"
+      },
+      {
+        "kind": "other",
+        "requirement": "Expected outcomes count for 40 points in scoring.",
+        "evidence_quote": "EXPECTED OUTCOMES (40 Points)"
+      },
+      {
+        "kind": "other",
+        "requirement": "Results measurement counts for 20 points in scoring.",
+        "evidence_quote": "RESULTS MEASUREMENT (20 Points)"
+      },
+      {
+        "kind": "other",
+        "requirement": "Benefits to nursing home residents count for 20 points in scoring.",
+        "evidence_quote": "BENEFITS TO NURSING HOME RESIDENTS (20 Points)"
+      },
+      {
+        "kind": "other",
+        "requirement": "Funding counts for 10 points in scoring.",
+        "evidence_quote": "FUNDING (10 Points)"
+      },
+      {
+        "kind": "other",
+        "requirement": "Proposals must meet the minimum scoring threshold to reach state review.",
+        "evidence_quote": "Proposals meeting the minimum threshold in tier-2 will be reviewed by Health Facilities Commission Nursing Home CMP Program."
+      },
+      {
+        "kind": "other",
+        "requirement": "CMS makes the final decision to approve or deny a proposal.",
+        "evidence_quote": "CMS will review proposals and determine final approval or denial."
+      },
+      {
+        "kind": "other",
+        "requirement": "A CMS denial cannot be appealed.",
+        "evidence_quote": "If CMS denies an application, there is no appeal process."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Review the entire sample contract with legal counsel before applying.",
+        "evidence_quote": "It is imperative that each applicant review the entire Sample Contract with their legal counsel prior to submitting an application"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "List any contract terms the organization cannot accept.",
+        "evidence_quote": "The HFC Nursing Home CMP Reinvestment Program grant award asks you to list any terms or conditions that your organization cannot accept."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Taking exception to state contract language may lead to rejection.",
+        "evidence_quote": "Taking any exceptions to State contract language may result in the application being deemed non-responsive and rejected."
+      },
+      {
+        "kind": "other",
+        "requirement": "The grant contract needs approval by the State Central Procurement Office.",
+        "evidence_quote": "The grant contract is also subject to approval by the State Central Procurement Office"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Later requests to change the contract are not considered.",
+        "evidence_quote": "Any later requests for contract changes will not be considered."
       }
     ],
     "state": {
