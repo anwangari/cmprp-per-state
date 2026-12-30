@@ -968,7 +968,11 @@ def test_tennessee_deadlines():
     [
         ("submission_rule", "significant", "significant inconsistencies"),
         ("submission_rule", "online submission time", "No other clock or watch"),
-        ("submission_rule", "legal counsel", "with their legal counsel"),
+        (
+            "submission_rule",
+            "legal counsel",
+            "It is imperative that each applicant review the entire Sample Contract with their legal counsel",
+        ),
         ("submission_rule", "may lead to rejection", "non-responsive and rejected"),
         ("submission_rule", "not considered", "Any later requests"),
         ("other", "cannot be appealed", "no appeal process"),
