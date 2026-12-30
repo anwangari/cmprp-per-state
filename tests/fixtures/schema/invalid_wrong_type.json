@@ -1,0 +1,54 @@
+{
+  "opportunities": [
+    {
+      "title": "Synthetic Quality Improvement Grant",
+      "administering_agency": "Example State Department of Health",
+      "eligible_applicants": [
+        "nursing_facility",
+        "nonprofit"
+      ],
+      "intake_type": "annual_cycle",
+      "funding_min": "$5,000",
+      "funding_max": 50000,
+      "funding_basis": "project",
+      "application_method": "email",
+      "application_contact": "cmp-grants@example.org"
+    },
+    {
+      "title": "Synthetic Resident Council Mini-Grant",
+      "administering_agency": null,
+      "eligible_applicants": null,
+      "intake_type": null,
+      "funding_min": null,
+      "funding_max": null,
+      "funding_basis": null,
+      "application_method": null,
+      "application_contact": null
+    }
+  ],
+  "requirements": [
+    {
+      "kind": "required_document",
+      "requirement": "Applicants must include a letter of support.",
+      "evidence_quote": "A letter of support is required with each application."
+    }
+  ],
+  "state": {
+    "agency": "Example State Department of Health",
+    "contact_email": "cmp-office@example.org",
+    "contact_phone": "555-0100",
+    "mailing_address": "1 Example Plaza, Exampleville, EX 00000",
+    "contact_page_url": "https://health.example.org/contact"
+  },
+  "evidence": [
+    {
+      "field": "funding_max",
+      "quote": "awards of up to $50,000"
+    },
+    {
+      "field": "application_contact",
+      "quote": "send applications to cmp-grants@example.org"
+    }
+  ],
+  "federal_caps": []
+}
