@@ -1,0 +1,842 @@
+"""Build stage: state files in, ten table files out. All data is synthetic."""
+
+import copy
+import csv
+import hashlib
+import json
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+import duckdb
+import pytest
+
+import cmprp.build as build_module
+from cmprp.cli import main
+from cmprp.schema import create_tables
+
+TABLES = ["opportunities", "requirements", "states", "federal_caps", "evidence"]
+FILES = sorted(f"{t}.{ext}" for t in TABLES for ext in ("csv", "parquet"))
+CONTACTS = ("contact_email", "contact_phone", "mailing_address", "contact_page_url")
+MODEL = "example/model-1"
+
+
+def opportunity(title="Example Grant", **over):
+    row = {
+        "title": title,
+        "administering_agency": "Example Agency",
+        "eligible_applicants": ["nursing_facility", "nonprofit"],
+        "intake_type": "rolling",
+        "funding_min": 0,
+        "funding_max": 50000,
+        "funding_basis": "project",
+        "application_method": "email",
+        "application_contact": "grants@example.org",
+    }
+    return row | over
+
+
+def rule(text="Include a budget.", kind="budget_rule", quote="a budget is required"):
+    return {"kind": kind, "requirement": text, "evidence_quote": quote}
+
+
+def quote(field="funding_max", text="up to $50,000"):
+    return {"field": field, "quote": text}
+
+
+def page(n=1, opps=(), rules=(), quotes=(), caps=(), verified=None, **state):
+    return {
+        "source_url": f"https://example.org/page{n}",
+        "extracted_by": MODEL,
+        "extraction": {
+            "opportunities": list(opps),
+            "requirements": list(rules),
+            "state": dict.fromkeys(("agency", *CONTACTS)) | state,
+            "evidence": list(quotes),
+            "federal_caps": list(caps),
+        },
+        "quote_verified": verified,
+    }
+
+
+def state(*pages, abb="KY", **over):
+    record = {
+        "state_abb": abb,
+        "state_name": f"State {abb}",
+        "has_public_page": True,
+        "program_page_url": "https://example.org/program",
+        "fetch_status": "ok",
+        "last_checked": "2026-01-05",
+        "contact_verified": None,
+        "pages": list(pages),
+    }
+    return record | over
+
+
+def cap(category="Example category", **over):
+    row = {
+        "category": category,
+        "cap_per_facility_per_year": 5000,
+        "multi_year_max": None,
+        "max_duration_months": 36,
+    }
+    return row | over
+
+
+def federal(*pages):
+    return {"state_abb": "US", "pages": list(pages)}
+
+
+class Runner:
+    def __init__(self, root: Path, capsys) -> None:
+        self.input = root / "in"
+        self.output = root / "work" / "out"
+        self.capsys = capsys
+
+    def write(self, *records) -> None:
+        self.input.mkdir(exist_ok=True)
+        for record in records:
+            path = self.input / f"{record['state_abb']}.json"
+            path.write_text(json.dumps(record), encoding="utf-8")
+
+    def run(self) -> tuple[int, str, str]:
+        code = main(["build", "--input", str(self.input), "--output", str(self.output)])
+        captured = self.capsys.readouterr()
+        return code, captured.out, captured.err
+
+    def ok(self, *records) -> dict:
+        self.write(*records)
+        code, out, err = self.run()
+        assert (code, err) == (0, "")
+        return json.loads(out)
+
+    def fails(self, *records) -> dict:
+        self.write(*records)
+        code, out, err = self.run()
+        assert (code, out) == (1, "")
+        assert not self.output.exists()
+        assert err.count("\n") == 1
+        error = json.loads(err)
+        assert set(error) == {"error", "file", "location"}
+        return error
+
+    def rows(self, table: str) -> list[dict]:
+        rel = duckdb.connect().read_parquet(str(self.output / f"{table}.parquet"))
+        return [dict(zip(rel.columns, r, strict=True)) for r in rel.fetchall()]
+
+    def csv(self, table: str) -> list[dict]:
+        with (self.output / f"{table}.csv").open(encoding="utf-8", newline="") as f:
+            return list(csv.DictReader(f))
+
+
+@pytest.fixture
+def runner(tmp_path, capsys) -> Runner:
+    return Runner(tmp_path, capsys)
+
+
+def sha16(*parts: str) -> str:
+    return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()[:16]
+
+
+# Rows
+
+
+def test_one_states_row_per_state_file_and_none_for_us(runner):
+    runner.ok(
+        state(page(opps=[opportunity()])),
+        state(page(), abb="TN"),
+        federal(page(caps=[cap()], rules=[rule()])),
+    )
+    rows = runner.rows("states")
+    assert [(r["state_abb"], r["opportunity_count"]) for r in rows] == [
+        ("KY", 1),
+        ("TN", 0),
+    ]
+    assert rows[0]["state_name"] == "State KY"
+    assert rows[0]["has_public_page"] is True
+    assert rows[0]["program_page_url"] == "https://example.org/program"
+
+
+def test_agency_and_contacts_come_from_first_page_that_has_them(runner):
+    runner.ok(
+        state(
+            page(1, contact_email=" "),
+            page(2, contact_phone="555-0100"),
+            page(3, agency="Example Agency", contact_email="office@example.org"),
+            page(4, agency="Other Agency"),
+        )
+    )
+    (row,) = runner.rows("states")
+    assert row["agency"] == "Example Agency"
+    assert row["contact_phone"] == "555-0100"
+    assert row["contact_email"] is None
+    assert row["contact_source_url"] == "https://example.org/page2"
+
+
+def test_no_contact_means_no_contact_source(runner):
+    runner.ok(state(page(agency="Example Agency")))
+    (row,) = runner.rows("states")
+    assert all(row[c] is None for c in (*CONTACTS, "contact_source_url"))
+
+
+def test_opportunity_columns_come_from_its_page_and_state(runner):
+    second = page(2, opps=[opportunity("B")])
+    second["extracted_by"] = "example/model-2"
+    runner.ok(state(page(1, opps=[opportunity("A")]), second))
+    rows = {r["title"]: r for r in runner.rows("opportunities")}
+    assert rows["A"]["source_url"] == "https://example.org/page1"
+    assert rows["A"]["extracted_by"] == MODEL
+    assert rows["B"]["source_url"] == "https://example.org/page2"
+    assert rows["B"]["extracted_by"] == "example/model-2"
+    assert rows["B"]["last_checked"] == date(2026, 1, 5)
+    assert rows["B"]["state_name"] == "State KY"
+    for column, value in opportunity("A").items():
+        assert rows["A"][column] == value
+
+
+def test_funding_source_only_when_maximum_is_stated(runner):
+    opps = [
+        opportunity("A"),
+        opportunity("B", funding_max=None),
+        opportunity("C", funding_max=0),
+    ]
+    runner.ok(state(page(opps=opps)))
+    got = {r["title"]: r["funding_source"] for r in runner.rows("opportunities")}
+    assert got == {"A": "state_stated", "B": None, "C": "state_stated"}
+
+
+def test_requirement_scope_and_exact_repeat_kept_once(runner):
+    first = page(1, rules=[rule(quote="first")])
+    repeat = page(2, rules=[rule(quote="second"), rule("Another rule.")])
+    summary = runner.ok(state(first, repeat), federal(page(9, rules=[rule()])))
+    rows = runner.rows("requirements")
+    assert len(rows) == 3
+    kept = [r for r in rows if r["state_abb"] == "KY" and "budget" in r["requirement"]]
+    assert [(r["scope"], r["evidence_quote"], r["source_url"]) for r in kept] == [
+        ("state", "first", "https://example.org/page1")
+    ]
+    us = [r for r in rows if r["state_abb"] == "US"]
+    assert [(r["scope"], r["opportunity_id"]) for r in us] == [("federal", None)]
+    assert summary["repeated_requirements"] == {"KY": 1}
+
+
+def test_blanks_become_null_and_zero_stays_zero(runner):
+    opp = opportunity(
+        administering_agency="", eligible_applicants=[], application_contact=" \n"
+    )
+    runner.ok(state(page(opps=[opp], agency=""), program_page_url=""))
+    (row,) = runner.rows("opportunities")
+    assert row["administering_agency"] is None
+    assert row["eligible_applicants"] is None
+    assert row["application_contact"] is None
+    assert row["funding_min"] == 0
+    (st,) = runner.rows("states")
+    assert st["agency"] is None and st["program_page_url"] is None
+
+
+def test_quote_verified_follows_the_input_order(runner):
+    first = {"requirements": [True, False], "evidence": [True, False, False]}
+    second = {"requirements": [False, True], "evidence": [False, True]}
+    pages = [
+        page(
+            n,
+            rules=[rule(f"{n}-{i}") for i in range(len(flags["requirements"]))],
+            quotes=[quote(text=f"{n}-{i}") for i in range(len(flags["evidence"]))],
+            verified=flags,
+        )
+        for n, flags in ((1, first), (2, second))
+    ]
+    runner.ok(state(*pages))
+    for table, column in (("requirements", "requirement"), ("evidence", "quote")):
+        got = {r[column]: r["quote_verified"] for r in runner.rows(table)}
+        assert got == {
+            f"{n}-{i}": flag
+            for n, flags in ((1, first), (2, second))
+            for i, flag in enumerate(flags[table])
+        }
+
+
+# Attaching
+
+
+def test_single_opportunity_owns_rows_from_every_page(runner):
+    summary = runner.ok(
+        state(
+            page(1, rules=[rule()], quotes=[quote()]),
+            page(2, opps=[opportunity()]),
+        )
+    )
+    (opp,) = runner.rows("opportunities")
+    for table in ("requirements", "evidence"):
+        assert [r["opportunity_id"] for r in runner.rows(table)] == [
+            opp["opportunity_id"]
+        ]
+    assert summary["unattached"] == {}
+
+
+@pytest.mark.parametrize("titles", [[], ["A", "B"]])
+def test_none_or_many_opportunities_leave_rows_unattached(runner, titles):
+    summary = runner.ok(
+        state(
+            page(
+                opps=[opportunity(t) for t in titles],
+                rules=[rule("Rule for A.")],
+                quotes=[quote(), quote("contact_email", "office@example.org")],
+            )
+        )
+    )
+    rows = runner.rows("requirements") + runner.rows("evidence")
+    assert len(rows) == 3
+    assert all(r["opportunity_id"] is None for r in rows)
+    assert summary["unattached"] == {"KY": 2}
+
+
+def test_contact_evidence_is_never_attached(runner):
+    quotes = [quote(field, "x") for field in CONTACTS]
+    summary = runner.ok(state(page(opps=[opportunity()], quotes=quotes)))
+    assert [r["opportunity_id"] for r in runner.rows("evidence")] == [None] * 4
+    assert summary["unattached"] == {}
+
+
+# IDs
+
+
+def test_opportunity_id_ignores_case_width_and_whitespace(runner):
+    runner.ok(
+        state(page(opps=[opportunity("  Ｅxample\u00a0 GRANT\n")])),
+        state(page(opps=[opportunity("Example Grant")]), abb="TN"),
+    )
+    got = {r["state_abb"]: r["opportunity_id"] for r in runner.rows("opportunities")}
+    assert got == {
+        "KY": sha16("KY", "example grant"),
+        "TN": sha16("TN", "example grant"),
+    }
+
+
+def test_requirement_id_uses_opportunity_or_state(runner):
+    runner.ok(
+        state(page(opps=[opportunity("G")], rules=[rule()])),
+        state(page(rules=[rule()]), abb="TN"),
+        federal(page(rules=[rule()])),
+    )
+    got = {r["state_abb"]: r["requirement_id"] for r in runner.rows("requirements")}
+    tail = ("budget_rule", "Include a budget.")
+    assert got == {
+        "KY": sha16(sha16("KY", "g"), *tail),
+        "TN": sha16("TN", *tail),
+        "US": sha16("US", *tail),
+    }
+
+
+# Null until a later issue
+
+
+def test_later_columns_are_null(runner):
+    runner.ok(
+        state(
+            page(
+                opps=[opportunity(funding_max=None)],
+                rules=[rule()],
+                quotes=[quote()],
+            )
+        )
+    )
+    (opp,) = runner.rows("opportunities")
+    for column in (
+        "open_date",
+        "close_date",
+        "open_date_basis",
+        "close_date_basis",
+        "status",
+        "first_seen",
+        "last_changed",
+        "review_status",
+        "funding_max",
+        "funding_source",
+    ):
+        assert opp[column] is None, column
+    (st,) = runner.rows("states")
+    assert st["open_count"] is None
+    assert st["contact_verified"] is None
+    assert runner.rows("requirements")[0]["quote_verified"] is None
+    assert runner.rows("evidence")[0]["quote_verified"] is None
+
+
+def test_contact_verified_is_copied(runner):
+    runner.ok(state(page(contact_phone="555-0100"), contact_verified="2026-01-04"))
+    assert runner.rows("states")[0]["contact_verified"] == date(2026, 1, 4)
+
+
+# Awkward cases
+
+
+def test_no_public_page(runner):
+    runner.ok(
+        state(
+            has_public_page=False,
+            program_page_url=None,
+            fetch_status="no_public_page",
+            last_checked=None,
+        )
+    )
+    (row,) = runner.rows("states")
+    assert row["has_public_page"] is False
+    assert row["fetch_status"] == "no_public_page"
+    assert row["opportunity_count"] == 0
+    assert all(row[c] is None for c in (*CONTACTS, "contact_source_url"))
+
+
+def test_failed_fetch_keeps_earlier_rows(runner):
+    runner.ok(
+        state(
+            page(opps=[opportunity()], rules=[rule()], quotes=[quote()]),
+            fetch_status="failed",
+            last_checked="2025-12-01",
+        )
+    )
+    (row,) = runner.rows("states")
+    assert (row["fetch_status"], row["last_checked"]) == ("failed", date(2025, 12, 1))
+    (opp,) = runner.rows("opportunities")
+    assert opp["last_checked"] == date(2025, 12, 1)
+    assert len(runner.rows("requirements")) == len(runner.rows("evidence")) == 1
+
+
+def test_failed_fetch_without_earlier_pages(runner):
+    summary = runner.ok(state(fetch_status="failed", last_checked=None))
+    assert runner.rows("states")[0]["last_checked"] is None
+    assert summary["rows"] == dict.fromkeys(TABLES, 0) | {"states": 1}
+
+
+def test_page_without_a_grant(runner):
+    runner.ok(state(page(contact_email="office@example.org")))
+    (row,) = runner.rows("states")
+    assert row["contact_email"] == "office@example.org"
+    assert row["opportunity_count"] == 0
+    assert runner.rows("opportunities") == []
+
+
+def test_two_grants_on_one_page(runner):
+    runner.ok(state(page(opps=[opportunity("A"), opportunity("B")])))
+    assert {r["title"] for r in runner.rows("opportunities")} == {"A", "B"}
+    assert runner.rows("states")[0]["opportunity_count"] == 2
+
+
+def test_one_state_with_two_pages(runner):
+    runner.ok(state(page(1, opps=[opportunity("A")]), page(2, opps=[opportunity("B")])))
+    assert len({r["source_url"] for r in runner.rows("opportunities")}) == 2
+    assert runner.rows("states")[0]["opportunity_count"] == 2
+
+
+def test_missing_amount_is_null_in_both_formats(runner):
+    runner.ok(state(page(opps=[opportunity(funding_min=None, funding_max=None)])))
+    (row,) = runner.rows("opportunities")
+    assert row["funding_min"] is None and row["funding_max"] is None
+    (text,) = runner.csv("opportunities")
+    assert text["funding_min"] == text["funding_max"] == ""
+
+
+def dictionary_columns() -> dict[str, list[tuple[str, str]]]:
+    conn = duckdb.connect()
+    create_tables(conn)
+    return {
+        t: [r[:2] for r in conn.execute(f"DESCRIBE {t}").fetchall()] for t in TABLES
+    }
+
+
+def test_empty_tables_keep_columns_order_and_types(runner):
+    runner.ok(state(page()))
+    for table, expected in dictionary_columns().items():
+        path = str(runner.output / f"{table}.parquet")
+        found = duckdb.connect().execute("DESCRIBE FROM read_parquet(?)", [path])
+        assert [r[:2] for r in found.fetchall()] == expected
+        header = (runner.output / f"{table}.csv").read_text().splitlines()[0]
+        assert header == ",".join(name for name, _ in expected)
+        if table != "states":
+            assert runner.rows(table) == runner.csv(table) == []
+
+
+def test_federal_caps_rows(runner):
+    source = page(caps=[cap(cap_per_facility_per_year=0)])
+    runner.ok(state(page()), federal(source))
+    assert runner.rows("federal_caps") == [
+        {
+            "category": "Example category",
+            "cap_per_facility_per_year": Decimal(0),
+            "multi_year_max": None,
+            "max_duration_months": 36,
+            "source_url": "https://example.org/page1",
+        }
+    ]
+
+
+# The build stops
+
+
+def test_missing_input_directory(runner):
+    code, _, err = runner.run()
+    assert code == 1
+    assert json.loads(err)["error"] == "input_missing"
+    assert not runner.output.parent.exists()
+
+
+def test_no_state_file(runner):
+    runner.input.mkdir()
+    assert runner.fails()["error"] == "no_state_file"
+    assert runner.fails(federal(page()))["error"] == "no_state_file"
+
+
+@pytest.mark.parametrize(
+    "raw", [b"{", b"\xff", b'{"state_abb": NaN}', b'{"state_abb": "\\ud800"}', b""]
+)
+def test_invalid_json(runner, raw):
+    runner.input.mkdir()
+    (runner.input / "KY.json").write_bytes(raw)
+    error = runner.fails()
+    assert (error["error"], error["file"]) == ("invalid_json", "KY.json")
+
+
+def test_file_name_must_match_state(runner):
+    runner.input.mkdir()
+    (runner.input / "TN.json").write_text(json.dumps(state(page())))
+    assert runner.fails() == {
+        "error": "name_mismatch",
+        "file": "TN.json",
+        "location": "$.state_abb",
+    }
+
+
+def without(record: dict, key: str) -> dict:
+    return {k: v for k, v in record.items() if k != key}
+
+
+def extraction_with(key: str, value) -> dict:
+    p = page()
+    p["extraction"][key] = value
+    return p
+
+
+@pytest.mark.parametrize(
+    ("record", "location"),
+    [
+        (without(state(page()), "last_checked"), "$.last_checked"),
+        (state(page(), extra=1), "$"),
+        (state(page(), last_checked="2026-02-30"), "$.last_checked"),
+        (state(page(), last_checked="01/05/2026"), "$.last_checked"),
+        (state(page(), fetch_status="maybe"), "$.fetch_status"),
+        (state(without(page(), "extracted_by")), "$.pages[0].extracted_by"),
+        (
+            state(extraction_with("evidence", [quote("status")])),
+            "$.pages[0].extraction.evidence[0].field",
+        ),
+        (
+            state(extraction_with("opportunities", [opportunity(funding_max=-1)])),
+            "$.pages[0].extraction.opportunities[0].funding_max",
+        ),
+        (
+            state(page(), page(opps=[without(opportunity(), "title")])),
+            "$.pages[1].extraction.opportunities[0].title",
+        ),
+    ],
+)
+def test_schema_violation(runner, record, location):
+    error = runner.fails(record)
+    assert error["error"].startswith("schema:")
+    assert (error["file"], error["location"]) == ("KY.json", location)
+
+
+def test_us_file_rejects_state_keys(runner):
+    us = federal() | {"state_name": "United States"}
+    error = runner.fails(state(page()), us)
+    assert error["error"] == "schema:additionalProperties"
+    assert error["file"] == "US.json"
+
+
+@pytest.mark.parametrize(
+    ("record", "location"),
+    [
+        (state(page(), has_public_page=False), "$.has_public_page"),
+        (state(fetch_status="no_public_page"), "$.has_public_page"),
+        (
+            state(page(), has_public_page=False, fetch_status="no_public_page"),
+            "$.pages",
+        ),
+        (state(), "$.pages"),
+        (state(page(), last_checked=None), "$.last_checked"),
+    ],
+)
+def test_contradictions(runner, record, location):
+    error = runner.fails(record)
+    assert (error["error"], error["location"]) == ("contradiction", location)
+
+
+@pytest.mark.parametrize(
+    ("flags", "key"),
+    [
+        ({"requirements": [], "evidence": [True]}, "requirements"),
+        ({"requirements": [True], "evidence": [True, True]}, "evidence"),
+    ],
+)
+def test_quote_verified_length(runner, flags, key):
+    error = runner.fails(state(page(rules=[rule()], quotes=[quote()], verified=flags)))
+    assert error["error"] == "quote_verified_length"
+    assert error["location"] == f"$.pages[0].quote_verified.{key}"
+
+
+def test_blank_title(runner):
+    error = runner.fails(state(page(opps=[opportunity(" \u00a0")])))
+    assert error["error"] == "blank_title"
+    assert error["location"] == "$.pages[0].extraction.opportunities[0].title"
+
+
+def test_same_opportunity_id_twice(runner):
+    error = runner.fails(
+        state(page(opps=[opportunity("A b")]), page(2, opps=[opportunity("a  B")]))
+    )
+    assert error["error"] == "duplicate_opportunity"
+    assert error["location"] == "$.pages[1].extraction.opportunities[0].title"
+
+
+def test_state_file_with_federal_caps(runner):
+    error = runner.fails(state(page(caps=[cap()])))
+    assert error == {
+        "error": "not_allowed",
+        "file": "KY.json",
+        "location": "$.pages[0].extraction.federal_caps",
+    }
+
+
+@pytest.mark.parametrize(
+    ("bad", "key"),
+    [
+        (page(opps=[opportunity()]), "opportunities"),
+        (page(quotes=[quote()]), "evidence"),
+        (page(agency="CMS"), "state.agency"),
+        (page(contact_phone="555-0100"), "state.contact_phone"),
+    ],
+)
+def test_us_file_with_state_content(runner, bad, key):
+    error = runner.fails(state(page()), federal(bad))
+    assert (error["error"], error["file"]) == ("not_allowed", "US.json")
+    assert error["location"] == f"$.pages[0].extraction.{key}"
+
+
+@pytest.mark.parametrize("amount", [10**12, 10**400, 1e300])
+def test_amount_too_large(runner, amount):
+    error = runner.fails(state(page(opps=[opportunity(funding_max=amount)])))
+    assert error == {
+        "error": "rejected_value",
+        "file": "KY.json",
+        "location": "$.pages[0].extraction.opportunities[0]",
+    }
+
+
+def write_amount(runner, number: str) -> None:
+    record = json.dumps(state(page(opps=[opportunity(funding_max=123456)])))
+    runner.input.mkdir()
+    (runner.input / "KY.json").write_text(record.replace("123456", number))
+
+
+@pytest.mark.parametrize(
+    "number",
+    [
+        "1e-400",
+        "-1e-400",
+        "0.004",
+        "-0.004",
+        "0.005",
+        "0.0099999999999999999",
+        "0.0099999999999999999999999999999",
+        "1e-1000027",
+    ],
+)
+def test_amount_that_would_become_zero(runner, number):
+    write_amount(runner, number)
+    assert runner.fails() == {
+        "error": "number_below_one_cent",
+        "file": "KY.json",
+        "location": "$",
+    }
+
+
+@pytest.mark.parametrize(
+    "number",
+    ["1E-99999999999999999999", "1E99999999999999999999", "1e1000000", "-1e400"],
+)
+def test_number_out_of_range(runner, number):
+    write_amount(runner, number)
+    assert runner.fails() == {
+        "error": "number_out_of_range",
+        "file": "KY.json",
+        "location": "$",
+    }
+
+
+@pytest.mark.parametrize("number", ["0", "0.00", "0e5", "0.01"])
+def test_zero_and_one_cent_are_kept(runner, number):
+    write_amount(runner, number)
+    assert runner.ok()["rows"]["opportunities"] == 1
+    (row,) = runner.rows("opportunities")
+    assert row["funding_max"] == Decimal(number)
+    assert row["funding_source"] == "state_stated"
+
+
+def test_repeated_federal_category(runner):
+    error = runner.fails(state(page()), federal(page(caps=[cap(), cap()])))
+    assert error["location"] == "$.pages[0].extraction.federal_caps[1]"
+
+
+def test_errors_never_print_the_value(runner):
+    secret = "private-person@example.org"
+    bad = [
+        state(page(), fetch_status=secret),
+        state(page(contact_email=[secret])),
+        state(page(opps=[opportunity(application_method=secret)])),
+        state(page(), **{secret: 1}),
+        state(page(opps=[opportunity(funding_max=10**12, application_contact=secret)])),
+    ]
+    for record in bad:
+        assert secret not in json.dumps(runner.fails(record))
+
+
+# Output
+
+
+def full_input() -> list[dict]:
+    return [
+        state(
+            page(
+                1,
+                opps=[opportunity("Zeta, “quoted”"), opportunity("Alpha")],
+                rules=[rule(f"Rule {i}") for i in range(20)],
+                quotes=[quote("title", "b"), quote("title", "a"), quote()],
+                agency="Example Agency",
+            )
+        ),
+        state(page(2, opps=[opportunity()], quotes=[quote()]), abb="IN"),
+        federal(page(3, caps=[cap("Z"), cap("A")], rules=[rule()])),
+    ]
+
+
+def test_ten_files_with_csv_format(runner):
+    runner.ok(state(page(opps=[opportunity("Café, one")], rules=[rule()])))
+    assert sorted(p.name for p in runner.output.iterdir()) == FILES
+    (row,) = runner.csv("opportunities")
+    assert row["title"] == "Café, one"
+    assert row["last_checked"] == "2026-01-05"
+    assert row["eligible_applicants"] == "nursing_facility|nonprofit"
+    assert row["status"] == ""
+    assert Decimal(row["funding_min"]) == 0
+
+
+def test_rows_are_sorted(runner):
+    runner.ok(*full_input())
+    keys = {
+        "opportunities": "opportunity_id",
+        "requirements": "requirement_id",
+        "states": "state_abb",
+        "federal_caps": "category",
+    }
+    for table, key in keys.items():
+        for rows in (runner.rows(table), runner.csv(table)):
+            values = [r[key] for r in rows]
+            assert len(values) > 1
+            assert values == sorted(values)
+    evidence = [tuple(r.values()) for r in runner.rows("evidence")]
+    assert evidence == sorted(evidence, key=lambda r: [(v is None, v or "") for v in r])
+    assert evidence[0][0] is not None and evidence[-1][0] is None
+
+
+def contents(folder: Path) -> dict[str, bytes]:
+    return {p.name: p.read_bytes() for p in folder.iterdir()}
+
+
+def test_two_builds_are_byte_identical(runner, tmp_path):
+    runner.ok(*full_input())
+    first = contents(runner.output)
+    runner.output = tmp_path / "again"
+    runner.ok(*copy.deepcopy(full_input()))
+    assert contents(runner.output) == first
+
+
+@pytest.mark.parametrize("error", [OSError("disk full"), duckdb.IOException("full")])
+def test_failure_on_last_write_changes_nothing(runner, monkeypatch, error):
+    runner.ok(*full_input())
+    before = contents(runner.output)
+    real, calls = build_module._write_file, []
+
+    def fail_on_last(conn, table, path):
+        calls.append(path)
+        if len(calls) == len(FILES):
+            raise error
+        real(conn, table, path)
+
+    monkeypatch.setattr(build_module, "_write_file", fail_on_last)
+    runner.write(state(page(opps=[opportunity("Changed")])))
+    code, out, err = runner.run()
+    assert (code, out) == (1, "")
+    assert json.loads(err)["error"] == "write_failed"
+    assert len(calls) == len(FILES)
+    assert calls[0].parent.parent == runner.output.parent
+    assert contents(runner.output) == before
+    assert list(runner.output.parent.iterdir()) == [runner.output]
+
+
+def test_bad_input_leaves_old_files(runner):
+    runner.ok(*full_input())
+    before = contents(runner.output)
+    runner.write(state(page(opps=[opportunity("")])))
+    assert runner.run()[0] == 1
+    assert contents(runner.output) == before
+
+
+def test_output_path_is_a_file(runner):
+    runner.output.parent.mkdir()
+    runner.output.write_text("keep")
+    runner.write(state(page()))
+    code, _, err = runner.run()
+    assert (code, json.loads(err)["error"]) == (1, "write_failed")
+    assert runner.output.read_text() == "keep"
+
+
+def test_blocked_destination_changes_nothing(runner):
+    runner.ok(*full_input())
+    blocked = runner.output / "evidence.csv"
+    blocked.unlink()
+    before = contents(runner.output)
+    blocked.mkdir()
+    runner.write(state(page(opps=[opportunity("Changed")])))
+    code, out, err = runner.run()
+    assert (code, out) == (1, "")
+    error = json.loads(err)
+    assert (error["error"], error["file"]) == ("write_failed", "evidence.csv")
+    assert blocked.is_dir()
+    blocked.rmdir()
+    assert contents(runner.output) == before
+    assert list(runner.output.parent.iterdir()) == [runner.output]
+
+
+def test_other_output_files_are_left_alone(runner):
+    runner.output.mkdir(parents=True)
+    (runner.output / "manifest.json").write_text("keep")
+    runner.ok(state(page()))
+    assert (runner.output / "manifest.json").read_text() == "keep"
+    assert len(list(runner.output.iterdir())) == 11
+
+
+def test_success_prints_row_counts(runner):
+    summary = runner.ok(*full_input())
+    assert summary["rows"] == {
+        "opportunities": 3,
+        "requirements": 21,
+        "states": 2,
+        "federal_caps": 2,
+        "evidence": 4,
+    }
+    assert summary["unattached"] == {"KY": 23}
+
+
+@pytest.mark.parametrize("args", [[], ["--input", "x"], ["--output", "x"]])
+def test_missing_arguments_exit_2(args):
+    with pytest.raises(SystemExit) as exc:
+        main(["build", *args])
+    assert exc.value.code == 2

@@ -53,6 +53,18 @@ def _fetch(url: str, snapshot_dir: Path | None) -> int:
     return 0
 
 
+def _build(input_dir: Path, output_dir: Path) -> int:
+    from .build import BuildError, build
+
+    try:
+        summary = build(input_dir, output_dir)
+    except BuildError as exc:
+        print(json.dumps(exc.as_dict()), file=sys.stderr)
+        return 1
+    print(json.dumps(summary))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="cmprp")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -61,9 +73,14 @@ def main(argv: list[str] | None = None) -> int:
         if name == "fetch":
             p.add_argument("url")
             p.add_argument("--snapshot-dir", type=Path, default=None)
+        elif name == "build":
+            p.add_argument("--input", type=Path, required=True)
+            p.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     if args.command == "fetch":
         return _fetch(args.url, args.snapshot_dir)
+    if args.command == "build":
+        return _build(args.input, args.output)
     print(f"{args.command}: not implemented", file=sys.stderr)
     return 1
 
