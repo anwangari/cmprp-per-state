@@ -5,8 +5,6 @@
 - **Supersedes:** ADR-007 (contacts only from the CMS handbook)
 - **Narrows:** ADR-006 (evidence quotes), for derived dates only
 
-ADR-001 to ADR-010 are on the project tracker page, not in this repo yet.
-
 ## Decision
 
 Where the plan's steps or earlier decisions disagree with `docs/DATA_DICTIONARY.md`, the data dictionary wins.
