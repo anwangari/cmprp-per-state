@@ -1,10 +1,17 @@
 {
-  "attempted_at": "2026-12-21T23:44:39.240726+00:00",
-  "fetch_error": "pdf_parse",
-  "fetched_at": null,
-  "final_url": null,
-  "method": null,
-  "retried_at": "2026-12-21T23:46:13.688234+00:00",
-  "sha256": null,
+  "content_type": "application/pdf",
+  "fetched_at": "2026-12-30T22:12:52.165539Z",
+  "final_url": "https://www.chfs.ky.gov/agencies/os/oig/Documents/CMPRP_Application_Handbook_2026.pdf",
+  "linked_pdfs": [],
+  "method": "pdf",
+  "original_text_sha256": "402ef14436d6e9552eb8028ac7057bd440523ab27de6d15a447e6d65701ead27",
+  "redacted": [
+    "Local snapshot path",
+    "Document and XMP metadata, annotations and form fields",
+    "Images replaced with a blank pixel",
+    "Password-free encryption removed",
+    "PDF pages 21-23 (state contact table with named staff and direct lines)"
+  ],
+  "sha256": "6a306f55dd1cdb238255021d5cf3ad127e7febc3f997dceacf128063cf986716",
   "url": "https://www.chfs.ky.gov/agencies/os/oig/Documents/CMPRP_Application_Handbook_2026.pdf"
 }

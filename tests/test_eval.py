@@ -598,6 +598,8 @@ def test_fixture_privacy(st):
             data = unquote(unescape(path.read_text()))
         for public in (
             "CMP-info@cms.hhs.gov",
+            "CMP-Info@cms.hhs.gov",
+            "CMS-info@cms.hhs.gov",
             "DPH.HCR.CMPGRANT@illinois.gov",
             "INCMP@health.IN.gov",
             "slcrcmp@health.mo.gov",
@@ -619,6 +621,24 @@ def test_fixture_privacy(st):
         )
         if private.search(data):
             pytest.fail(f"Review contacts and paths in {path.relative_to(STATES_DIR)}")
+
+
+def test_no_saved_text_has_meeting_access():
+    access = re.compile(
+        r"webex\.com|(?:passcode|access code|meeting (?:number|id)):?\s+(?!Meeting Link:)\S",
+        re.IGNORECASE,
+    )
+    assert access.search("Meeting passcode: example1")
+    assert access.search("https://example.webex.com/j.php")
+    for path in STATES_DIR.rglob("*"):
+        if path.name in {"text.txt", "page.html", "rendered.html", "expected.json"}:
+            text = path.read_text()
+        elif path.suffix == ".pdf":
+            text = " ".join(p.extract_text() for p in PdfReader(path).pages)
+        else:
+            continue
+        if access.search(text):
+            pytest.fail(f"Meeting access details in {path.relative_to(STATES_DIR)}")
 
 
 def test_separate_sources(tmp_path, capsys):
@@ -822,15 +842,41 @@ def test_real_refusals_and_unresolved_sources(tmp_path, capsys):
         meta = json.loads(path.read_text())
         if meta.get("fetch_error"):
             failures[str(path.parent.relative_to(STATES_DIR))] = meta["fetch_error"]
-    assert failures == {
-        "KY/sources/handbook": "pdf_parse",
-        "TN/sources/overview": "http_4xx",
-        "OH/sources/alt": "http_404",
-        "OH/sources/program": "http_404",
-    }
-    assert {line for line in out.splitlines() if "incomplete" in line} == {
-        f"refused incomplete: {st}" for st in ["KY", "OH", "TN"]
-    }
+    assert not failures
+    assert "incomplete" not in out
+    assert not (STATES_DIR / "baseline.json").exists()
+    assert not (STATES_DIR / "OH/sources").exists()
+
+
+def test_tennessee_rfa_caps():
+    exp, _ = saved("TN")
+    rfa = " ".join((STATES_DIR / "TN/sources/overview/text.txt").read_text().split())
+    # Caps differ by topic (yearly, three-year, one-time), so no single maximum is right.
+    assert exp["opportunities"][0]["funding_max"] is None
+    caps = [
+        r
+        for r in exp["requirements"]
+        if r["kind"] == "budget_rule" and "$6,000" in r["evidence_quote"]
+    ]
+    assert len(caps) == rfa.count("$6,000") == 4
+    assert sum("$18,000" in r["evidence_quote"] for r in caps) == 2
+    assert sum("one-time funding" in r["evidence_quote"] for r in caps) == 2
+    assert "Deadline for Applications 2:00 p.m. September 25, 2026" in rfa
+
+
+@pytest.mark.parametrize("st", ["KY", "IN", "TN"])
+def test_association_and_vendor_applicants(st):
+    exp, _ = saved(st)
+    applicants = exp["opportunities"][0]["eligible_applicants"]
+    quote = " ".join(citations(exp, "eligible_applicants"))
+    assert "industry_association" in applicants and "associations" in quote
+    assert ("commercial_vendor" in applicants) == ("contractors" in quote)
+
+
+def test_kentucky_handbook_omits_contact_table():
+    handbook = (STATES_DIR / "KY/sources/handbook/text.txt").read_text()
+    assert "Letters of Support Mandatory Documentation Requirement" in handbook
+    assert "State Agency Email Phone Address" not in handbook
 
 
 def test_cap_needs_amount_not_a_digit():

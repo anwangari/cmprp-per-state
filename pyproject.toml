@@ -9,7 +9,7 @@ dependencies = [
     "httpx>=0.29.0",
     "jsonschema>=4.26.0",
     "playwright>=1.66.1",
-    "pypdf>=7.4.2",
+    "pypdf[crypto]>=7.4.2",
 ]
 
 [project.scripts]

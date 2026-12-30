@@ -1,10 +1,12 @@
 import json
 import re
 import time
+from io import BytesIO
 from pathlib import Path
 
 import pytest
 from conftest import FIXTURES, FixtureServer, Route
+from pypdf import PdfWriter
 
 from cmprp import fetch as fetch_mod
 from cmprp.fetch import FetchError, PageResult, copy_snapshot_to_fixture, fetch_page
@@ -214,6 +216,18 @@ def test_broken_pdf_is_pdf_parse(srv, snap):
         b"%PDF-1.4\ngarbage", headers={"Content-Type": "application/pdf"}
     )
     assert err(srv, "/bad.pdf", snap).kind == "pdf_parse"
+
+
+@pytest.mark.parametrize("algorithm", ["AES-128", "AES-256"])
+def test_aes_encrypted_pdf_without_password_parses(srv, snap, algorithm):
+    writer = PdfWriter(clone_from=FIXTURES / "sample.pdf")
+    writer.encrypt(user_password="", owner_password="owner", algorithm=algorithm)
+    body = BytesIO()
+    writer.write(body)
+    srv.routes["/aes.pdf"] = Route(
+        body.getvalue(), headers={"Content-Type": "application/pdf"}
+    )
+    assert "Applications are due June 1." in get(srv, "/aes.pdf", snap).text
 
 
 def test_oversize_pdf_too_large(srv, snap, monkeypatch):

@@ -7,6 +7,10 @@
         "administering_agency": "Health Facilities Commission",
         "eligible_applicants": [
           "nursing_facility",
+          "nonprofit",
+          "academic_institution",
+          "government_agency",
+          "industry_association",
           "other"
         ],
         "intake_type": null,
@@ -265,6 +269,141 @@
         "kind": "submission_rule",
         "requirement": "Submit the application to CMS within six months of the submission signature.",
         "evidence_quote": "The application must be submitted to the CMS CMPRP Team no later than six (6) months from the date of the submission signature."
+      },
+      {
+        "kind": "budget_rule",
+        "requirement": "Training projects are capped at $6,000 per nursing home per year, up to $18,000 for three years.",
+        "evidence_quote": "Maximum Project Funding Per Nursing Home Per Year -$6,000, (max of $18,000 for a three-year project)."
+      },
+      {
+        "kind": "budget_rule",
+        "requirement": "Quality of life activities are capped at $6,000 per nursing home per year for each topic, up to $18,000 for three years.",
+        "evidence_quote": "Maximum Project Funding Per Nursing Home Per Year for each topic -$6,000, (max of $18,000 for a three-year project)"
+      },
+      {
+        "kind": "budget_rule",
+        "requirement": "Resident or family council projects are capped at $6,000 per nursing home, one time.",
+        "evidence_quote": "Develop materials and training sessions for resident and family councils on state implementation of new federal or state legislation. • Maximum project funding per nursing home-$6,000 (one-time funding)"
+      },
+      {
+        "kind": "budget_rule",
+        "requirement": "Consumer information projects are capped at $6,000 per nursing home, one time.",
+        "evidence_quote": "or residents’ rights related to discharge, advance care planning, etc. • Maximum project funding per nursing home-$6,000 (one-time funding)"
+      },
+      {
+        "kind": "eligibility",
+        "requirement": "This funding cycle is for training to improve quality of care or activities to improve quality of life.",
+        "evidence_quote": "For this funding cycle, successful applicants should submit applications related to training to improve quality of care or activities to improve quality of life."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Fund training on listed quality of care topics.",
+        "evidence_quote": "Training topics include, but are not limited to: o Alzheimer’s Disease and Dementia, o Wound Care, o Patient Safety, o Trauma Centered Care, o Pain Management, o Cultural Sensitivity, o Culture Change o Person-Centered Care o Safe Medication Management o Oral Health o Non-Pharmaceutical Solutions o Falls Education"
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Fund projects that foster social interaction and movement and reduce loneliness.",
+        "evidence_quote": "CMP funds can be used for projects to foster social interaction, movement, and minimize loneliness."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Fund not-for-profit resident advocacy organizations that develop and support resident and family councils.",
+        "evidence_quote": "CMP funds may be used for projects by not-for-profit resident advocacy organizations that: Assist in the development of new independent family councils; • Assist resident and family councils in effective advocacy on their family member’s behalf; • Develop materials and training sessions for resident and family councils on state implementation of new federal or state legislation."
+      },
+      {
+        "kind": "allowable_use",
+        "requirement": "Develop and share information that helps residents and families understand rights and care processes.",
+        "evidence_quote": "CMP funds may be used to develop and disseminate information that is directly useful to nursing home residents and their families in becoming knowledgeable about their rights, nursing home care processes, and other information useful to a resident."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Submit only one proposal per RFA.",
+        "evidence_quote": "An applicant can submit only one proposal per Request For Application (RFA) opportunity."
+      },
+      {
+        "kind": "other",
+        "requirement": "The project period may not exceed 36 months.",
+        "evidence_quote": "The project period for each grant may not extend beyond 36 months."
+      },
+      {
+        "kind": "eligibility",
+        "requirement": "Show financial stability, evidence-based practices and measurable results.",
+        "evidence_quote": "Applicants must demonstrate evidence of financial stability, utilize evidence-based practices, and show measurable results in their project."
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Support letters must include the facility letterhead, CMS certification number, project title, time frame, budget cap acknowledgement, project commitment and authorized signature.",
+        "evidence_quote": "Each letter of support must include the following items: Required Element Description Letterhead Name of Facility, address, title phone number and email CMS Certification Number (CCN) The nursing home’s official CMS Certification number Project Title The exact title of the proposed project Time Frame Complete duration/timeline of the proposed project Budget Cap Acknowledgement Statement acknowledging that funding counts again the nursing home’s maximum cap/per category Project Commitment Statement acknowledging participation of the entire duration, understanding the review process Authorized Signature Must be signed by an individual authorized to commit the nursing home"
+      },
+      {
+        "kind": "required_document",
+        "requirement": "A corporate or chain support letter needs each participating facility administrator’s acknowledgement, signature and contact information.",
+        "evidence_quote": "CMS will accept a letter of support from a nursing home corporation or chain, provided that each participating nursing home facility acknowledges receipt through its Nursing Home Administrator. This includes the administrator’s signature and complete contact information."
+      },
+      {
+        "kind": "eligibility",
+        "requirement": "Do not plan to recruit nursing homes after funding is granted.",
+        "evidence_quote": "Applications will not be approved if the applicant indicates plans to approach or recruit nursing homes after funding has been granted."
+      },
+      {
+        "kind": "eligibility",
+        "requirement": "Participating nursing homes must commit to the entire project.",
+        "evidence_quote": "Nursing homes cannot indicate specific years they would like to participate in the project; the applicant must ensure that they are committed to the entire duration of the project."
+      },
+      {
+        "kind": "budget_rule",
+        "requirement": "Spend funds only on activities approved by the state and CMS.",
+        "evidence_quote": "All awarded CMP funds must be spent in furtherance of the proposed program and may not be utilized for activities not approved by the State and CMS."
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "Do not pay for medical equipment, resident transportation, resident beds or telemedicine services.",
+        "evidence_quote": "For nursing home services or supplies that are already the responsibility of the nursing home (e.g. linen, food, staffing costs, medical equipment, resident transportation, resident beds, or telemedicine services)"
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "Do not pay for refreshments.",
+        "evidence_quote": "For refreshments"
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "Do not pay for incentives such as payments or gift cards.",
+        "evidence_quote": "For incentives (e.g., for attending training or completing a survey—this includes items such as payments or gift cards)"
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "Do not pay for palliative care services.",
+        "evidence_quote": "For Palliative Care Services"
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "Do not pay for complex technology.",
+        "evidence_quote": "For complex technology"
+      },
+      {
+        "kind": "unallowable_use",
+        "requirement": "Do not pay for research projects.",
+        "evidence_quote": "For research projects"
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Submit the application and all attachments online by the deadline.",
+        "evidence_quote": "Please submit the completed application with all attachments by online submission via the CMP Proposal Submission link no later than the deadline specified in Section III, Schedule of Events in the form and detail specified in this RFA."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Submit questions in writing through the online form by the questions deadline.",
+        "evidence_quote": "All questions concerning this RFA must be submitted to https://stateoftennessee- cvlyz.formstack.com/forms/cmp_teleconference_questions in writing, on or before the deadline for Written Questions and Comments as detailed above in the Schedule of Events."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Incomplete, inconsistent or inaccurate applications are rejected.",
+        "evidence_quote": "Any application that is incomplete or contains significant inconsistencies or inaccuracies shall be rejected."
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Tell the state in advance about any contract terms the applicant cannot accept.",
+        "evidence_quote": "It is imperative that each applicant review the entire Sample Contract with their legal counsel prior to submitting an application for a HFC Nursing Home CMP Program grant award and notify the State in advance if it cannot accept any terms or conditions."
       }
     ],
     "state": {
@@ -293,7 +432,7 @@
       },
       {
         "field": "eligible_applicants",
-        "quote": "Nursing homes, stakeholders, and other organizations are encouraged to submit CMP fund grant applications for the development and implementation of quality improvement initiatives that benefit nursing home residents."
+        "quote": "Eligible applicants include but are not limited to licensed and Medicaid-certified nursing facilities, healthcare systems, state agencies, for-profit or non-profit organizations, provider associations, and universities."
       },
       {
         "field": "application_method",
