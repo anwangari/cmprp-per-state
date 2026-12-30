@@ -1,6 +1,7 @@
 # ADR-005: A quality gate blocks publishing when any check fails
 
 - **Status:** Accepted
+- **Narrowed by:** [SPEC §6](../SPEC.md#6-quality-gate). Volume checks only warn when the page changed; a state that loses opportunities with no change on its page always blocks the release
 - **Date:** 2026-12-15
 
 ## Why
