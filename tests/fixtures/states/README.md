@@ -24,9 +24,10 @@ rendering. B03 offline tests cover redirects and JavaScript rendering.
 
 ## Which grant a rule or quote belongs to
 
-`opportunity_index` is the 0-based position in that answer's `opportunities`.
-Use null for a rule that covers all or several grants, or CMP funds in general,
-and for agency contact quotes. A single grant's application rules get 0.
+`opportunity_indexes` lists 0-based positions in that answer's `opportunities`.
+Use `[]` for a rule on every grant or on CMP funds in general, and for agency
+contact quotes. A quote for a grant field lists every grant it supports. When a
+state has one grant, rules on applying for it get `[0]`.
 
 ## Source order and provenance
 

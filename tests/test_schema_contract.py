@@ -288,7 +288,7 @@ def test_schema_keys_equal_dd_llm_columns(dd_text, schema):
         expected = set(llm_columns(dd[table]))
         if table in ("requirements", "evidence"):
             # Not a column: the build turns it into opportunity_id (#41).
-            expected.add("opportunity_index")
+            expected.add("opportunity_indexes")
         assert set(schema_props(schema, table)) == expected, table
 
 

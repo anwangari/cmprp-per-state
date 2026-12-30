@@ -40,18 +40,18 @@ def rule(
     text="Include a budget.",
     kind="budget_rule",
     quote="a budget is required",
-    index=None,
+    grants=(),
 ):
     return {
         "kind": kind,
         "requirement": text,
         "evidence_quote": quote,
-        "opportunity_index": index,
+        "opportunity_indexes": list(grants),
     }
 
 
-def quote(field="funding_max", text="up to $50,000", index=None):
-    return {"field": field, "quote": text, "opportunity_index": index}
+def quote(field="funding_max", text="up to $50,000", grants=()):
+    return {"field": field, "quote": text, "opportunity_indexes": list(grants)}
 
 
 def page(n=1, opps=(), rules=(), quotes=(), caps=(), verified=None, **state):
@@ -279,14 +279,14 @@ def test_index_picks_the_grant_on_its_own_page(runner):
     first = page(
         1,
         opps=[opportunity("A"), opportunity("B")],
-        rules=[rule("a", index=0), rule("b", index=1), rule("all")],
-        quotes=[quote(text="qa", index=0), quote("close_date", "qb", index=1)],
+        rules=[rule("a", grants=[0]), rule("b", grants=[1]), rule("all")],
+        quotes=[quote(text="qa", grants=[0]), quote("close_date", "qb", grants=[1])],
     )
     second = page(
         2,
         opps=[opportunity("C")],
-        rules=[rule("c", index=0)],
-        quotes=[quote(text="qc", index=0)],
+        rules=[rule("c", grants=[0])],
+        quotes=[quote(text="qc", grants=[0])],
     )
     summary = runner.ok(state(first, second))
     assert owners(runner, "requirements", "requirement") == {
@@ -300,7 +300,7 @@ def test_index_picks_the_grant_on_its_own_page(runner):
 
 
 @pytest.mark.parametrize("titles", [[], ["A"], ["A", "B"]])
-def test_null_index_is_never_attached(runner, titles):
+def test_empty_list_is_never_attached(runner, titles):
     summary = runner.ok(
         state(
             page(
@@ -316,7 +316,7 @@ def test_null_index_is_never_attached(runner, titles):
 
 
 def test_same_rule_on_two_grants_is_kept_twice(runner):
-    rules = [rule(index=0), rule(index=1), rule(index=1)]
+    rules = [rule(grants=[0]), rule(grants=[1]), rule(grants=[1])]
     opps = [opportunity("A"), opportunity("B")]
     summary = runner.ok(state(page(opps=opps, rules=rules)))
     assert len({r["opportunity_id"] for r in runner.rows("requirements")}) == 2
@@ -324,14 +324,62 @@ def test_same_rule_on_two_grants_is_kept_twice(runner):
     assert summary["repeated_requirements"] == {"KY": 1}
 
 
+def test_one_row_per_listed_grant(runner):
+    source = page(
+        opps=[opportunity("A"), opportunity("B"), opportunity("C")],
+        rules=[rule("both", grants=[0, 1]), rule("all")],
+        quotes=[quote(text="q", grants=[2, 0])],
+        verified={"requirements": [True, False], "evidence": [True]},
+    )
+    summary = runner.ok(state(source))
+    titles = {r["opportunity_id"]: r["title"] for r in runner.rows("opportunities")}
+
+    def links(table, column):
+        return {
+            (r[column], titles.get(r["opportunity_id"]), r["quote_verified"])
+            for r in runner.rows(table)
+        }
+
+    assert links("requirements", "requirement") == {
+        ("both", "A", True),
+        ("both", "B", True),
+        ("all", None, False),
+    }
+    assert links("evidence", "quote") == {("q", "A", True), ("q", "C", True)}
+    assert len({r["requirement_id"] for r in runner.rows("requirements")}) == 3
+    assert summary["rows"]["requirements"] == 3 and summary["rows"]["evidence"] == 2
+    assert summary["unattached"] == {"KY": 1}
+    assert summary["repeated_requirements"] == {}
+
+
+@pytest.mark.parametrize("grants", [[0, 0], [0, 0.0]])
+@pytest.mark.parametrize(
+    ("key", "name", "make"),
+    [("rules", "requirements", rule), ("quotes", "evidence", quote)],
+)
+def test_repeated_index_stops_the_build(runner, key, name, make, grants):
+    items = {key: [make(grants=grants)]}
+    assert runner.fails(state(page(opps=[opportunity()], **items))) == {
+        "error": "repeated_opportunity_index",
+        "file": "KY.json",
+        "location": f"$.pages[0].extraction.{name}[0].opportunity_indexes[1]",
+    }
+
+
+def test_one_bad_index_in_a_list_stops_the_build(runner):
+    error = runner.fails(state(page(opps=[opportunity()], rules=[rule(grants=[0, 1])])))
+    assert error["error"] == "opportunity_index_out_of_range"
+    assert error["location"].endswith("requirements[0].opportunity_indexes[1]")
+
+
 def test_whole_number_written_as_a_decimal_is_an_index(runner):
-    runner.ok(state(page(opps=[opportunity("A")], rules=[rule("a", index=0.0)])))
+    runner.ok(state(page(opps=[opportunity("A")], rules=[rule("a", grants=[0.0])])))
     assert owners(runner, "requirements", "requirement") == {"a": "A"}
 
 
 @pytest.mark.parametrize(
     ("key", "items"),
-    [("rules", [rule(), rule(index=1)]), ("quotes", [quote(), quote(index=1)])],
+    [("rules", [rule(), rule(grants=[1])]), ("quotes", [quote(), quote(grants=[1])])],
 )
 def test_index_outside_the_page_stops_the_build(runner, key, items):
     # The second page's grant does not count: an index covers its own page only.
@@ -345,26 +393,26 @@ def test_index_outside_the_page_stops_the_build(runner, key, items):
     assert error == {
         "error": "opportunity_index_out_of_range",
         "file": "KY.json",
-        "location": f"$.pages[0].extraction.{name}[1].opportunity_index",
+        "location": f"$.pages[0].extraction.{name}[1].opportunity_indexes[0]",
     }
 
 
 @pytest.mark.parametrize("field", CONTACTS)
 def test_index_on_contact_evidence_stops_the_build(runner, field):
-    bad = page(opps=[opportunity()], quotes=[quote(field, "x", index=0)])
+    bad = page(opps=[opportunity()], quotes=[quote(field, "x", grants=[0])])
     assert runner.fails(state(bad)) == {
         "error": "not_allowed",
         "file": "KY.json",
-        "location": "$.pages[0].extraction.evidence[0].opportunity_index",
+        "location": "$.pages[0].extraction.evidence[0].opportunity_indexes",
     }
 
 
 def test_index_on_a_federal_rule_stops_the_build(runner):
-    error = runner.fails(state(page()), federal(page(rules=[rule(index=0)])))
+    error = runner.fails(state(page()), federal(page(rules=[rule(grants=[0])])))
     assert error == {
         "error": "not_allowed",
         "file": "US.json",
-        "location": "$.pages[0].extraction.requirements[0].opportunity_index",
+        "location": "$.pages[0].extraction.requirements[0].opportunity_indexes",
     }
 
 
@@ -392,7 +440,7 @@ def test_opportunity_id_ignores_case_width_and_whitespace(runner):
 
 def test_requirement_id_uses_opportunity_or_state(runner):
     runner.ok(
-        state(page(opps=[opportunity("G")], rules=[rule(index=0)])),
+        state(page(opps=[opportunity("G")], rules=[rule(grants=[0])])),
         state(page(rules=[rule()]), abb="TN"),
         federal(page(rules=[rule()])),
     )
@@ -789,7 +837,7 @@ def full_input() -> list[dict]:
                 agency="Example Agency",
             )
         ),
-        state(page(2, opps=[opportunity()], quotes=[quote(index=0)]), abb="IN"),
+        state(page(2, opps=[opportunity()], quotes=[quote(grants=[0])]), abb="IN"),
         federal(page(3, caps=[cap("Z"), cap("A")], rules=[rule()])),
     ]
 

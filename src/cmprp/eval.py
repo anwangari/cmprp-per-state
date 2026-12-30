@@ -135,7 +135,7 @@ def _score_values(t: _Tally, rows: list[tuple], quotes: dict, references: dict) 
                 value = expected["funding_max"]
             refs = references[field]
             ref = next(
-                (r for r in refs if r[0] == grant and _supports(field, value, r[1])),
+                (r for r in refs if r[0] == grant and _supports(field, value, r[2])),
                 None,
             )
             if ref:
@@ -151,11 +151,11 @@ def _score_values(t: _Tally, rows: list[tuple], quotes: dict, references: dict) 
                 i
                 for i, (_, value, ref) in enumerate(slots)
                 if ref
-                and ref[0] == grant
-                and (ref[1] in q or q in ref[1])
+                and ref[:2] == (grant, links)
+                and (ref[2] in q or q in ref[2])
                 and _supports(field, value, q)
             ]
-            for grant, q in quotes[field]
+            for grant, links, q in quotes[field]
         ]
         verified = _match_slots(candidates)
         for i, (label, _, _) in enumerate(slots):
@@ -183,31 +183,37 @@ def _match_slots(candidates: list[list[int]]) -> set[int]:
 
 
 def _score_dates(
-    t: _Tally, references: dict, pred: dict, grants: dict, pages: list[str]
+    t: _Tally, expected: dict, pred: dict, grants: dict, pages: list[str]
 ) -> None:
-    windows = defaultdict(list)
-    for grant, window in references["intake_type"]:
-        windows[grant].append(window)
-    for field in ("open_date", "close_date"):
-        wanted = references[field]
-        quotes = [
-            (_grant(e, grants), collapse(e["quote"]))
-            for e in pred["evidence"]
+    def linked(answer: dict, field: str, positions: dict) -> list[tuple]:
+        return [
+            (_links(e, positions), collapse(e["quote"]))
+            for e in answer["evidence"]
             if e["field"] == field
         ]
+
+    own = {i: i for i in range(len(expected["opportunities"]))}
+    intake = linked(expected, "intake_type", own)
+
+    def windows(links: frozenset[int]) -> list[str]:
+        return [w for near, w in intake if near == links or near & links]
+
+    for field in ("open_date", "close_date"):
+        wanted = linked(expected, field, own)
+        quotes = linked(pred, field, grants)
         # Match the narrowest passages first. A whole window still earns only one slot.
         candidates = [
             [
                 i
-                for i, (wanted_grant, anchor) in enumerate(wanted)
+                for i, (wanted_links, anchor) in enumerate(wanted)
                 if q
-                and grant == wanted_grant
+                and links == wanted_links
                 and any(
-                    q in page and _supports_date(q, anchor, windows[grant], page)
+                    q in page and _supports_date(q, anchor, windows(links), page)
                     for page in pages
                 )
             ]
-            for grant, q in quotes
+            for links, q in quotes
         ]
         assigned = _match_slots(candidates)
         for slot in range(max(len(wanted), len(quotes))):
@@ -246,10 +252,17 @@ def _date_overlap(page: str, quote: str, context: str, dates: list[str]) -> bool
     return False
 
 
-def _grant(item: dict, grants: dict[int, int]) -> int | None:
-    """Expected position of the grant that a predicted rule or quote names."""
-    index = item["opportunity_index"]
-    return None if index is None else grants.get(index, NO_GRANT)
+def _links(item: dict, grants: dict[int, int]) -> frozenset[int]:
+    """Expected positions of the grants that a rule or quote names."""
+    indexes = item["opportunity_indexes"]
+    if len(set(indexes)) < len(indexes):  # the build rejects a repeat
+        return frozenset({NO_GRANT})
+    return frozenset(grants.get(index, NO_GRANT) for index in indexes)
+
+
+def _per_grant(links: frozenset[int], quote: str) -> list[tuple]:
+    """One entry per grant, so a shared quote supports the field for each."""
+    return [(grant, links, quote) for grant in sorted(links) or [None]]
 
 
 def _pair_requirements(
@@ -257,18 +270,18 @@ def _pair_requirements(
 ) -> tuple[list[dict | None], int]:
     """Prediction for each expected rule by wording, and the number left over.
 
-    A rule can repeat across grants, so the same grant is paired first.
+    A rule can repeat across grants, so the same grants are paired first.
     """
     pools = defaultdict(list)
     for req in predicted:
         pools[norm(req["requirement"])].append(req)
     pairs: list[dict | None] = [None] * len(expected)
-    for same_grant in (True, False):
+    for same_grants in (True, False):
         for i, req in enumerate(expected):
             pool = pools[norm(req["requirement"])]
             for k, candidate in enumerate(pool):
-                linked = _grant(candidate, grants) == req["opportunity_index"]
-                if pairs[i] is None and (linked or not same_grant):
+                linked = _links(candidate, grants) == set(req["opportunity_indexes"])
+                if pairs[i] is None and (linked or not same_grants):
                     pairs[i] = pool.pop(k)
                     break
     return pairs, sum(map(len, pools.values()))
@@ -281,7 +294,8 @@ def score_state(
     pages = [collapse(page) for page in ([text] if isinstance(text, str) else text)]
     references = defaultdict(list)
     for e in expected["evidence"]:
-        references[e["field"]].append((e["opportunity_index"], collapse(e["quote"])))
+        links = frozenset(e["opportunity_indexes"])
+        references[e["field"]] += _per_grant(links, collapse(e["quote"]))
     pred_opps = defaultdict(deque)
     for j, opportunity in enumerate(pred["opportunities"]):
         pred_opps[norm(opportunity["title"])].append((j, opportunity))
@@ -302,7 +316,7 @@ def score_state(
     for e in pred["evidence"]:
         q = collapse(e["quote"])
         if q and any(q in page for page in pages):
-            quotes[e["field"]].append((_grant(e, grants), q))
+            quotes[e["field"]] += _per_grant(_links(e, grants), q)
     extra = sum(map(len, pred_opps.values()))
     for _ in range(extra):
         for f in OPP_FIELDS:
@@ -322,7 +336,7 @@ def score_state(
             supported = any(q in page for page in pages) and quote_in_text(
                 req["evidence_quote"], q
             )
-            linked = _grant(match, grants) == req["opportunity_index"]
+            linked = _links(match, grants) == set(req["opportunity_indexes"])
             label = "requirement-grant" if supported else "requirement"
             t.add("requirements", supported and linked, label)
             if not supported:
@@ -332,7 +346,7 @@ def score_state(
         extra += 1
         t.add("requirements", False, "requirement-extra")
         t.zero("kind")
-    _score_dates(t, references, pred, grants, pages)
+    _score_dates(t, expected, pred, grants, pages)
     t.add("federal_caps", pred["federal_caps"] == expected["federal_caps"], "state")
     return t, extra, missing
 
@@ -386,11 +400,11 @@ def _pages(d: Path) -> list[str]:
 
 
 def _links_valid(expected: dict) -> bool:
-    """Every index names a listed grant, and no contact quote has one."""
-    count = len(expected["opportunities"])
+    """Indexes name listed grants once each, and no contact quote has any."""
+    own = {i: i for i in range(len(expected["opportunities"]))}
     return all(
-        item["opportunity_index"] is None
-        or (item["opportunity_index"] < count and item.get("field") not in STATE_FIELDS)
+        NO_GRANT not in _links(item, own)
+        and not (item["opportunity_indexes"] and item.get("field") in STATE_FIELDS)
         for item in expected["requirements"] + expected["evidence"]
     )
 

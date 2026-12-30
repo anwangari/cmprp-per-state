@@ -28,8 +28,8 @@ TEXT = (
 )
 
 
-def quoted(field: str, quote: str, index: int | None = 0) -> dict:
-    return {"field": field, "quote": quote, "opportunity_index": index}
+def quoted(field: str, quote: str, *grants: int) -> dict:
+    return {"field": field, "quote": quote, "opportunity_indexes": list(grants)}
 
 
 OPP_A = {
@@ -61,7 +61,7 @@ EXPECTED = {
             "kind": "required_document",
             "requirement": "Letter of support required.",
             "evidence_quote": "Letter of support required.",
-            "opportunity_index": 0,
+            "opportunity_indexes": [0],
         }
     ],
     "state": {
@@ -72,11 +72,11 @@ EXPECTED = {
         "contact_page_url": None,
     },
     "evidence": [
-        quoted("funding_max", "Awards of up to $50,000"),
-        quoted("application_contact", "Send applications to cmp-grants@example.org"),
-        quoted("contact_email", "cmp-office@example.org", None),
-        quoted("funding_min", "Awards of up to $50,000"),
-        quoted("contact_phone", "555-0100", None),
+        quoted("funding_max", "Awards of up to $50,000", 0),
+        quoted("application_contact", "Send applications to cmp-grants@example.org", 0),
+        quoted("contact_email", "cmp-office@example.org"),
+        quoted("funding_min", "Awards of up to $50,000", 0),
+        quoted("contact_phone", "555-0100"),
     ],
     "federal_caps": [],
 }
@@ -227,7 +227,7 @@ def test_date_evidence_must_match_snapshot(tmp_path, capsys):
     save_page(state_dir, TEXT + "\n" + quote)
     path = state_dir / "expected.json"
     doc = json.loads(path.read_text())
-    doc["expected"]["evidence"].append(quoted("close_date", quote))
+    doc["expected"]["evidence"].append(quoted("close_date", quote, 0))
     path.write_text(json.dumps(doc))
     pred = doc["expected"]
     make_preds(tmp_path, pred)
@@ -371,7 +371,7 @@ def test_evidence_used_once_per_field(field):
     exp["opportunities"][1][field] = OPP_A[field]
     pred = copy.deepcopy(exp)
     shared = next(e for e in exp["evidence"] if e["field"] == field)
-    exp["evidence"].append({**shared, "opportunity_index": 1})
+    exp["evidence"].append({**shared, "opportunity_indexes": [1]})
     assert score_state(exp, pred, TEXT)[0].earned[field] == 1
     assert score_state(exp, exp, TEXT)[0].earned[field] == 2
 
@@ -501,7 +501,7 @@ def test_recurring_windows():
             ("open_date", start),
             ("close_date", end),
         ]:
-            exp["evidence"].append(quoted(field, q))
+            exp["evidence"].append(quoted(field, q, 0))
     pred = copy.deepcopy(exp)
     pred["evidence"][-2]["quote"] = window
     assert score_state(exp, pred, text)[0].earned["open_date"] == 3
@@ -521,7 +521,7 @@ def two_grants() -> tuple[dict, str]:
     """Both grants state the same maximum, deadline and rule, in their own words."""
     exp = copy.deepcopy(EXPECTED)
     exp["opportunities"][1]["funding_max"] = 50000
-    exp["requirements"].append({**exp["requirements"][0], "opportunity_index": 1})
+    exp["requirements"].append({**exp["requirements"][0], "opportunity_indexes": [1]})
     exp["evidence"] += [
         quoted("funding_max", "Councils may ask for $50,000", 1),
         quoted("close_date", "Quality closes May 1", 0),
@@ -536,8 +536,7 @@ def test_grant_links_follow_the_matched_grant_not_its_position():
     pred = copy.deepcopy(exp)
     pred["opportunities"].reverse()
     for item in pred["requirements"] + pred["evidence"]:
-        if item["opportunity_index"] is not None:
-            item["opportunity_index"] = 1 - item["opportunity_index"]
+        item["opportunity_indexes"] = [1 - i for i in item["opportunity_indexes"]]
     tally, extra, missing = score_state(exp, pred, text)
     assert tally.earned == tally.total and not extra and not missing
     pred["opportunities"].reverse()  # every link now names the other grant
@@ -546,10 +545,10 @@ def test_grant_links_follow_the_matched_grant_not_its_position():
     assert tally.earned["requirements"] == 2  # one identical rule on each grant
 
 
-@pytest.mark.parametrize("index", [1, None, 9])
-def test_rule_on_the_wrong_grant_loses_credit(index):
+@pytest.mark.parametrize("indexes", [[1], [], [9], [0, 1], [0, 9], [0, 0]])
+def test_rule_on_the_wrong_grant_loses_credit(indexes):
     pred = copy.deepcopy(EXPECTED)
-    pred["requirements"][0]["opportunity_index"] = index
+    pred["requirements"][0]["opportunity_indexes"] = indexes
     tally, extra, missing = score_state(EXPECTED, pred, TEXT)
     assert tally.earned["requirements"] == 0 and tally.earned["kind"] == 1
     assert tally.wrong == ["requirement-grant::requirements"]
@@ -558,7 +557,7 @@ def test_rule_on_the_wrong_grant_loses_credit(index):
 
 def test_general_rule_given_to_a_grant_loses_credit():
     exp = copy.deepcopy(EXPECTED)
-    exp["requirements"][0]["opportunity_index"] = None
+    exp["requirements"][0]["opportunity_indexes"] = []
     assert score_state(exp, exp, TEXT)[0].earned["requirements"] == 1
     assert score_state(exp, EXPECTED, TEXT)[0].earned["requirements"] == 0
 
@@ -568,32 +567,32 @@ def test_repeated_rule_is_matched_on_its_own_grant_first():
     pred = copy.deepcopy(exp)
     pred["requirements"].reverse()
     assert score_state(exp, pred, text)[0].earned["requirements"] == 2
-    pred["requirements"][1]["opportunity_index"] = None
+    pred["requirements"][1]["opportunity_indexes"] = []
     assert score_state(exp, pred, text)[0].earned["requirements"] == 1
 
 
 @pytest.mark.parametrize("field", ["funding_max", "application_contact"])
-@pytest.mark.parametrize("index", [1, None, 9])
-def test_quote_on_the_wrong_grant_loses_credit(field, index):
+@pytest.mark.parametrize("indexes", [[1], [], [9], [0, 1], [0, 9], [0, 0]])
+def test_quote_on_the_wrong_grant_loses_credit(field, indexes):
     pred = copy.deepcopy(EXPECTED)
     for e in pred["evidence"]:
         if e["field"] == field:
-            e["opportunity_index"] = index
+            e["opportunity_indexes"] = indexes
     tally = score_state(EXPECTED, pred, TEXT)[0]
     assert tally.unverified == [field]
 
 
 def test_contact_quote_given_to_a_grant_loses_credit():
     pred = copy.deepcopy(EXPECTED)
-    pred["evidence"][2]["opportunity_index"] = 0
+    pred["evidence"][2]["opportunity_indexes"] = [0]
     assert score_state(EXPECTED, pred, TEXT)[0].unverified == ["contact_email"]
 
 
 def test_link_to_an_invented_grant_loses_credit():
     pred = copy.deepcopy(EXPECTED)
     pred["opportunities"].append({**OPP_B, "title": "Invented Grant"})
-    pred["requirements"][0]["opportunity_index"] = 2
-    pred["evidence"][0]["opportunity_index"] = 2
+    pred["requirements"][0]["opportunity_indexes"] = [2]
+    pred["evidence"][0]["opportunity_indexes"] = [2]
     tally = score_state(EXPECTED, pred, TEXT)[0]
     assert tally.earned["requirements"] == 0
     assert tally.unverified == ["funding_max"]
@@ -602,28 +601,62 @@ def test_link_to_an_invented_grant_loses_credit():
 def test_date_on_the_wrong_grant_loses_credit():
     exp, text = two_grants()
     pred = copy.deepcopy(exp)
-    pred["evidence"][-1]["opportunity_index"] = 0
+    pred["evidence"][-1]["opportunity_indexes"] = [0]
     tally = score_state(exp, pred, text)[0]
     assert tally.total["close_date"] == 2 and tally.earned["close_date"] == 1
 
 
 @pytest.mark.parametrize(
-    ("field", "quote", "index"),
+    ("field", "quote", "indexes"),
     [
-        ("title", "Letter of support", 2),
-        ("contact_page_url", "Contact the office", 0),
+        ("title", "Letter of support", [2]),
+        ("title", "Letter of support", [0, 0]),
+        ("contact_page_url", "Contact the office", [0]),
     ],
 )
-def test_answer_with_a_bad_link_is_refused(tmp_path, capsys, field, quote, index):
+def test_answer_with_a_bad_link_is_refused(tmp_path, capsys, field, quote, indexes):
     path = make_fixtures(tmp_path) / "XX/expected.json"
     doc = json.loads(path.read_text())
-    doc["expected"]["evidence"].append(quoted(field, quote, None))
+    doc["expected"]["evidence"].append(quoted(field, quote))
     path.write_text(json.dumps(doc))
     make_preds(tmp_path)
     assert "refused" not in run(tmp_path, capsys)[1]
-    doc["expected"]["evidence"][-1]["opportunity_index"] = index
+    doc["expected"]["evidence"][-1]["opportunity_indexes"] = indexes
     path.write_text(json.dumps(doc))
     assert "refused incomplete: XX" in run(tmp_path, capsys)[1]
+
+
+def shared_answer() -> dict:
+    """One rule, amount quote and deadline quote cover both grants."""
+    exp = copy.deepcopy(EXPECTED)
+    exp["opportunities"][1]["funding_max"] = 50000
+    exp["requirements"][0]["opportunity_indexes"] = [0, 1]
+    exp["evidence"][0]["opportunity_indexes"] = [0, 1]
+    exp["evidence"].append(quoted("close_date", "Closes May 1", 0, 1))
+    return exp
+
+
+def test_shared_quote_supports_the_field_for_each_grant():
+    exp, text = shared_answer(), TEXT + " Closes May 1."
+    pred = copy.deepcopy(exp)
+    pred["opportunities"].reverse()
+    pred["requirements"][0]["opportunity_indexes"] = [1, 0]
+    for e in pred["evidence"]:
+        e["opportunity_indexes"] = [1 - i for i in e["opportunity_indexes"]]
+    tally = score_state(exp, pred, text)[0]
+    assert tally.earned == tally.total
+    assert tally.earned["funding_max"] == 2 and tally.total["close_date"] == 1
+
+
+@pytest.mark.parametrize("indexes", [[0], [1], []])
+def test_partly_right_link_earns_nothing(indexes):
+    exp, text = shared_answer(), TEXT + " Closes May 1."
+    pred = copy.deepcopy(exp)
+    for item in (pred["requirements"][0], pred["evidence"][0], pred["evidence"][-1]):
+        item["opportunity_indexes"] = indexes
+    tally = score_state(exp, pred, text)[0]
+    for field in ("requirements", "funding_max", "close_date"):
+        assert tally.earned[field] == 0, field
 
 
 def test_no_public_page_is_incomplete(tmp_path, capsys):
@@ -818,9 +851,9 @@ def test_date_occurrences_cannot_share_a_quote():
     window = "Apply May 1 through May 8 or June 1 through June 8."
     exp["evidence"].extend(
         [
-            quoted("intake_type", window),
-            quoted("open_date", "May 1"),
-            quoted("open_date", "June 1"),
+            quoted("intake_type", window, 0),
+            quoted("open_date", "May 1", 0),
+            quoted("open_date", "June 1", 0),
         ]
     )
     pred = copy.deepcopy(exp)
@@ -1140,10 +1173,10 @@ def test_missing_first_option_preserves_later_evidence():
     pred = copy.deepcopy(exp)
     pred["opportunities"].pop(0)
     for key in ("requirements", "evidence"):
-        pred[key] = [r for r in pred[key] if r["opportunity_index"] != 0]
+        pred[key] = [r for r in pred[key] if r["opportunity_indexes"] != [0]]
         for item in pred[key]:
-            if item["opportunity_index"] is not None:
-                item["opportunity_index"] -= 1
+            kept = [i - 1 for i in item["opportunity_indexes"] if i]
+            item["opportunity_indexes"] = kept
     tally, extra, missing = score_state(exp, pred, pages)
     assert (extra, missing) == (0, 1)
     assert tally.earned["funding_min"] == tally.earned["funding_max"] == 2
@@ -1159,7 +1192,7 @@ def test_contact_requires_its_own_evidence(field):
     )
     exp = copy.deepcopy(EXPECTED)
     exp["state"][field] = value
-    exp["evidence"].append(quoted(field, value, None))
+    exp["evidence"].append(quoted(field, value))
     text = TEXT + " " + value
     pred = copy.deepcopy(exp)
     pred["state"][field] = " " + value + " "
@@ -1260,9 +1293,9 @@ def test_window_overlap_requires_same_occurrence():
     exp = copy.deepcopy(EXPECTED)
     exp["evidence"].extend(
         [
-            quoted("intake_type", "Applications open May 1 through May 9"),
-            quoted("open_date", "May 1"),
-            quoted("close_date", "May 9"),
+            quoted("intake_type", "Applications open May 1 through May 9", 0),
+            quoted("open_date", "May 1", 0),
+            quoted("close_date", "May 9", 0),
         ]
     )
     text = (
@@ -1303,31 +1336,41 @@ def test_saved_answers_link_to_their_grants(st):
     exp, _ = saved(st)
     count = len(exp["opportunities"])
     for item in exp["requirements"] + exp["evidence"]:
-        index = item["opportunity_index"]
-        assert index is None or index < count
+        indexes = item["opportunity_indexes"]
+        assert indexes == sorted(set(indexes)) and all(i < count for i in indexes)
     for e in exp["evidence"]:
-        assert (e["opportunity_index"] is None) == (e["field"] in CONTACTS)
+        assert (e["opportunity_indexes"] == []) == (e["field"] in CONTACTS)
+    # A rule on every grant is written as an empty list.
+    if count > 1:
+        assert all(len(r["opportunity_indexes"]) < count for r in exp["requirements"])
 
 
 @pytest.mark.parametrize(
-    ("st", "phrase", "index"),
+    ("st", "phrase", "indexes"),
     [
-        ("TN", "including shipping costs", 1),
-        ("TN", "list the type of equipment", 1),
-        ("TN", "CMS-Approved Application Form", 0),
-        ("TN", "only one proposal per Request", 0),
-        ("TN", "existing statutory programs", None),
-        ("TN", "For refreshments", None),
-        ("WV", "$1,000 - $50,000", 2),
-        ("WV", "(at no cost)", 2),
-        ("WV", "CMS-Approved Application Form", None),
-        ("WV", "via mail or email", None),
-        ("WV", "priority consideration", None),
-        ("KY", "Complete the CMP Fund Application", 0),
-        ("KY", "Payment for capital improvements", None),
+        ("TN", "including shipping costs", [1]),
+        ("TN", "list the type of equipment", [1]),
+        ("TN", "CMS-Approved Application Form", [0]),
+        ("TN", "only one proposal per Request", [0]),
+        ("TN", "existing statutory programs", []),
+        ("TN", "For refreshments", []),
+        ("WV", "$1,000 - $50,000", [2]),
+        ("WV", "(at no cost)", [2]),
+        ("WV", "CMS-Approved Application Form", []),
+        ("WV", "via mail or email", []),
+        ("WV", "priority consideration", []),
+        ("WV", "Only nursing facilities that participate in Medicaid", [0, 1]),
+        ("WV", "No matching funds", [0, 1]),
+        ("WV", "shall not use the grant funds for payroll", [0, 1]),
+        ("WV", "on its cost report", [0, 1]),
+        ("WV", "history of recurring deficient practice", [0, 1]),
+        ("WV", "may use the grant funds for training", [0, 1]),
+        ("WV", "Receiving grant funds in one (1) quarterly", [0, 1]),
+        ("KY", "Complete the CMP Fund Application", [0]),
+        ("KY", "Payment for capital improvements", []),
     ],
 )
-def test_saved_rule_names_its_grant(st, phrase, index):
+def test_saved_rule_names_its_grant(st, phrase, indexes):
     exp, _ = saved(st)
     (rule,) = [r for r in exp["requirements"] if phrase in r["evidence_quote"]]
-    assert rule["opportunity_index"] == index
+    assert rule["opportunity_indexes"] == indexes

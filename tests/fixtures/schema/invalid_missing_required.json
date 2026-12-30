@@ -30,7 +30,7 @@
       "kind": "required_document",
       "requirement": "Applicants must include a letter of support.",
       "evidence_quote": "A letter of support is required with each application.",
-      "opportunity_index": null
+      "opportunity_indexes": []
     }
   ],
   "state": {
@@ -44,12 +44,16 @@
     {
       "field": "funding_max",
       "quote": "awards of up to $50,000",
-      "opportunity_index": 0
+      "opportunity_indexes": [
+        0
+      ]
     },
     {
       "field": "application_contact",
       "quote": "send applications to cmp-grants@example.org",
-      "opportunity_index": 0
+      "opportunity_indexes": [
+        0
+      ]
     }
   ],
   "federal_caps": []
