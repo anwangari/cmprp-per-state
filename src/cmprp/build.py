@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import tempfile
 import unicodedata
 from collections import Counter
@@ -54,13 +55,16 @@ def _reject_constant(name: str) -> None:
 
 def _parse_float(text: str, file: str) -> float:
     """Reject a non-zero number that would be stored as 0.00, a stated amount."""
+    value = float(text)
     try:
-        exact = abs(Decimal(text))
+        exact = Decimal(text).copy_abs()  # abs() would round
     except InvalidOperation:  # exponent beyond what Decimal can hold
-        raise BuildError("number_out_of_range", file, "$") from None
+        exact = None
+    if exact is None or math.isinf(value):
+        raise BuildError("number_out_of_range", file, "$")
     if 0 < exact < Decimal("0.01"):
         raise BuildError("number_below_one_cent", file, "$")
-    return float(text)
+    return value
 
 
 def _read_json(path: Path) -> Any:

@@ -638,7 +638,16 @@ def write_amount(runner, number: str) -> None:
 
 @pytest.mark.parametrize(
     "number",
-    ["1e-400", "-1e-400", "0.004", "-0.004", "0.005", "0.0099999999999999999"],
+    [
+        "1e-400",
+        "-1e-400",
+        "0.004",
+        "-0.004",
+        "0.005",
+        "0.0099999999999999999",
+        "0.0099999999999999999999999999999",
+        "1e-1000027",
+    ],
 )
 def test_amount_that_would_become_zero(runner, number):
     write_amount(runner, number)
@@ -650,7 +659,8 @@ def test_amount_that_would_become_zero(runner, number):
 
 
 @pytest.mark.parametrize(
-    "number", ["1E-99999999999999999999", "1E99999999999999999999"]
+    "number",
+    ["1E-99999999999999999999", "1E99999999999999999999", "1e1000000", "-1e400"],
 )
 def test_number_out_of_range(runner, number):
     write_amount(runner, number)
