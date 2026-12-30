@@ -638,12 +638,24 @@ def write_amount(runner, number: str) -> None:
 
 @pytest.mark.parametrize(
     "number",
-    ["1e-400", "-1e-400", "1E-99999999999999999999", "0.004", "-0.004", "0.005"],
+    ["1e-400", "-1e-400", "0.004", "-0.004", "0.005", "0.0099999999999999999"],
 )
 def test_amount_that_would_become_zero(runner, number):
     write_amount(runner, number)
     assert runner.fails() == {
         "error": "number_below_one_cent",
+        "file": "KY.json",
+        "location": "$",
+    }
+
+
+@pytest.mark.parametrize(
+    "number", ["1E-99999999999999999999", "1E99999999999999999999"]
+)
+def test_number_out_of_range(runner, number):
+    write_amount(runner, number)
+    assert runner.fails() == {
+        "error": "number_out_of_range",
         "file": "KY.json",
         "location": "$",
     }

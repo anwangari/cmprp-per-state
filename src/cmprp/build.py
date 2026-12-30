@@ -2,11 +2,11 @@
 
 import hashlib
 import json
-import re
 import tempfile
 import unicodedata
 from collections import Counter
 from collections.abc import Iterator
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -54,10 +54,13 @@ def _reject_constant(name: str) -> None:
 
 def _parse_float(text: str, file: str) -> float:
     """Reject a non-zero number that would be stored as 0.00, a stated amount."""
-    value = float(text)
-    if abs(value) < 0.01 and re.search("[1-9]", text.lower().partition("e")[0]):
+    try:
+        exact = abs(Decimal(text))
+    except InvalidOperation:  # exponent beyond what Decimal can hold
+        raise BuildError("number_out_of_range", file, "$") from None
+    if 0 < exact < Decimal("0.01"):
         raise BuildError("number_below_one_cent", file, "$")
-    return value
+    return float(text)
 
 
 def _read_json(path: Path) -> Any:
