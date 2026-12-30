@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import tempfile
 import unicodedata
 from collections import Counter
@@ -51,10 +52,22 @@ def _reject_constant(name: str) -> None:
     raise ValueError(f"not JSON: {name}")
 
 
+def _parse_float(text: str, file: str) -> float:
+    """Reject a non-zero number that would be stored as 0.00, a stated amount."""
+    value = float(text)
+    if abs(value) < 0.01 and re.search("[1-9]", text.lower().partition("e")[0]):
+        raise BuildError("number_below_one_cent", file, "$")
+    return value
+
+
 def _read_json(path: Path) -> Any:
     try:
         text = path.read_text(encoding="utf-8")
-        data = json.loads(text, parse_constant=_reject_constant)
+        data = json.loads(
+            text,
+            parse_constant=_reject_constant,
+            parse_float=lambda number: _parse_float(number, path.name),
+        )
         # A lone surrogate parses but cannot be hashed or stored.
         json.dumps(data, ensure_ascii=False).encode()
     except json.JSONDecodeError as exc:
@@ -314,6 +327,11 @@ def _write_file(conn: duckdb.DuckDBPyConnection, table: str, path: Path) -> None
     conn.sql(f"SELECT {columns} FROM {table} {order}").write_csv(str(path), header=True)
 
 
+def _check_destination(path: Path) -> None:
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise OSError("destination is not a regular file")
+
+
 def _write_all(conn: duckdb.DuckDBPyConnection, output_dir: Path) -> None:
     """Write everything to a temporary directory first, then move it into place."""
     output = output_dir.resolve()
@@ -327,6 +345,9 @@ def _write_all(conn: duckdb.DuckDBPyConnection, output_dir: Path) -> None:
                 _write_file(conn, path.stem, path)
             name = output.name
             output.mkdir(exist_ok=True)
+            for path in paths:
+                name = path.name
+                _check_destination(output / name)
             for path in paths:
                 name = path.name
                 path.replace(output / name)

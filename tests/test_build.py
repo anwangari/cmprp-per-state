@@ -163,6 +163,7 @@ def test_agency_and_contacts_come_from_first_page_that_has_them(runner):
             page(1, contact_email=" "),
             page(2, contact_phone="555-0100"),
             page(3, agency="Example Agency", contact_email="office@example.org"),
+            page(4, agency="Other Agency"),
         )
     )
     (row,) = runner.rows("states")
@@ -234,13 +235,25 @@ def test_blanks_become_null_and_zero_stays_zero(runner):
 
 
 def test_quote_verified_follows_the_input_order(runner):
-    flags = {"requirements": [True, False], "evidence": [False]}
-    runner.ok(
-        state(page(rules=[rule("A"), rule("B")], quotes=[quote()], verified=flags))
-    )
-    got = {r["requirement"]: r["quote_verified"] for r in runner.rows("requirements")}
-    assert got == {"A": True, "B": False}
-    assert [r["quote_verified"] for r in runner.rows("evidence")] == [False]
+    first = {"requirements": [True, False], "evidence": [True, False, False]}
+    second = {"requirements": [False, True], "evidence": [False, True]}
+    pages = [
+        page(
+            n,
+            rules=[rule(f"{n}-{i}") for i in range(len(flags["requirements"]))],
+            quotes=[quote(text=f"{n}-{i}") for i in range(len(flags["evidence"]))],
+            verified=flags,
+        )
+        for n, flags in ((1, first), (2, second))
+    ]
+    runner.ok(state(*pages))
+    for table, column in (("requirements", "requirement"), ("evidence", "quote")):
+        got = {r[column]: r["quote_verified"] for r in runner.rows(table)}
+        assert got == {
+            f"{n}-{i}": flag
+            for n, flags in ((1, first), (2, second))
+            for i, flag in enumerate(flags[table])
+        }
 
 
 # Attaching
@@ -617,6 +630,34 @@ def test_amount_too_large(runner, amount):
     }
 
 
+def write_amount(runner, number: str) -> None:
+    record = json.dumps(state(page(opps=[opportunity(funding_max=123456)])))
+    runner.input.mkdir()
+    (runner.input / "KY.json").write_text(record.replace("123456", number))
+
+
+@pytest.mark.parametrize(
+    "number",
+    ["1e-400", "-1e-400", "1E-99999999999999999999", "0.004", "-0.004", "0.005"],
+)
+def test_amount_that_would_become_zero(runner, number):
+    write_amount(runner, number)
+    assert runner.fails() == {
+        "error": "number_below_one_cent",
+        "file": "KY.json",
+        "location": "$",
+    }
+
+
+@pytest.mark.parametrize("number", ["0", "0.00", "0e5", "0.01"])
+def test_zero_and_one_cent_are_kept(runner, number):
+    write_amount(runner, number)
+    assert runner.ok()["rows"]["opportunities"] == 1
+    (row,) = runner.rows("opportunities")
+    assert row["funding_max"] == Decimal(number)
+    assert row["funding_source"] == "state_stated"
+
+
 def test_repeated_federal_category(runner):
     error = runner.fails(state(page()), federal(page(caps=[cap(), cap()])))
     assert error["location"] == "$.pages[0].extraction.federal_caps[1]"
@@ -733,6 +774,23 @@ def test_output_path_is_a_file(runner):
     code, _, err = runner.run()
     assert (code, json.loads(err)["error"]) == (1, "write_failed")
     assert runner.output.read_text() == "keep"
+
+
+def test_blocked_destination_changes_nothing(runner):
+    runner.ok(*full_input())
+    blocked = runner.output / "evidence.csv"
+    blocked.unlink()
+    before = contents(runner.output)
+    blocked.mkdir()
+    runner.write(state(page(opps=[opportunity("Changed")])))
+    code, out, err = runner.run()
+    assert (code, out) == (1, "")
+    error = json.loads(err)
+    assert (error["error"], error["file"]) == ("write_failed", "evidence.csv")
+    assert blocked.is_dir()
+    blocked.rmdir()
+    assert contents(runner.output) == before
+    assert list(runner.output.parent.iterdir()) == [runner.output]
 
 
 def test_other_output_files_are_left_alone(runner):
