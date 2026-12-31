@@ -1,0 +1,652 @@
+import json
+import os
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from datetime import date
+from hashlib import sha256
+from itertools import pairwise
+from pathlib import Path
+from typing import Any
+
+import pytest
+from conftest import FixtureServer, Route
+
+from cmprp import cli, fetch_all, registry
+from cmprp.config import ConfigError
+from cmprp.fetch import FetchError, PageResult, fetch_page
+from cmprp.fetch.text import decode_html, html_to_text, main_text
+from cmprp.fetch_all import Record, Store, StoreError, page_main_text, summarize
+from cmprp.locks import HighLockBusy
+from cmprp.registry import Entry
+
+STATES = Path(__file__).parent / "fixtures" / "states"
+WEEK1, WEEK2 = date(2027, 1, 4), date(2027, 1, 11)
+KY, KY_PDF = "https://ky.gov/cmp", "https://ky.gov/form.pdf"
+OH = "https://oh.gov/cmp"
+FL = "https://ahca.myflorida.com/cmp"
+CMS = "https://www.cms.gov/cmp"
+WORDS = "Nursing homes may apply for a grant. " * 10
+CMP = "Civil money penalty funds. " + WORDS
+
+Answer = str | tuple[str, str]  # an error kind, HTML, or HTML and the final URL
+
+
+def entry(state: str, *urls: str, **changes: Any) -> Entry:
+    page = urls[0] if urls and state != "US" else None
+    has_page = None if state == "US" else bool(urls)
+    return Entry(
+        state, urls, WEEK1, has_public_page=has_page, program_page_url=page, **changes
+    )
+
+
+class World:
+    """A fake web, clock and store."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root / "store"
+        self.snapshots = root / "snapshots"
+        self.now = 0.0
+        self.answers: dict[str, Answer | list[Answer]] = {
+            KY: f"<main>{CMP}</main>",
+            KY_PDF: f"<p>{CMP}</p>",
+            OH: f"<main>{CMP}</main>",
+            FL: f"<main>{CMP}</main>",
+            CMS: f"<main>{CMP}</main>",
+        }
+        self.registry = {
+            "KY": entry("KY", KY, KY_PDF),
+            "OH": entry("OH", OH),
+            "FL": entry("FL", FL),
+            "VT": entry("VT"),
+            "US": entry("US", CMS),
+        }
+        self.calls: list[tuple[str, float]] = []
+        self.rendered: list[str] = []
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+    def fetch(self, url: str, *, always_render: bool = False) -> PageResult:
+        self.calls.append((url, self.now))
+        self.now += 0.5
+        if always_render:
+            self.rendered.append(url)
+        answer = self.answers[url]
+        if isinstance(answer, list):
+            answer = answer.pop(0)
+        if isinstance(answer, str) and "<" not in answer:
+            raise FetchError(answer, url)
+        html, final_url = answer if isinstance(answer, tuple) else (answer, url)
+        folder = self.snapshots / str(len(self.calls))
+        folder.mkdir(parents=True)
+        (folder / "page.html").write_text(html, encoding="utf-8")
+        method = "pdf" if url.endswith(".pdf") else "http"
+        text = html_to_text(html)
+        return PageResult(url, final_url, "", method, text, "", "", folder, [])
+
+    def stream(self, *states: str, day: date = WEEK1) -> Iterator[Record]:
+        return fetch_all.fetch_all(
+            self.registry,
+            states or tuple(self.registry),
+            Store(self.root),
+            day,
+            fetch=self.fetch,
+            sleep=self.sleep,
+            clock=lambda: self.now,
+        )
+
+    def run(self, *states: str, day: date = WEEK1) -> dict[str, Record]:
+        return {record.url: record for record in self.stream(*states, day=day)}
+
+    def text(self, state: str, url: str) -> str:
+        name = sha256(url.encode()).hexdigest()
+        return (self.root / "pages" / state / f"{name}.txt").read_text("utf-8")
+
+    def index(self) -> dict[str, dict[str, Any]]:
+        rows = json.loads((self.root / "fetch.json").read_text("utf-8"))["sources"]
+        return {row["url"]: row for row in rows}
+
+    def files(self) -> dict[str, tuple[bytes, int]]:
+        return {
+            str(path): (path.read_bytes(), path.stat().st_ino)
+            for path in self.root.rglob("*.txt")
+        }
+
+
+@pytest.fixture
+def world(tmp_path: Path) -> World:
+    return World(tmp_path)
+
+
+# Results
+
+
+def test_first_run_saves_text_and_record(world: World) -> None:
+    record = world.run()[KY]
+    text = world.text("KY", KY)
+    assert text == CMP.strip()
+    assert record == Record(
+        state="KY",
+        url=KY,
+        final_url=KY,
+        result="ok",
+        attempts=1,
+        method="http",
+        last_ok="2027-01-04",
+        sha256=sha256(text.encode()).hexdigest(),
+        changed=True,
+        mentions_cmp=True,
+    )
+    assert world.index()[KY]["sha256"] == record.sha256
+    assert not list(world.root.rglob("*.new"))
+
+
+def test_second_run_on_unchanged_pages_rewrites_nothing(world: World) -> None:
+    world.run()
+    before = world.files()
+    records = world.run(day=WEEK2)
+    assert not any(record.changed for record in records.values())
+    assert {record.last_ok for record in records.values()} == {"2027-01-11"}
+    assert world.files() == before
+
+
+def test_changed_page_replaces_the_text(world: World) -> None:
+    world.run()
+    world.answers[KY] = f"<main>{CMP} Due May 1.</main>"
+    assert world.run(day=WEEK2)[KY].changed
+    assert world.text("KY", KY).endswith("Due May 1.")
+
+
+@pytest.mark.parametrize(
+    "kind", ["http_404", "redirect_loop", "bad_redirect", "too_large", "pdf_parse"]
+)
+def test_failure_is_final_and_keeps_the_good_text(world: World, kind: str) -> None:
+    good = world.run()[KY]
+    before = world.files()
+    world.answers[KY] = kind
+    record = world.run(day=WEEK2)[KY]
+    assert (record.result, record.attempts, record.changed) == (kind, 1, False)
+    assert (record.last_ok, record.sha256) == ("2027-01-04", good.sha256)
+    assert record.mentions_cmp
+    assert world.files() == before
+
+
+def test_page_with_only_menus_is_empty(world: World) -> None:
+    world.answers[KY] = f"<nav>{WORDS}</nav><p>Loading</p>"
+    record = world.run()[KY]
+    assert (record.result, record.attempts) == ("empty", 1)
+
+
+@pytest.mark.parametrize("kind", ["http_4xx", "http_5xx", "timeout", "connect"])
+def test_second_try_works(world: World, kind: str) -> None:
+    good = world.answers[KY]
+    world.answers[KY] = [kind, good]
+    record = world.run()[KY]
+    assert (record.result, record.attempts) == ("ok", 2)
+    urls = [url for url, _ in world.calls]
+    assert urls == [KY, KY_PDF, OH, FL, CMS, KY]
+    assert world.calls[-1][1] - (world.calls[0][1] + 0.5) == 300
+
+
+def test_second_try_fails_again(world: World) -> None:
+    world.run()
+    world.answers[KY] = ["timeout", "http_404"]
+    record = world.run(day=WEEK2)[KY]
+    assert (record.result, record.attempts) == ("http_404", 2)
+    assert record.last_ok == "2027-01-04"
+
+
+def test_failure_on_the_first_ever_run_is_missing(world: World) -> None:
+    world.answers[KY] = "http_404"
+    records = world.run()
+    record = records[KY]
+    assert (record.last_ok, record.sha256, record.changed) == (None, None, False)
+    summary = summarize(world.registry, world.registry, records.values())
+    assert summary["missing"] == [{"state": "KY", "url": KY}]
+    assert not list(world.root.glob(f"pages/KY/{sha256(KY.encode()).hexdigest()}*"))
+
+
+def test_bot_check_is_off_site(world: World) -> None:
+    world.run()
+    wall = (f"<main>{CMP}</main>", "https://wall.example/?ip=192.0.2.1")
+    world.answers[KY] = [wall, wall]
+    record = world.run(day=WEEK2)[KY]
+    assert (record.result, record.attempts) == ("off_site", 2)
+    assert record.final_url == "https://wall.example/"
+    assert record.last_ok == "2027-01-04"
+
+
+@pytest.mark.parametrize("final", ["https://new.ky.gov/cmp", FL])
+def test_redirect_to_another_official_host_is_good(world: World, final: str) -> None:
+    world.answers[KY] = (f"<main>{CMP}</main>", final)
+    record = world.run("KY")[KY]
+    assert (record.result, record.final_url) == ("ok", final)
+
+
+def test_host_that_only_looks_official_is_off_site(world: World) -> None:
+    page = (f"<main>{CMP}</main>", "https://ky.gov.example/cmp")
+    world.answers[KY] = [page, page]
+    assert world.run()[KY].result == "off_site"
+
+
+def test_content_lost(world: World) -> None:
+    world.run()
+    before = world.files()
+    world.answers[KY] = f"<main>This page has moved. {WORDS}</main>"
+    record = world.run(day=WEEK2)[KY]
+    assert (record.result, record.attempts) == ("content_lost", 1)
+    assert (record.last_ok, record.mentions_cmp) == ("2027-01-04", True)
+    assert world.files() == before
+
+
+def test_error_page_with_a_program_link_in_the_menu_is_content_lost(
+    world: World,
+) -> None:
+    world.run()
+    world.answers[KY] = (
+        f"<nav>Civil Money Penalty Program</nav><main>Page not found. {WORDS}</main>"
+    )
+    assert world.run(day=WEEK2)[KY].result == "content_lost"
+
+
+def test_page_that_only_ever_had_the_link_stays_good(world: World) -> None:
+    html = f"<nav>Civil Money Penalty Program</nav><main>{WORDS}</main>"
+    world.answers[KY] = html
+    first = world.run()[KY]
+    assert (first.result, first.full_text, first.mentions_cmp) == ("ok", True, True)
+    assert world.run(day=WEEK2)[KY].result == "ok"
+
+
+def test_page_that_never_mentioned_penalties_may_change(world: World) -> None:
+    world.answers[KY] = f"<main>{WORDS}</main>"
+    world.run()
+    world.answers[KY] = f"<main>New. {WORDS}</main>"
+    record = world.run(day=WEEK2)[KY]
+    assert (record.result, record.changed) == ("ok", True)
+
+
+def test_summary(world: World) -> None:
+    world.answers |= {KY_PDF: "http_404", OH: "http_404", CMS: "empty"}
+    records = world.run()
+    assert summarize(world.registry, world.registry, records.values()) == {
+        "results": {"ok": 2, "http_404": 2, "empty": 1},
+        # A failed PDF does not fail KY.
+        "fetch_status": {
+            "ok": ["KY", "FL"],
+            "failed": ["OH"],
+            "no_public_page": ["VT"],
+        },
+        "missing": [
+            {"state": "KY", "url": KY_PDF},
+            {"state": "OH", "url": OH},
+            {"state": "US", "url": CMS},
+        ],
+    }
+
+
+def test_waits_between_pages_on_one_host(world: World) -> None:
+    world.answers[KY_PDF] = ["timeout", f"<p>{CMP}</p>"]
+    world.answers[KY] = ["timeout", f"<p>{CMP}</p>"]
+    world.run()
+    ky = [start for url, start in world.calls if url.startswith("https://ky.gov")]
+    assert all(b - (a + 0.5) >= 1 for a, b in pairwise(ky))
+    assert len(ky) == 4
+
+
+def test_browser_state_is_always_rendered(world: World) -> None:
+    world.registry["OH"] = entry("OH", OH, browser=True)
+    world.run()
+    assert world.rendered == [OH]
+
+
+# Store
+
+
+def test_run_for_one_state_leaves_the_others(world: World) -> None:
+    world.run()
+    before = world.index()
+    world.answers |= {KY: f"<main>New. {CMP}</main>", OH: "http_404"}
+    assert set(world.run("KY", day=WEEK2)) == {KY, KY_PDF}
+    after = world.index()
+    assert after[KY] != before[KY]
+    assert {u: after[u] for u in (OH, FL, CMS)} == {u: before[u] for u in (OH, FL, CMS)}
+
+
+def test_source_removed_from_the_registry_is_forgotten(world: World) -> None:
+    world.run()
+    world.registry["KY"] = entry("KY", KY)
+    world.run("OH", day=WEEK2)
+    assert KY_PDF in world.index()
+    world.run("KY", day=WEEK2)
+    assert KY_PDF not in world.index()
+    assert len(list((world.root / "pages" / "KY").iterdir())) == 1
+
+
+def test_stopped_run_leaves_each_source_old_or_new(world: World) -> None:
+    world.run()
+    for url in (KY, KY_PDF, OH, FL, CMS):
+        world.answers[url] = f"<main>New. {CMP}</main>"
+    world.answers[KY] = "timeout"  # waits for its second try
+    stream = world.stream(day=WEEK2)
+    assert [next(stream).url, next(stream).url] == [KY_PDF, OH]
+    stream.close()
+    index = world.index()
+    new = {url for url, row in index.items() if row["last_ok"] == "2027-01-11"}
+    assert new == {KY_PDF, OH}
+    assert index[KY]["result"] == "ok"
+    for url, row in index.items():
+        text = world.text(row["state"], url)
+        assert text.startswith("New.") == (url in new)
+        assert sha256(text.encode()).hexdigest() == row["sha256"]
+
+
+@pytest.mark.parametrize(("stop_at", "is_new"), [(1, False), (2, True)])
+def test_stop_inside_a_save(
+    world: World, monkeypatch: pytest.MonkeyPatch, stop_at: int, is_new: bool
+) -> None:
+    """Killed before the index is moved, or between the index and the text."""
+    old = world.run()[KY]
+    text = f"New. {CMP}"
+    record = Record(
+        **{
+            **vars(old),
+            "last_ok": "2027-01-11",
+            "sha256": sha256(text.encode()).hexdigest(),
+        }
+    )
+    store = Store(world.root)
+    real, moves = os.replace, []
+
+    def stop(src: Path, dst: Path) -> None:
+        moves.append(dst)
+        if len(moves) == stop_at:
+            raise KeyboardInterrupt
+        real(src, dst)
+
+    monkeypatch.setattr(os, "replace", stop)
+    with pytest.raises(KeyboardInterrupt):
+        store.save(record, text)
+    monkeypatch.undo()
+    assert Store(world.root).records["KY", KY] == (record if is_new else old)
+    assert world.text("KY", KY).startswith("New.") == is_new
+    assert not list((world.root / "pages").rglob("*.new"))
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        lambda text: text[: len(text) // 2],
+        lambda text: "",
+        lambda text: "[]",
+        lambda text: '{"sources": []}',
+        lambda text: text.replace('"attempts": 1', '"attempts": "1"'),
+        lambda text: text.replace('"mentions_cmp"', '"mentions"'),
+        lambda text: text.replace("2027-01-04", "2027-01-04", 1).replace(
+            '"last_ok": "2027-01-04"', '"last_ok": null'
+        ),
+    ],
+)
+def test_damaged_index_is_an_error(world: World, damage: Callable[[str], str]) -> None:
+    world.run()
+    before = world.files()
+    index = world.root / "fetch.json"
+    index.write_text(damage(index.read_text("utf-8")), encoding="utf-8")
+    with pytest.raises(StoreError):
+        world.run()
+    assert world.files() == before
+
+
+def test_missing_index_or_text_is_an_error(world: World) -> None:
+    world.run()
+    text = next(world.root.glob("pages/KY/*.txt"))
+    saved = text.read_bytes()
+    text.write_bytes(saved + b"x")
+    with pytest.raises(StoreError):
+        Store(world.root)
+    text.write_bytes(saved)
+    Store(world.root)
+    (world.root / "fetch.json").unlink()
+    with pytest.raises(StoreError):
+        Store(world.root)
+
+
+# Main text
+
+
+def test_main_is_used() -> None:
+    html = (
+        "<title>CMP grants</title><header>Agency</header><div>Alert</div>"
+        f"<main><nav>On this page</nav><h1>Apply</h1><p>{CMP}</p></main>"
+        "<footer>Contact</footer>"
+    )
+    text = f"CMP grants\n\nApply\n\n{CMP.strip()}\n\nContact"
+    assert main_text(html, 200) == (text, False)
+
+
+@pytest.mark.parametrize("tag", ["div role=main", "article"])
+def test_role_main_and_single_article_are_used(tag: str) -> None:
+    html = f"<div>Alert</div><{tag}>{CMP}</{tag.split()[0]}>"
+    assert main_text(html, 200) == (CMP.strip(), False)
+
+
+def test_without_main_the_rest_of_the_body_is_used() -> None:
+    html = (
+        f"<body><nav>Menu</nav><div>{CMP}</div><p>End</p><footer>Foot</footer></body>"
+    )
+    assert main_text(html, 200) == (f"{CMP.strip()}\n\nEnd\n\nFoot", False)
+
+
+def test_short_main_or_several_articles_use_the_body() -> None:
+    assert main_text(f"<main>Hi</main><p>{CMP}</p>", 200)[0].startswith("Hi\n\nCivil")
+    html = f"<article>{CMP}</article><article>Two</article><p>End</p>"
+    assert main_text(html, 200)[0].endswith("Two\n\nEnd")
+
+
+def test_menus_marked_by_role_only() -> None:
+    roles = ("navigation", "banner", "search", "Navigation menu")
+    menus = "".join(f"<div role='{role}'>Gone</div>" for role in roles)
+    assert main_text(f"{menus}<p>{CMP}</p>", 200) == (CMP.strip(), False)
+
+
+@pytest.mark.parametrize(
+    "contact",
+    [
+        "<footer><nav>Links</nav>1 State St</footer>",
+        "<div role=contentinfo>1 State St</div>",
+        "<address>1 State St</address>",
+        "<aside><nav>Links</nav>1 State St</aside>",
+        "<div role=complementary>1 State St</div>",
+    ],
+)
+def test_footers_and_sidebars_follow_the_main_text(contact: str) -> None:
+    html = f"{contact}<p>Alert</p><main>{CMP}</main>"
+    assert main_text(html, 200) == (f"{CMP.strip()}\n\n1 State St", False)
+
+
+@pytest.mark.parametrize("tag", ["main", "article"])
+def test_header_inside_the_content_is_kept(tag: str) -> None:
+    html = f"<header>Agency</header><{tag}><header>Opens May 1</header>{CMP}</{tag}>"
+    assert main_text(html, 200) == (f"Opens May 1\n\n{CMP.strip()}", False)
+
+
+def test_footer_does_not_make_a_thin_page_good() -> None:
+    assert main_text(f"<p>Sorry</p><footer>{WORDS}</footer>", 200) == ("", False)
+
+
+def test_penalties_mentioned_only_in_a_dropped_part() -> None:
+    html = f"<title>T</title><header>Civil money penalties</header><main>{WORDS}</main>"
+    text = f"T\n\nCivil money penalties\n\n{WORDS.strip()}"
+    assert main_text(html, 200) == (text, True)
+
+
+def test_nested_main_is_not_repeated_and_two_mains_are_joined() -> None:
+    nested = f"<main><div role=main>{CMP}</div></main>"
+    assert main_text(nested, 200) == (CMP.strip(), False)
+    two = f"<main>{CMP}</main><p>Between</p><main>Second</main>"
+    assert main_text(two, 200) == (f"{CMP.strip()}\n\nSecond", False)
+
+
+@pytest.mark.parametrize("menu", ["<header>", "<div role=navigation>", "<nav><nav>"])
+def test_unclosed_menu_does_not_swallow_main(menu: str) -> None:
+    html = f"{menu}Agency<main>{CMP}</main>"
+    assert main_text(html, 200) == (CMP.strip(), False)
+
+
+def test_unclosed_main_and_no_body() -> None:
+    assert main_text(f"<p>Alert</p><main><p>{CMP}", 200) == (CMP.strip(), False)
+    assert main_text("", 200) == ("", False)
+
+
+def test_pdf_text_is_used_whole(tmp_path: Path) -> None:
+    page = PageResult("u", "u", "", "pdf", "Text", "", "", tmp_path, [])
+    assert page_main_text(page) == ("Text", False)
+
+
+@pytest.mark.parametrize("charset", ["windows-1252", "utf-8", "iso-8859-1"])
+def test_charset_from_the_header_is_found_again(
+    server: FixtureServer, tmp_path: Path, charset: str
+) -> None:
+    html = f"<nav>Menu</nav><main>Café {CMP}</main>".encode(charset)
+    server.routes["/a"] = Route(
+        html, headers={"Content-Type": f"text/html; charset={charset}"}
+    )
+    page = fetch_page(server.url("/a"), snapshot_dir=tmp_path)
+    assert page_main_text(page) == (f"Café {CMP}".strip(), False)
+
+
+def squash(text: str) -> str:
+    return " ".join(text.split())
+
+
+def quotes(node: Any) -> Iterator[str]:
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key in ("quote", "evidence_quote") and value:
+                yield value
+            else:
+                yield from quotes(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from quotes(value)
+
+
+def saved_pages(state: Path) -> Iterator[tuple[str, str]]:
+    """Full text and main text of each saved page, the state's own page first."""
+    names = json.loads((state / "meta.json").read_text("utf-8")).get("sources", [])
+    for folder in [state, *(state / "sources" / name for name in sorted(names))]:
+        if not (folder / "text.txt").exists():
+            continue
+        full = (folder / "text.txt").read_text("utf-8")
+        main = full
+        for name in ("rendered.html", "page.html"):
+            if (folder / name).exists():
+                html = decode_html((folder / name).read_bytes(), None)
+                assert squash(html_to_text(html)) == squash(full)
+                main = main_text(html, 200)[0]
+                break
+        yield squash(full), squash(main)
+
+
+def check_quotes(state: Path) -> int:
+    """Every quote is in the main text of a page whose full text has it. An agency
+    name can be on other pages in the menu only."""
+    expected = json.loads((state / "expected.json").read_text("utf-8"))
+    pages = list(saved_pages(state))
+    found = [squash(quote) for quote in quotes(expected)]
+    assert found
+    for quote in found:
+        kept = [quote in main for full, main in pages if quote in full]
+        assert any(kept), f"{state.name}: {quote}"
+    return len(found)
+
+
+@pytest.mark.parametrize(
+    "state",
+    [path.parent for path in sorted(STATES.glob("*/expected.json"))],
+    ids=lambda path: path.name,
+)
+def test_expected_quotes_stay_in_the_main_text(state: Path) -> None:
+    check_quotes(state)
+
+
+# Command
+
+Run = Callable[..., tuple[int, list[dict[str, Any]], str]]
+
+
+@pytest.fixture
+def run(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> Run:
+    monkeypatch.setenv("MEMRUN_RUN_ID", "test")  # leave the shared lock alone
+    monkeypatch.setattr(registry, "load_registry", lambda: world.registry)
+    defaults = fetch_all.fetch_all.__kwdefaults__
+    monkeypatch.setitem(defaults, "fetch", world.fetch)
+    monkeypatch.setitem(defaults, "sleep", world.sleep)
+    monkeypatch.setitem(defaults, "clock", lambda: world.now)
+
+    def call(*args: str) -> tuple[int, list[dict[str, Any]], str]:
+        base = ["fetch-all", "--store", str(world.root), "--run-date", "2027-01-04"]
+        code = cli.main([*base, *args])
+        out = capsys.readouterr()
+        assert "Nursing homes" not in out.out + out.err
+        return code, [json.loads(line) for line in out.out.splitlines()], out.err
+
+    return call
+
+
+def test_command_prints_sources_then_summary(world: World, run: Run) -> None:
+    world.answers[OH] = "http_404"
+    code, rows, err = run()
+    assert (code, err) == (0, "")
+    assert [row["url"] for row in rows[:-1]] == [KY, KY_PDF, OH, FL, CMS]
+    assert rows[0] == world.index()[KY]
+    assert rows[-1]["results"] == {"ok": 4, "http_404": 1}
+    assert rows[-1]["fetch_status"]["failed"] == ["OH"]
+
+
+def test_command_takes_states(run: Run) -> None:
+    code, rows, _ = run("oh", "OH", "VT")
+    assert code == 0
+    assert [row["url"] for row in rows[:-1]] == [OH]
+    assert rows[-1]["fetch_status"]["no_public_page"] == ["VT"]
+    assert run("PR")[0] == 1
+
+
+def test_command_cannot_run(
+    world: World, run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run()
+    (world.root / "fetch.json").write_text("{", encoding="utf-8")
+    code, rows, err = run()
+    assert (code, rows, json.loads(err)["error"]) == (1, [], "store")
+
+    world.root = world.root.with_name("file")
+    world.root.write_text("x", encoding="utf-8")
+    code, rows, err = run()
+    assert (code, rows, json.loads(err)["error"]) == (1, [], "store")
+
+    def broken() -> None:
+        raise ConfigError(["KY.note: missing"])
+
+    monkeypatch.setattr(registry, "load_registry", broken)
+    assert run()[0] == 1
+
+
+def test_command_is_busy_when_the_lock_is_held(
+    world: World, run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    @contextmanager
+    def held() -> Iterator[None]:
+        raise HighLockBusy
+        yield
+
+    monkeypatch.setattr("cmprp.locks.high_lock", held)
+    code, rows, err = run()
+    assert (code, rows, json.loads(err)) == (75, [], {"error": "busy"})
+    assert world.calls == []
+
+
+def test_command_rejects_a_bad_date(run: Run) -> None:
+    with pytest.raises(SystemExit):
+        cli.main(["fetch-all", "--store", "x", "--run-date", "2027-02-30"])

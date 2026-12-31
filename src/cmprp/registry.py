@@ -1,6 +1,5 @@
 """Registry: the official pages to fetch for each state, DC and CMS (`US`)."""
 
-import re
 import time
 import tomllib
 from collections.abc import Callable, Iterable, Iterator
@@ -13,11 +12,11 @@ import httpx
 
 from .config import ConfigError
 from .fetch import FetchError, PageResult, fetch_page
+from .fetch.text import CMP_TERM
 
 DEFAULT_REGISTRY_PATH = Path(__file__).resolve().parents[2] / "config" / "sources.toml"
 HOST_DELAY_SECONDS = 1.0
 NO_HTTPS = "no working https"  # the note must say this to allow an http URL
-CMP_TERM = re.compile(r"civil\s+mone(?:y|tary)\s+penalt(?:y|ies)", re.IGNORECASE)
 
 # fmt: off
 STATE_NAMES = {
@@ -49,6 +48,7 @@ class Entry:
     state_name: str | None = None
     has_public_page: bool | None = None
     program_page_url: str | None = None
+    browser: bool = False  # always render its pages
 
 
 _TYPES = {
@@ -58,9 +58,10 @@ _TYPES = {
     "state_name": (str, "text"),
     "has_public_page": (bool, "true or false"),
     "program_page_url": (str, "text"),
+    "browser": (bool, "true or false"),
 }
 _US_KEYS = ("sources", "checked", "note")
-_OPTIONAL = {"note", "program_page_url"}
+_OPTIONAL = {"note", "program_page_url", "browser"}
 
 
 def _url_problem(value: Any, note: str) -> str | None:
@@ -161,36 +162,61 @@ def load_registry(path: Path = DEFAULT_REGISTRY_PATH) -> dict[str, Entry]:
     }
 
 
+class HostPacer:
+    """Keeps a delay between requests to one host."""
+
+    def __init__(
+        self, sleep: Callable[[float], None], clock: Callable[[], float]
+    ) -> None:
+        self._sleep, self._clock = sleep, clock
+        self._finished: dict[str, float] = {}  # host to the end of its last request
+
+    def wait(self, host: str) -> None:
+        if host in self._finished:
+            wait = self._finished[host] + HOST_DELAY_SECONDS - self._clock()
+            if wait > 0:
+                self._sleep(wait)
+
+    def done(self, *hosts: str) -> None:
+        self._finished |= dict.fromkeys(hosts, self._clock())
+
+
+def fetch_source(
+    entry: Entry, url: str, fetch: Callable[..., PageResult], pacer: HostPacer
+) -> tuple[PageResult, str]:
+    """Fetch one page politely. Return it with a final URL that is safe to publish."""
+    host = httpx.URL(url).host
+    hosts = {host}
+    pacer.wait(host)
+    try:
+        page = fetch(url, always_render=True) if entry.browser else fetch(url)
+        final = httpx.URL(page.final_url)
+        hosts.add(final.host)
+    finally:
+        pacer.done(*hosts)
+    if final.host != host:  # a bot wall puts our IP in the query
+        final = final.copy_with(query=None)
+    return page, str(final)
+
+
 def check_sources(
     entries: Iterable[Entry],
     *,
-    fetch: Callable[[str], PageResult] = fetch_page,
+    fetch: Callable[..., PageResult] = fetch_page,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
 ) -> Iterator[dict[str, Any]]:
     """Fetch every URL and yield one result each. Never includes page text."""
-    finished: dict[str, float] = {}  # host to the end of its last request
+    pacer = HostPacer(sleep, clock)
     for entry in entries:
         for url in entry.sources:
-            host = httpx.URL(url).host
-            if host in finished:
-                wait = finished[host] + HOST_DELAY_SECONDS - clock()
-                if wait > 0:
-                    sleep(wait)
             row = {"state": entry.state_abb, "url": url, "final_url": None}
             row |= {"result": "ok", "method": None, "chars": 0, "mentions_cmp": False}
-            hosts = {host}
             try:
-                page = fetch(url)
+                page, row["final_url"] = fetch_source(entry, url, fetch, pacer)
             except FetchError as exc:
                 row["result"] = exc.kind
             else:
-                final = httpx.URL(page.final_url)
-                if final.host != host:  # a bot wall puts our IP in the query
-                    final = final.copy_with(query=None)
-                row["final_url"], row["method"] = str(final), page.method
-                row["chars"] = len(page.text)
+                row["method"], row["chars"] = page.method, len(page.text)
                 row["mentions_cmp"] = bool(CMP_TERM.search(page.text))
-                hosts.add(final.host)
-            finished |= dict.fromkeys(hosts, clock())
             yield row

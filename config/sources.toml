@@ -23,6 +23,7 @@ has_public_page = true
 program_page_url = "https://www.azdhs.gov/licensing/ltc-facilities/index.php#cmp-reinvestment-program"
 sources = ["https://www.azdhs.gov/licensing/ltc-facilities/index.php#cmp-reinvestment-program"]
 checked = 2026-12-31
+browser = true
 note = "The CMP section needs a browser: plain HTTP returns only the page menu."
 
 [AR]

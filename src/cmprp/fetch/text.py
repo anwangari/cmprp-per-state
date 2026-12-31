@@ -4,7 +4,7 @@ import re
 from io import BytesIO
 from urllib.parse import urldefrag, urljoin, urlparse
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 from pypdf import PdfReader
 
 from .errors import FetchError
@@ -53,6 +53,10 @@ BLOCK_TAGS = [
     "ul",
 ]
 DROP_TAGS = ("script", "style", "noscript", "template")
+MENU_TAGS, MENU_ROLES = {"nav", "header"}, {"navigation", "banner", "search"}
+FOOTER_TAGS, FOOTER_ROLES = {"footer"}, {"contentinfo"}
+SIDE_TAGS, SIDE_ROLES = {"aside", "address"}, {"complementary"}
+CMP_TERM = re.compile(r"civil\s+mone(?:y|tary)\s+penalt(?:y|ies)", re.IGNORECASE)
 META_CHARSET = re.compile(
     rb"<meta[^>]+charset\s*=\s*[\"']?\s*([\w.:-]+)", re.IGNORECASE
 )
@@ -76,7 +80,8 @@ def _join_blocks(raw: str) -> str:
     return "\n\n".join(b for b in blocks if b)
 
 
-def html_to_text(html: str) -> str:
+def _parse(html: str) -> BeautifulSoup:
+    """The page without scripts and hidden parts, with block edges marked."""
     soup = BeautifulSoup(html, "html.parser")
     for tag in soup.find_all(DROP_TAGS):
         tag.decompose()
@@ -85,7 +90,86 @@ def html_to_text(html: str) -> str:
     for tag in soup.find_all(BLOCK_TAGS):
         tag.insert_before(BLOCK)
         tag.insert_after(BLOCK)
-    return _join_blocks(soup.get_text())
+    return soup
+
+
+def html_to_text(html: str) -> str:
+    return _join_blocks(_parse(html).get_text())
+
+
+def _roles(tag: Tag) -> set[str]:
+    return set(str(tag.get("role", "")).lower().split())
+
+
+def _is_main(tag: Tag) -> bool:
+    return tag.name == "main" or "main" in _roles(tag)
+
+
+def _can_drop(tag: Tag, names: set[str], roles: set[str]) -> bool:
+    if tag.name in ("html", "body") or _is_main(tag):
+        return False
+    if tag.name not in names and not _roles(tag) & roles:
+        return False
+    return tag.find(_is_main) is None  # an unclosed menu can swallow the page
+
+
+def _is_menu(tag: Tag) -> bool:
+    names = MENU_TAGS
+    if tag.find_parent(lambda t: t.name == "article" or _is_main(t)):
+        names = {"nav"}  # a header in the content holds its title and dates
+    return _can_drop(tag, names, MENU_ROLES)
+
+
+def _is_footer(tag: Tag) -> bool:
+    return _can_drop(tag, FOOTER_TAGS, FOOTER_ROLES)
+
+
+def _is_side(tag: Tag) -> bool:
+    return tag.name in SIDE_TAGS or bool(_roles(tag) & SIDE_ROLES)
+
+
+def _outermost(tags: list[Tag]) -> list[Tag]:
+    ids = {id(tag) for tag in tags}
+    return [t for t in tags if not any(id(parent) in ids for parent in t.parents)]
+
+
+def _text_of(tags: list[Tag]) -> str:
+    return _join_blocks(BLOCK.join(tag.get_text() for tag in tags))
+
+
+def main_text(html: str, min_chars: int) -> tuple[str, bool]:
+    """Title, main text, then sidebars, addresses and footers: states put dates and
+    contacts there.
+
+    Empty when title and main text are shorter than `min_chars`. The flag is True
+    when only a menu or footer mentions civil money penalties: the text is then
+    the full text.
+    """
+    soup = _parse(html)
+    title = soup.find("title")
+    heading = _text_of([title.extract()]) if title else ""
+    for tag in soup.find_all(_is_menu):
+        tag.decompose()
+    extras = [tag.extract() for tag in _outermost(soup.find_all(_is_footer))]
+    articles = _outermost(soup.find_all("article"))
+    body = _text_of([soup])
+    for tags in (
+        _outermost(soup.find_all(_is_main)),
+        articles if len(articles) == 1 else [],
+    ):
+        if len(text := _text_of(tags)) >= min_chars:
+            body = text
+            for tag in tags:
+                tag.extract()
+            extras = _outermost(soup.find_all(_is_side)) + extras
+            break
+    main = "\n\n".join(filter(None, (heading, body)))
+    full = html_to_text(html)
+    if CMP_TERM.search(full) and not CMP_TERM.search(main):
+        return full, True
+    if len(main) < min_chars:
+        return "", False
+    return "\n\n".join(filter(None, (main, _text_of(extras)))), False
 
 
 def linked_pdfs(html: str, base_url: str) -> list[str]:

@@ -99,6 +99,7 @@ NO_PAGE: dict[str, str | None] = {
         ({"has_public_page": "1"}, "KY.has_public_page: must be true or false"),
         ({"sources": f'"{PAGE}"'}, "KY.sources: must be a list"),
         ({"sources": f'["{PAGE}", 3]'}, "KY.sources[1]: must be a URL"),
+        ({"browser": '"yes"'}, "KY.browser: must be true or false"),
         ({"note": '"a\\nb"'}, "KY.note: must be one line"),
         ({"state_name": '"Ohio"'}, "KY.state_name: must be Kentucky"),
         (
@@ -139,6 +140,15 @@ def test_rejects_bad_state(
     assert problems(write(tmp_path, ky(**changes))) == [problem]
 
 
+def test_browser_is_off_unless_set(tmp_path: Path) -> None:
+    entries = load_registry(write(tmp_path, ky(browser="true")))
+    assert [key for key, entry in entries.items() if entry.browser] == ["KY"]
+
+
+def test_real_file_renders_only_arizona() -> None:
+    assert [key for key, entry in load_registry().items() if entry.browser] == ["AZ"]
+
+
 def test_http_allowed_when_note_says_so(tmp_path: Path) -> None:
     changes = ky(
         sources=f'["{PAGE}", "http://ky.gov/a"]', note='"ky.gov has no working https"'
@@ -164,6 +174,10 @@ def test_rejects_wrong_set_of_tables(tmp_path: Path) -> None:
         (
             {"sources": '["https://a.gov"]', "checked": DATE, "state_name": '"US"'},
             "US.state_name: unknown key",
+        ),
+        (
+            {"sources": '["https://a.gov"]', "checked": DATE, "browser": "true"},
+            "US.browser: unknown key",
         ),
     ],
 )
@@ -255,6 +269,18 @@ def test_final_url_drops_the_query_on_another_host() -> None:
         "https://a.gov/2?id=3",
         "https://wall.example/",
     ]
+
+
+def test_browser_state_is_rendered() -> None:
+    asked: list[bool] = []
+
+    def fetch(url: str, *, always_render: bool = False) -> PageResult:
+        asked.append(always_render)
+        return page(url)
+
+    az = Entry("AZ", ("https://a.gov",), date(2026, 12, 31), browser=True)
+    list(check_sources([az, entry("KY", "https://b.gov")], fetch=fetch))
+    assert asked == [True, False]
 
 
 def test_waits_between_requests_to_one_host() -> None:
