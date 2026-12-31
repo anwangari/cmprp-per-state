@@ -20,6 +20,7 @@ from .registry import Entry, HostPacer, fetch_source
 
 RETRY_KINDS = {"http_4xx", "http_5xx", "timeout", "connect", "off_site"}
 RETRY_DELAY_SECONDS = 300.0
+PLACES = (None, "menu", "side", "main")  # of a penalty mention, weakest first
 
 
 class StoreError(Exception):
@@ -28,8 +29,8 @@ class StoreError(Exception):
 
 @dataclass(frozen=True)
 class Record:
-    """One source. `last_ok`, `sha256`, `mentions_cmp` and `full_text` describe the
-    last good text; the other results describe the latest run."""
+    """One source. `last_ok`, `sha256` and `cmp_in` describe the last good text;
+    the other results describe the latest run."""
 
     state: str
     url: str
@@ -40,8 +41,7 @@ class Record:
     last_ok: str | None = None
     sha256: str | None = None
     changed: bool = False
-    mentions_cmp: bool = False
-    full_text: bool = False  # only a menu, header or footer mentioned penalties
+    cmp_in: str | None = None  # strongest place that mentions penalties, see PLACES
 
 
 def _digest(data: bytes) -> str:
@@ -150,10 +150,11 @@ class Store:
             raise StoreError(f"cannot write the store: {type(exc).__name__}") from exc
 
 
-def page_main_text(page: PageResult) -> tuple[str, bool]:
-    """Main text of a fetched page, and whether it is the full text after all."""
+def page_main_text(page: PageResult) -> tuple[str, str | None]:
+    """Text to keep of a fetched page, and where it mentions penalties."""
+    mentions = bool(CMP_TERM.search(page.text))
     if page.method == "pdf":
-        return page.text, False
+        return page.text, "main" if mentions else None
     body = fixture_html(page.snapshot_path)
     # The snapshot does not keep the charset header: find the one that gave the text.
     charsets = (
@@ -163,7 +164,7 @@ def page_main_text(page: PageResult) -> tuple[str, bool]:
         html = decode_html(body, charset)
         if html_to_text(html) == page.text:
             return main_text(html, MIN_TEXT_CHARS)
-    return page.text, False
+    return page.text, "menu" if mentions else None
 
 
 def _is_official(host: str, asked: str, registry_hosts: set[str]) -> bool:
@@ -189,13 +190,11 @@ def _attempt(
     asked = httpx.URL(old.url).host
     if not _is_official(httpx.URL(final_url).host, asked, registry_hosts):
         return replace(failed, result="off_site"), None
-    text, full_text = page_main_text(page)
+    text, cmp_in = page_main_text(page)
     if len(text) < MIN_TEXT_CHARS:
         return replace(failed, result="empty"), None
-    mentions = bool(CMP_TERM.search(text))
-    # A menu link to the program is no proof that the page still has its content.
-    only_in_menu = full_text and not old.full_text
-    if old.mentions_cmp and (not mentions or only_in_menu):
+    # An error page can still link to the program in its menu or sidebar.
+    if PLACES.index(cmp_in) < PLACES.index(old.cmp_in):
         return replace(failed, result="content_lost"), None
     digest = _digest(text.encode("utf-8"))
     changed = digest != old.sha256
@@ -204,8 +203,7 @@ def _attempt(
         result="ok",
         sha256=digest,
         changed=changed,
-        mentions_cmp=mentions,
-        full_text=full_text,
+        cmp_in=cmp_in,
     )
     return good, text if changed else None
 

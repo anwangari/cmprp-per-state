@@ -136,7 +136,7 @@ def test_first_run_saves_text_and_record(world: World) -> None:
         last_ok="2027-01-04",
         sha256=sha256(text.encode()).hexdigest(),
         changed=True,
-        mentions_cmp=True,
+        cmp_in="main",
     )
     assert world.index()[KY]["sha256"] == record.sha256
     assert not list(world.root.rglob("*.new"))
@@ -168,7 +168,7 @@ def test_failure_is_final_and_keeps_the_good_text(world: World, kind: str) -> No
     record = world.run(day=WEEK2)[KY]
     assert (record.result, record.attempts, record.changed) == (kind, 1, False)
     assert (record.last_ok, record.sha256) == ("2027-01-04", good.sha256)
-    assert record.mentions_cmp
+    assert record.cmp_in == "main"
     assert world.files() == before
 
 
@@ -236,7 +236,7 @@ def test_content_lost(world: World) -> None:
     world.answers[KY] = f"<main>This page has moved. {WORDS}</main>"
     record = world.run(day=WEEK2)[KY]
     assert (record.result, record.attempts) == ("content_lost", 1)
-    assert (record.last_ok, record.mentions_cmp) == ("2027-01-04", True)
+    assert (record.last_ok, record.cmp_in) == ("2027-01-04", "main")
     assert world.files() == before
 
 
@@ -254,7 +254,7 @@ def test_page_that_only_ever_had_the_link_stays_good(world: World) -> None:
     html = f"<nav>Civil Money Penalty Program</nav><main>{WORDS}</main>"
     world.answers[KY] = html
     first = world.run()[KY]
-    assert (first.result, first.full_text, first.mentions_cmp) == ("ok", True, True)
+    assert (first.result, first.cmp_in) == ("ok", "menu")
     assert world.run(day=WEEK2)[KY].result == "ok"
 
 
@@ -268,13 +268,104 @@ def test_thin_page_with_a_long_sidebar_keeps_the_good_text(world: World) -> None
     assert world.files() == before
 
 
-def test_mention_that_moves_to_a_sidebar_is_not_lost(world: World) -> None:
-    world.run()
-    world.answers[KY] = f"<main>{WORDS}</main><aside>Civil money penalties</aside>"
+PLACE_PAGES = {
+    "main": f"<main>{CMP}</main>",
+    "side": f"<main>{WORDS}</main><aside>Civil money penalties</aside>",
+    "menu": f"<main>{WORDS}</main><nav>Civil money penalties</nav>",
+    None: f"<main>{WORDS}</main>",
+}
+STRENGTH = {"main": 3, "side": 2, "menu": 1, None: 0}
+
+
+@pytest.mark.parametrize("new", PLACE_PAGES)
+@pytest.mark.parametrize("old", PLACE_PAGES)
+def test_mention_may_not_move_to_a_weaker_place(
+    world: World, old: str | None, new: str | None
+) -> None:
+    world.answers[KY] = PLACE_PAGES[old]
+    first = world.run()[KY]
+    assert (first.result, first.cmp_in) == ("ok", old)
+    before = world.files()
+    world.answers[KY] = PLACE_PAGES[new].replace("Nursing", "All nursing")
     record = world.run(day=WEEK2)[KY]
-    assert (record.result, record.full_text) == ("ok", False)
-    world.answers[KY] = f"<main>{WORDS}</main><nav>Civil money penalties</nav>"
+    if STRENGTH[new] < STRENGTH[old]:
+        assert (record.result, record.cmp_in) == ("content_lost", old)
+        assert record.last_ok == "2027-01-04"
+        assert world.files() == before
+    else:
+        assert (record.result, record.cmp_in, record.changed) == ("ok", new, True)
+
+
+SIDES = ["aside", "address", "div role=complementary"]
+MENUS = ["nav", "header", "footer"] + [
+    f"div role={role}" for role in ("navigation", "banner", "search", "contentinfo")
+]
+
+
+def element(tag: str, content: str) -> str:
+    return f"<{tag}>{content}</{tag.split()[0]}>"
+
+
+@pytest.mark.parametrize("side", SIDES)
+def test_error_page_with_a_program_link_in_the_sidebar_is_content_lost(
+    world: World, side: str
+) -> None:
+    world.run()
+    link = element(side, "Civil Money Penalty Program")
+    world.answers[KY] = f"<main>Page not found. {WORDS}</main>{link}"
     assert world.run(day=WEEK2)[KY].result == "content_lost"
+
+
+@pytest.mark.parametrize("side", SIDES)
+@pytest.mark.parametrize("menu", MENUS)
+def test_sidebar_in_a_menu_counts_as_the_menu(menu: str, side: str) -> None:
+    link = element(side, "Civil money penalties")
+    main = f"<main>{WORDS}</main>"
+    for html in (
+        f"<{menu}>{link}{main}",  # unclosed: holds main
+        f"<{menu}>{main}{link}",
+        f"<{menu}><main>{WORDS}{link}</main>",
+        f"<aside><{menu}>{main}{link}",
+        element(menu, link) + main,
+        main + element(menu, link),
+        main + element("aside", element(menu, link)),
+    ):
+        assert main_text(html, 200) == (html_to_text(html), "menu")
+
+
+@pytest.mark.parametrize("side", SIDES)
+def test_sidebar_around_or_inside_main_is_a_side(side: str) -> None:
+    link = element(side, "Civil money penalties")
+    for html in (
+        f"<{side}>Civil money penalties<main>{WORDS}</main>",
+        f"<main>{WORDS}{link}</main>",
+        f"<main><header>{link}</header>{WORDS}</main>",
+    ):
+        text = f"{WORDS.strip()}\n\nCivil money penalties"
+        assert main_text(html, 200) == (text, "side")
+
+
+# Not a plain header: inside main it is content.
+@pytest.mark.parametrize("wrapper", [t for t in MENUS + SIDES if t != "header"])
+def test_wrapper_between_two_mains_is_not_main(wrapper: str) -> None:
+    place = "side" if wrapper in SIDES else "menu"
+    html = f"<main><{wrapper}>Civil money penalties<div role=main>{WORDS}"
+    assert main_text(html, 200)[1] == place
+    html = f"<main>Not found<{wrapper}>{CMP}<div role=main>Not found"
+    assert main_text(html, 200) == ("", None)
+
+
+def test_strongest_place_wins() -> None:
+    parts = [f"<nav>{CMP}</nav>", f"<aside>{CMP}</aside>", f"<main>{CMP}</main>"]
+    assert main_text("".join(parts), 200)[1] == "main"
+    assert main_text(f"{parts[0]}{parts[1]}<main>{WORDS}</main>", 200)[1] == "side"
+    title = "<title>Civil money penalties</title>"
+    assert main_text(f"{title}<main>{WORDS}</main>", 200)[1] == "main"
+
+
+def test_icon_title_in_a_menu_is_not_the_page_title() -> None:
+    icon = "<nav><svg><title>Civil money penalties</title></svg></nav>"
+    assert main_text(f"{icon}<main>{WORDS}</main>", 200)[1] == "menu"
 
 
 def test_page_that_never_mentioned_penalties_may_change(world: World) -> None:
@@ -481,8 +572,7 @@ CHANGES = {
     "last_ok": "2027-01-05",
     "sha256": None,
     "changed": False,
-    "mentions_cmp": False,
-    "full_text": True,
+    "cmp_in": "menu",
 }
 
 
@@ -525,20 +615,20 @@ def test_main_is_used() -> None:
         "<footer>Contact</footer>"
     )
     text = f"CMP grants\n\nApply\n\n{CMP.strip()}\n\nContact"
-    assert main_text(html, 200) == (text, False)
+    assert main_text(html, 200) == (text, "main")
 
 
 @pytest.mark.parametrize("tag", ["div role=main", "article"])
 def test_role_main_and_single_article_are_used(tag: str) -> None:
     html = f"<div>Alert</div><{tag}>{CMP}</{tag.split()[0]}>"
-    assert main_text(html, 200) == (CMP.strip(), False)
+    assert main_text(html, 200) == (CMP.strip(), "main")
 
 
 def test_without_main_the_rest_of_the_body_is_used() -> None:
     html = (
         f"<body><nav>Menu</nav><div>{CMP}</div><p>End</p><footer>Foot</footer></body>"
     )
-    assert main_text(html, 200) == (f"{CMP.strip()}\n\nEnd\n\nFoot", False)
+    assert main_text(html, 200) == (f"{CMP.strip()}\n\nEnd\n\nFoot", "main")
 
 
 def test_short_main_or_several_articles_use_the_body() -> None:
@@ -550,7 +640,7 @@ def test_short_main_or_several_articles_use_the_body() -> None:
 def test_menus_marked_by_role_only() -> None:
     roles = ("navigation", "banner", "search", "Navigation menu")
     menus = "".join(f"<div role='{role}'>Gone</div>" for role in roles)
-    assert main_text(f"{menus}<p>{CMP}</p>", 200) == (CMP.strip(), False)
+    assert main_text(f"{menus}<p>{CMP}</p>", 200) == (CMP.strip(), "main")
 
 
 @pytest.mark.parametrize(
@@ -565,13 +655,13 @@ def test_menus_marked_by_role_only() -> None:
 )
 def test_footers_and_sidebars_follow_the_main_text(contact: str) -> None:
     html = f"{contact}<p>Alert</p><main>{CMP}</main>"
-    assert main_text(html, 200) == (f"{CMP.strip()}\n\n1 State St", False)
+    assert main_text(html, 200) == (f"{CMP.strip()}\n\n1 State St", "main")
 
 
 @pytest.mark.parametrize("tag", ["main", "article"])
 def test_header_inside_the_content_is_kept(tag: str) -> None:
     html = f"<header>Agency</header><{tag}><header>Opens May 1</header>{CMP}</{tag}>"
-    assert main_text(html, 200) == (f"Opens May 1\n\n{CMP.strip()}", False)
+    assert main_text(html, 200) == (f"Opens May 1\n\n{CMP.strip()}", "main")
 
 
 @pytest.mark.parametrize(
@@ -581,31 +671,31 @@ def test_header_inside_the_content_is_kept(tag: str) -> None:
 def test_extras_do_not_make_a_thin_page_good(tag: str, main: str) -> None:
     extra = f"<{tag}>{WORDS}</{tag.split()[0]}>"
     thin = "Civil money penalty page loading"
-    assert main_text(f"<{main}>{thin}{extra}</{main}>", 200) == ("", False)
-    assert main_text(f"<{main}>{thin}</{main}>{extra}", 200) == ("", False)
+    assert main_text(f"<{main}>{thin}{extra}</{main}>", 200) == ("", None)
+    assert main_text(f"<{main}>{thin}</{main}>{extra}", 200) == ("", None)
 
 
 def test_menu_mention_does_not_make_a_thin_page_good() -> None:
     html = f"<nav>Civil money penalties {WORDS}</nav><main>Loading</main>"
-    assert main_text(html, 200) == ("", False)
+    assert main_text(html, 200) == ("", None)
 
 
 def test_sidebar_inside_main_moves_to_the_end() -> None:
     html = f"<main><aside>Call us</aside>{CMP}</main><footer>Foot</footer>"
-    assert main_text(html, 200) == (f"{CMP.strip()}\n\nCall us\n\nFoot", False)
+    assert main_text(html, 200) == (f"{CMP.strip()}\n\nCall us\n\nFoot", "main")
 
 
 @pytest.mark.parametrize("tag", ["aside", "address", "div role=complementary"])
 def test_penalties_mentioned_in_a_sidebar_are_kept_content(tag: str) -> None:
     side = f"<{tag}>Civil money penalties</{tag.split()[0]}>"
     text = f"{WORDS.strip()}\n\nCivil money penalties"
-    assert main_text(f"<main>{WORDS}</main>{side}", 200) == (text, False)
+    assert main_text(f"<main>{WORDS}</main>{side}", 200) == (text, "side")
 
 
 def test_article_in_a_sidebar_is_not_the_main_text() -> None:
     html = f"<div>{CMP}</div><aside><article>News. {WORDS}</article></aside>"
     text = f"{CMP.strip()}\n\nNews. {WORDS.strip()}"
-    assert main_text(html, 200) == (text, False)
+    assert main_text(html, 200) == (text, "main")
 
 
 # How the page starts, and what of its "Around" is kept behind the main text.
@@ -630,7 +720,7 @@ def test_only_main_counts_inside_a_wrapper(wrapper: str, kept: bool, main: str) 
     end = f"</{main.split()[0]}>"
     html = f"{wrapper}Around<{main}>{CMP}{end}"
     text = f"{CMP.strip()}\n\nAround" if kept else CMP.strip()
-    assert main_text(html, 200) == (text, False)
+    assert main_text(html, 200) == (text, "main")
     thin = f"<{main}>Civil money penalty page loading{end}"
     for html in (
         f"{wrapper}{WORDS}{thin}",
@@ -639,36 +729,44 @@ def test_only_main_counts_inside_a_wrapper(wrapper: str, kept: bool, main: str) 
         f"<title>{WORDS}</title>{wrapper}{thin}",
         f"{wrapper}{thin}<article>{WORDS}</article>",
     ):
-        assert main_text(html, 200) == ("", False)
+        assert main_text(html, 200) == ("", None)
 
 
 def test_penalties_mentioned_only_in_a_dropped_part() -> None:
     html = f"<title>T</title><header>Civil money penalties</header><main>{WORDS}</main>"
     text = f"T\n\nCivil money penalties\n\n{WORDS.strip()}"
-    assert main_text(html, 200) == (text, True)
+    assert main_text(html, 200) == (text, "menu")
 
 
 def test_nested_main_is_not_repeated_and_two_mains_are_joined() -> None:
     nested = f"<main><div role=main>{CMP}</div></main>"
-    assert main_text(nested, 200) == (CMP.strip(), False)
+    assert main_text(nested, 200) == (CMP.strip(), "main")
     two = f"<main>{CMP}</main><p>Between</p><main>Second</main>"
-    assert main_text(two, 200) == (f"{CMP.strip()}\n\nSecond", False)
+    assert main_text(two, 200) == (f"{CMP.strip()}\n\nSecond", "main")
 
 
 @pytest.mark.parametrize("menu", ["<header>", "<div role=navigation>", "<nav><nav>"])
 def test_unclosed_menu_does_not_swallow_main(menu: str) -> None:
     html = f"{menu}Agency<main>{CMP}</main>"
-    assert main_text(html, 200) == (CMP.strip(), False)
+    assert main_text(html, 200) == (CMP.strip(), "main")
 
 
 def test_unclosed_main_and_no_body() -> None:
-    assert main_text(f"<p>Alert</p><main><p>{CMP}", 200) == (CMP.strip(), False)
-    assert main_text("", 200) == ("", False)
+    assert main_text(f"<p>Alert</p><main><p>{CMP}", 200) == (CMP.strip(), "main")
+    assert main_text("", 200) == ("", None)
 
 
 def test_pdf_text_is_used_whole(tmp_path: Path) -> None:
-    page = PageResult("u", "u", "", "pdf", "Text", "", "", tmp_path, [])
-    assert page_main_text(page) == ("Text", False)
+    for text, place in (("Text", None), (CMP, "main")):
+        page = PageResult("u", "u", "", "pdf", text, "", "", tmp_path, [])
+        assert page_main_text(page) == (text, place)
+
+
+def test_unknown_charset_uses_the_full_text(tmp_path: Path) -> None:
+    (tmp_path / "page.html").write_text("<p>Other</p>", encoding="utf-8")
+    for text, place in (("Text", None), (CMP, "menu")):
+        page = PageResult("u", "u", "", "http", text, "", "", tmp_path, [])
+        assert page_main_text(page) == (text, place)
 
 
 @pytest.mark.parametrize("charset", ["windows-1252", "utf-8", "iso-8859-1"])
@@ -680,7 +778,7 @@ def test_charset_from_the_header_is_found_again(
         html, headers={"Content-Type": f"text/html; charset={charset}"}
     )
     page = fetch_page(server.url("/a"), snapshot_dir=tmp_path)
-    assert page_main_text(page) == (f"Café {CMP}".strip(), False)
+    assert page_main_text(page) == (f"Café {CMP}".strip(), "main")
 
 
 def squash(text: str) -> str:

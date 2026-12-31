@@ -136,6 +136,11 @@ def _text_of(tags: list[Tag]) -> str:
     return _join_blocks(BLOCK.join(tag.get_text() for tag in tags))
 
 
+def _holds_main(tag: Tag) -> bool:
+    wraps = _is_menu(tag) or _is_footer(tag) or _is_side(tag)
+    return wraps and tag.find(_is_main) is not None
+
+
 def _take_out(soup: BeautifulSoup) -> tuple[list[Tag], list[Tag]]:
     """Delete the menus, then remove and return the sidebars and the footers.
 
@@ -143,7 +148,7 @@ def _take_out(soup: BeautifulSoup) -> tuple[list[Tag], list[Tag]]:
     """
 
     def find(kind: Callable[[Tag], bool]) -> list[Tag]:
-        return [tag for tag in soup.find_all(kind) if tag.find(_is_main) is None]
+        return [tag for tag in soup.find_all(kind) if not _holds_main(tag)]
 
     for tag in find(_is_menu):
         tag.decompose()
@@ -152,23 +157,43 @@ def _take_out(soup: BeautifulSoup) -> tuple[list[Tag], list[Tag]]:
     return sides, footers
 
 
-def _is_wrapped(main: Tag) -> bool:
-    return any(main.find_parent(kind) for kind in (_is_menu, _is_footer, _is_side))
+def _free_main(soup: BeautifulSoup) -> bool:
+    """Move every `main` out of the menu, sidebar or footer that holds it."""
+    found = False
+    while wrapper := soup.find(_holds_main):
+        found = True
+        for main in _outermost(wrapper.find_all(_is_main)):
+            wrapper.insert_before(BLOCK, main.extract(), BLOCK)
+    return found
 
 
-def main_text(html: str, min_chars: int) -> tuple[str, bool]:
-    """Title, main text, then sidebars, addresses and footers: states put dates and
-    contacts there.
+def _is_page_title(tag: Tag) -> bool:
+    return tag.name == "title" and tag.find_parent("svg") is None
 
-    Empty when title and main text are shorter than `min_chars`, or when `main` is
-    and it sits in a menu, sidebar or footer. The flag is True
-    when only a menu, header or footer mentions civil money penalties: the text is
-    then the full text.
+
+def main_text(html: str, min_chars: int) -> tuple[str, str | None]:
+    """The text to keep, and the strongest place that mentions civil money penalties.
+
+    The text is the title and main part, then sidebars, addresses and footers: states
+    put dates and contacts there. It is empty when title and main part are shorter
+    than `min_chars`, or when `main` is and it sits in a menu, sidebar or footer.
+
+    The place is `main` (title or main part), `side` (sidebar or address), `menu`
+    (anywhere else: the text is then the full text) or None.
     """
     soup = _parse(html)
-    title = soup.find("title")
+    title = soup.find(_is_page_title)
     heading = _text_of([title.extract()]) if title else ""
+    all_sides = soup.find_all(_is_side)  # judged now: the steps below move tags
+    own_sides = {
+        id(tag)
+        for tag in all_sides
+        if not (tag.find_parent(_is_menu) or tag.find_parent(_is_footer))
+    }
     sides, footers = _take_out(soup)
+    was_held = _free_main(soup)
+    around = _take_out(soup)
+    sides, footers = sides + around[0], footers + around[1]
     mains = _outermost(soup.find_all(_is_main))
     articles = _outermost(soup.find_all("article"))
     body = _text_of([soup])
@@ -176,22 +201,20 @@ def main_text(html: str, min_chars: int) -> tuple[str, bool]:
         if len(text := _text_of(tags)) >= min_chars:
             body = text
             break
-    if any(_is_wrapped(tag) for tag in mains):
+    if was_held:
         body = _text_of(mains)
         if len(body) < min_chars:
-            return "", False
-        for tag in mains:
-            tag.extract()
-        around = _take_out(soup)
-        sides, footers = sides + around[0], footers + around[1]
+            return "", None
     main = "\n\n".join(filter(None, (heading, body)))
     if len(main) < min_chars:
-        return "", False
-    main = "\n\n".join(filter(None, (main, _text_of(sides))))
+        return "", None
+    text = "\n\n".join(filter(None, (main, _text_of(sides), _text_of(footers))))
+    if CMP_TERM.search(main):
+        return text, "main"
+    if CMP_TERM.search(_text_of([tag for tag in sides if id(tag) in own_sides])):
+        return text, "side"
     full = html_to_text(html)
-    if CMP_TERM.search(full) and not CMP_TERM.search(main):
-        return full, True
-    return "\n\n".join(filter(None, (main, _text_of(footers)))), False
+    return (full, "menu") if CMP_TERM.search(full) else (text, None)
 
 
 def linked_pdfs(html: str, base_url: str) -> list[str]:
