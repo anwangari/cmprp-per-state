@@ -2,6 +2,7 @@
 
 import json
 import math
+import shutil
 import tempfile
 from collections import Counter, defaultdict
 from collections.abc import Iterator
@@ -24,16 +25,6 @@ _ORDER = {
     "states": "state_abb",
     "federal_caps": "category",
     "evidence": "ALL",
-}
-_OLD_COLUMNS = {
-    "opportunities": (
-        "state_abb, opportunity_id, title, source_url, "
-        "CAST(first_seen AS DATE), review_status"
-    ),
-    "requirements": (
-        "state_abb, requirement_id, coalesce(opportunity_id, state_abb), "
-        "kind, requirement, evidence_quote"
-    ),
 }
 
 
@@ -195,34 +186,65 @@ def _load_all(input_dir: Path) -> list[dict]:
 # The last release
 
 
-def _read_table(conn: duckdb.DuckDBPyConnection, folder: Path, table: str) -> list:
-    name = f"{table}.parquet"
-    if not (folder / name).is_file():
-        raise BuildError("previous_missing", name, str(folder))
-    columns = _OLD_COLUMNS.get(table, "*")
-    query = f"SELECT {columns} FROM read_parquet(?)"
-    try:
-        return conn.execute(query, [str(folder / name)]).fetchall()
-    except duckdb.Error:
-        raise BuildError("previous_unreadable", name, str(folder)) from None
+def _load_table(conn: duckdb.DuckDBPyConnection, table: str, source: Path) -> None:
+    """Insert one Parquet file whose columns and types are exactly the table's."""
+    conn.read_parquet(str(source)).create_view("source")
+    expected, found = (
+        sorted(column[:2] for column in conn.execute(f"DESCRIBE {name}").fetchall())
+        for name in (table, "source")
+    )
+    if found != expected:
+        raise BuildError("previous_invalid", source.name, "$")
+    conn.execute(f"INSERT INTO {table} BY NAME FROM source")
+
+
+def _load_release(conn: duckdb.DuckDBPyConnection, folder: Path) -> None:
+    create_tables(conn)
+    with tempfile.TemporaryDirectory() as tmp:
+        for table in _ORDER:
+            name = f"{table}.parquet"
+            try:
+                # DuckDB would read [ and * in the user's own path as a pattern.
+                copy = Path(shutil.copyfile(folder / name, Path(tmp, name)))
+                _load_table(conn, table, copy)
+            except duckdb.ConstraintException:
+                raise BuildError("previous_invalid", name, "$") from None
+            except (OSError, duckdb.Error):
+                raise BuildError("previous_unreadable", name, "$") from None
+
+
+def _check_filled(rows: list[tuple], table: str) -> None:
+    if any(value is None or not str(value).strip() for row in rows for value in row):
+        raise BuildError("previous_invalid", f"{table}.parquet", "$")
 
 
 def _load_previous(folder: Path | None) -> Previous:
-    """Read all five tables, so a damaged release never resets an ID."""
+    """Read the whole last release, so a damaged one never resets an ID."""
     previous = Previous({}, {})
     if folder is None:
         return previous
     with duckdb.connect(":memory:") as conn:
-        tables = {table: _read_table(conn, folder, table) for table in _ORDER}
-    for table in _OLD_COLUMNS:
-        needed = (0, 1, 2, 4)  # state, ID, title or owner, first_seen or sentence
-        rows = tables[table]
-        blank = any(row[i] is None for row in rows for i in needed)
-        if blank or len({row[1] for row in rows}) != len(rows):
-            raise BuildError("previous_invalid", f"{table}.parquet", str(folder))
-    for state_abb, *grant in tables["opportunities"]:
+        _load_release(conn, folder)
+        grants = conn.execute(
+            "SELECT state_abb, opportunity_id, title, first_seen, source_url, "
+            "review_status FROM opportunities"
+        ).fetchall()
+        rules = conn.execute(
+            "SELECT state_abb, requirement_id, coalesce(opportunity_id, state_abb), "
+            "kind, requirement, evidence_quote FROM requirements"
+        ).fetchall()
+        _check_filled([row[:4] for row in grants], "opportunities")
+        _check_filled([row[:5] for row in rules], "requirements")
+        for table in ("requirements", "evidence"):
+            orphans = (
+                f"FROM {table} WHERE opportunity_id IS NOT NULL AND opportunity_id "
+                "NOT IN (SELECT opportunity_id FROM opportunities)"
+            )
+            if conn.execute(orphans).fetchone():
+                raise BuildError("previous_invalid", f"{table}.parquet", "$")
+    for state_abb, *grant in grants:
         previous.grants.setdefault(state_abb, []).append(OldGrant(*grant))
-    for state_abb, key, owner, kind, text, quote in tables["requirements"]:
+    for state_abb, key, owner, kind, text, quote in rules:
         rule = OldRule(key, RuleKey(owner, kind, text), quote)
         previous.rules.setdefault(state_abb, []).append(rule)
     return previous
@@ -332,6 +354,8 @@ def _columns(item: dict) -> dict:
 def _requirement_rows(record: dict, file: str, ids: dict[str, str]) -> Iterator[Row]:
     state_abb = record["state_abb"]
     for page, i, item, where in _items(record, "requirements"):
+        if not normalize(item["requirement"]):
+            raise BuildError("blank_requirement", file, f"{where}.requirement")
         for owner in attach(page, item, ids):
             values = _columns(item) | {
                 "opportunity_id": owner,
@@ -367,18 +391,24 @@ def _state_row(record: dict, file: str, opportunities: list[Row]) -> Row:
     return Row("states", file, "$", values)
 
 
+def _preference(row: Row) -> tuple:
+    """Orders repeats of one rule by content, so page order never matters."""
+    verified = [True, False, None].index(row.values["quote_verified"])
+    return verified, row.values["source_url"], row.values["evidence_quote"]
+
+
 def _rules(
     record: dict, file: str, ids: dict[str, str], old: list[OldRule]
 ) -> tuple[list[Row], int]:
     """One row per rule with its ID, and how many repeats were dropped."""
     kept: dict[RuleKey, Row] = {}
-    quotes = defaultdict(set)  # with those of repeats, so page order never matters
+    quotes = defaultdict(set)  # with those of dropped repeats
     total = 0
     for total, row in enumerate(_requirement_rows(record, file, ids), 1):
         values = row.values
         owner = values["opportunity_id"] or values["state_abb"]
         key = RuleKey(owner, values["kind"], values["requirement"])
-        kept.setdefault(key, row)
+        kept[key] = min(kept.get(key, row), row, key=_preference)
         quotes[key].add(values["evidence_quote"])
     for key, requirement_id in match_rules(quotes, old).items():
         kept[key].values["requirement_id"] = requirement_id

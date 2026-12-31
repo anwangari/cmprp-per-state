@@ -34,7 +34,7 @@ WV = [
 
 
 def old(title, key=None, url=URL, status=None):
-    return OldGrant(key or f"id of {title}", title, url, EARLIER, status)
+    return OldGrant(key or f"id of {title}", title, EARLIER, url, status)
 
 
 def match(previous, titles, url=URL, abb="KY"):
@@ -330,3 +330,12 @@ def test_new_rule_with_a_reworded_rules_old_sentence_gets_its_own_id():
     first = fresh_rule("S1")
     got = rules([old_rule(first, "S2", "q1")], {"S2": ["q1"], "S1": ["q2"]})
     assert got == {"S2": first, "S1": new_id({first}, "g", "budget_rule", "S1")}
+
+
+def test_two_new_rules_never_share_an_id():
+    # The second sentence is what the first one's counter would hash.
+    first, second = "S", "S\x1f2"
+    assert fresh_rule(second) == new_id({fresh_rule(first)}, "g", "budget_rule", first)
+    previous = [old_rule(fresh_rule(first), "S1", "q1")]
+    got = rules(previous, {first: ["q2"], second: ["q3"]})
+    assert got[first] == fresh_rule(second)

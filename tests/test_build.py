@@ -584,54 +584,145 @@ def test_same_input_after_a_release_is_byte_identical(runner):
     }
 
 
+def test_repeated_rule_does_not_depend_on_page_order(runner, tmp_path):
+    def repeats(n, *rows):
+        flags = {"requirements": [flag for _, flag in rows], "evidence": []}
+        return page(n, rules=[rule("Old.", quote=q) for q, _ in rows], verified=flags)
+
+    unchecked = page(1, rules=[rule("Old.", quote="a")])
+    pages = [
+        unchecked,
+        repeats(1, ("a", False)),
+        repeats(3, ("b", True)),
+        repeats(2, ("d", True), ("c", True)),
+    ]
+    start, found = runner.output, []
+    for name, order in (("one", pages), ("two", pages[::-1])):
+        runner.previous, runner.output = None, start.with_name(name)
+        runner.ok(state(*order))
+        (row,) = runner.rows("requirements")
+        assert (row["quote_verified"], row["source_url"], row["evidence_quote"]) == (
+            True,
+            "https://example.org/page2",
+            "c",
+        )
+        now = contents(runner.output)
+        runner.next_release("2026-01-12")
+        runner.output = start.with_name(f"{name}-next")
+        runner.ok(state(page(rules=[rule("New.", quote="c")])))
+        (after,) = runner.rows("requirements")
+        assert after["requirement_id"] == row["requirement_id"]
+        found.append((now, contents(runner.output)))
+    assert found[0] == found[1]
+
+
+def test_unverified_repeats_do_not_depend_on_page_order(runner):
+    pages = [page(1, rules=[rule()]), page(1, rules=[rule()])]
+    pages[1]["quote_verified"] = {"requirements": [False], "evidence": []}
+    for order in (pages, pages[::-1]):
+        runner.ok(state(*order))
+        assert runner.rows("requirements")[0]["quote_verified"] is False
+
+
+def linked_input() -> list[dict]:
+    """Grants, rules and evidence that point to each other."""
+    source = page(
+        opps=[opportunity()],
+        rules=[rule(grants=[0]), rule()],
+        quotes=[quote(grants=[0]), quote()],
+    )
+    return [state(source), federal(page(caps=[cap()]))]
+
+
+def flip_a_block(path: Path) -> None:
+    """Damage the first column's data. The footer stays intact."""
+    with duckdb.connect() as conn:
+        (start, size), *_ = conn.execute(
+            "SELECT coalesce(dictionary_page_offset, data_page_offset), "
+            "total_compressed_size FROM parquet_metadata(?)",
+            [str(path)],
+        ).fetchall()
+    data = bytearray(path.read_bytes())
+    data[start : start + size] = b"\xff" * size
+    path.write_bytes(data)
+
+
 @pytest.mark.parametrize("table", TABLES)
 @pytest.mark.parametrize(
-    ("damage", "error"),
-    [
-        (lambda path: path.unlink(), "previous_missing"),
-        (lambda path: path.write_bytes(b"PAR1"), "previous_unreadable"),
-    ],
+    "damage", [Path.unlink, lambda path: path.write_bytes(b"PAR1"), flip_a_block]
 )
-def test_damaged_last_release_stops_the_build(runner, table, damage, error):
-    runner.ok(*full_input())
+def test_damaged_last_release_stops_the_build(runner, table, damage):
+    runner.ok(*linked_input())
     runner.next_release("2026-01-12")
     damage(runner.previous / f"{table}.parquet")
-    assert runner.fails(*full_input()) == {
-        "error": error,
+    assert runner.fails(*linked_input()) == {
+        "error": "previous_unreadable",
         "file": f"{table}.parquet",
-        "location": str(runner.previous),
+        "location": "$",
     }
 
 
 def test_missing_last_release_folder_stops_the_build(runner, tmp_path):
     runner.previous = tmp_path / "nowhere"
-    assert runner.fails(state(page()))["error"] == "previous_missing"
+    assert runner.fails(state(page()))["error"] == "previous_unreadable"
 
 
 @pytest.mark.parametrize(
-    ("table", "query", "error"),
+    ("table", "query"),
     [
-        ("opportunities", "SELECT * EXCLUDE (first_seen) FROM old", "unreadable"),
-        (
-            "opportunities",
-            "SELECT * REPLACE ('x' AS first_seen) FROM old",
-            "unreadable",
-        ),
-        ("opportunities", "SELECT * REPLACE (NULL AS first_seen) FROM old", "invalid"),
-        ("opportunities", "SELECT * REPLACE (NULL AS title) FROM old", "invalid"),
-        ("opportunities", "FROM old UNION ALL FROM old", "invalid"),
-        ("requirements", "SELECT * REPLACE (NULL AS requirement) FROM old", "invalid"),
-        ("requirements", "FROM old UNION ALL FROM old", "invalid"),
+        (table, query)
+        for table, queries in {
+            "opportunities": [
+                "SELECT * EXCLUDE (first_seen) FROM old",
+                "SELECT *, 1 AS extra FROM old",
+                "SELECT * REPLACE ('2026-01-05' AS first_seen) FROM old",
+                "SELECT * REPLACE ('maybe' AS review_status) FROM old",
+                "FROM old UNION ALL FROM old",
+                "SELECT * REPLACE (NULL::DATE AS first_seen) FROM old",
+                "SELECT * REPLACE ('' AS opportunity_id) FROM old",
+                "SELECT * REPLACE (' ' AS title) FROM old",
+                "SELECT * REPLACE (NULL::VARCHAR AS state_abb) FROM old",
+            ],
+            "requirements": [
+                "FROM old UNION ALL FROM old",
+                "SELECT * REPLACE ('maybe' AS kind) FROM old",
+                "SELECT * REPLACE (NULL::VARCHAR AS kind) FROM old",
+                "SELECT * REPLACE (' ' AS requirement) FROM old",
+                "SELECT * REPLACE (' ' AS requirement_id) FROM old LIMIT 1",
+                "SELECT * REPLACE ('gone' AS opportunity_id) FROM old",
+                "SELECT * REPLACE ('' AS opportunity_id) FROM old",
+            ],
+            "evidence": ["SELECT * REPLACE ('gone' AS opportunity_id) FROM old"],
+            "states": ["SELECT * EXCLUDE (state_name) FROM old"],
+        }.items()
+        for query in queries
     ],
 )
-def test_last_release_with_unusable_rows_stops_the_build(runner, table, query, error):
-    runner.ok(*full_input())
+def test_last_release_with_wrong_content_stops_the_build(runner, table, query):
+    runner.ok(*linked_input())
     runner.next_release("2026-01-12")
     path = str(runner.previous / f"{table}.parquet")
     with duckdb.connect() as conn:
         conn.execute("CREATE TABLE old AS FROM read_parquet(?)", [path])
         conn.sql(query).write_parquet(path)
-    assert runner.fails(*full_input())["error"] == f"previous_{error}"
+    assert runner.fails(*linked_input()) == {
+        "error": "previous_invalid",
+        "file": f"{table}.parquet",
+        "location": "$",
+    }
+
+
+@pytest.mark.parametrize(
+    ("name", "decoy"), [("v[1]", "v1"), ("v*", "vx"), ("v?", "vx")]
+)
+def test_special_characters_in_the_last_release_path(runner, name, decoy):
+    work = runner.output.parent
+    for folder, title in ((decoy, "Decoy"), (name, "Staff Training Grant")):
+        runner.output = work / folder
+        runner.ok(state(page(opps=[opportunity(title)])))
+    runner.next_release("2026-01-12")
+    summary = runner.ok(state(page(opps=[opportunity("Staff Training Grant")])))
+    assert summary["grant_ids"] == {"KY": {"kept": 1, "new": 0, "flagged": 0}}
 
 
 # Null until a later issue
@@ -1046,6 +1137,17 @@ def test_blank_title(runner):
     error = runner.fails(state(page(opps=[opportunity(" \u00a0")])))
     assert error["error"] == "blank_title"
     assert error["location"] == "$.pages[0].extraction.opportunities[0].title"
+
+
+@pytest.mark.parametrize("abb", ["KY", "US"])
+def test_blank_rule_sentence(runner, abb):
+    bad = page(rules=[rule(), rule(" \u00a0")])
+    records = [state(bad)] if abb == "KY" else [state(page()), federal(bad)]
+    assert runner.fails(*records) == {
+        "error": "blank_requirement",
+        "file": f"{abb}.json",
+        "location": "$.pages[0].extraction.requirements[1].requirement",
+    }
 
 
 def test_same_opportunity_id_twice(runner):

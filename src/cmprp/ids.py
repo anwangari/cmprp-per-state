@@ -15,8 +15,8 @@ POSSIBLE = 0.3  # share of words that makes a match worth a person's look
 class OldGrant(NamedTuple):
     opportunity_id: str
     title: str
-    source_url: str | None
     first_seen: date
+    source_url: str | None
     review_status: str | None
 
 
@@ -131,13 +131,14 @@ def match_grants(
         flagged.add(titles[0])
     taken = {grant.opportunity_id for grant in previous}
     found = {}
-    for title in grants:
+    for title in sorted(grants):
         if title in pairs:
             match = pairs[title]
             grant = GrantID(match.opportunity_id, match.first_seen, match.review_status)
             unclear = title in flagged
         else:
             key = new_id(taken, state_abb, normalize(title))
+            taken.add(key)
             grant = GrantID(key, release, None)
             unclear = any(_shared(title, g.title) >= POSSIBLE for g in old)
         found[title] = grant._replace(review_status="flagged") if unclear else grant
@@ -155,10 +156,11 @@ def match_rules(
     found = {key: old_keys[key] for key in rules if key in old_keys}
     used, taken = set(found.values()), {rule.requirement_id for rule in previous}
     by_quote = _by_quote(rules, previous)
-    for key in rules.keys() - found.keys():
+    for key in sorted(rules.keys() - found.keys()):
         ids = by_quote[key]
         reuse = len(ids) == 1 and not ids & used
         found[key] = ids.pop() if reuse else new_id(taken, *key)
+        taken.add(found[key])
     return found
 
 
