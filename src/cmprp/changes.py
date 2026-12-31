@@ -174,16 +174,18 @@ def _head(parent: ET.Element, key: uuid.UUID, title: str, release: date) -> None
     _add(parent, "updated", f"{release.isoformat()}T00:00:00Z")
 
 
+def link(url: str) -> str:
+    """Keeps a normal URL as it is and escapes what a link may not hold."""
+    return quote(url, safe="%/:?#[]@!$&'()*+,;=")
+
+
 def _add_entry(
     feed: ET.Element, key: str, title: str, text: str, url: str | None, release: date
 ) -> None:
     entry = ET.SubElement(feed, "entry")
     _head(entry, uuid.uuid5(FEED_ID, f"{release.isoformat()}/{key}"), title, release)
     if url:
-        # Keeps a normal URL as it is and escapes what a link may not hold.
-        _add(
-            entry, "link", rel="alternate", href=quote(url, safe="%/:?#[]@!$&'()*+,;=")
-        )
+        _add(entry, "link", rel="alternate", href=link(url))
     _add(entry, "content", text, type="text")
 
 

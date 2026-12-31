@@ -326,6 +326,16 @@ def _check_fields(
             drops.append(f"{field}_not_supported")
 
 
+def supports_amount(grant: dict, field: str, quotes: dict[str, list[str]]) -> bool:
+    """Do the quotes of a grant, by field, state this amount of it?"""
+    value = Decimal(str(grant[field]))
+    if field == "funding_min" and value == 0:
+        cap = grant["funding_max"]
+        cap = None if cap is None else Decimal(str(cap))
+        return _supports_zero(quotes[field], quotes["funding_max"], cap)
+    return value >= SMALLEST and any(value in amounts(q) for q in quotes[field])
+
+
 def _check_amounts(
     index: int, grant: dict, evidence: list[dict], drops: list[str]
 ) -> None:
@@ -339,17 +349,7 @@ def _check_amounts(
         for field in AMOUNTS
     }
     for field in AMOUNTS:
-        if grant[field] is None:
-            continue
-        value = Decimal(str(grant[field]))
-        if field == "funding_min" and value == 0:
-            cap = grant["funding_max"]
-            cap = None if cap is None else Decimal(str(cap))
-            supported = _supports_zero(quotes[field], quotes["funding_max"], cap)
-        else:
-            stated = any(value in amounts(quote) for quote in quotes[field])
-            supported = stated and value >= SMALLEST
-        if not supported:
+        if grant[field] is not None and not supports_amount(grant, field, quotes):
             grant[field] = None
             drops.append(f"{field}_not_supported")
 

@@ -17,14 +17,16 @@ from typing import Any
 import duckdb
 import pytest
 from test_build import cap, federal, opportunity, page, quote, rule
+from test_eval import EXPECTED, make_fixtures, make_preds
 from test_evidence import ALL_STATES, STATES, without_lost_rules
 
 from cmprp import cli, gate
 from cmprp.build import build, read_release, write_table
 from cmprp.changes import find_changes, to_csv, to_feed
-from cmprp.eval import SCORER_VERSION, SELECTED
+from cmprp.eval import SELECTED, run_eval
 from cmprp.extract import _saved_pages, extract_all
 from cmprp.fetch_all import Record, Store
+from cmprp.people import code_shows_contact
 from cmprp.registry import STATE_NAMES, Entry
 from cmprp.schema import KEYS, load_columns
 
@@ -150,14 +152,22 @@ class Model:
         )
 
 
-def good_report() -> dict:
-    state = {"extra": 0, "missing": 0, "unverified_quote": [], "wrong": []}
-    return {
-        "fields": {},
-        "overall": {"score": 0.9, "states": 8},
-        "scorer_version": SCORER_VERSION,
-        "states": {name: state | {"score": 0.9} for name in SELECTED},
-    }
+COUNTS = """
+UPDATE states SET
+    opportunity_count = (SELECT count(*) FROM opportunities AS o
+        WHERE o.state_abb = states.state_abb),
+    open_count = (SELECT count(*) FROM opportunities AS o
+        WHERE o.state_abb = states.state_abb AND o.status = 'open')
+"""
+# What else sees the same mistake: a wrong contact no longer fits its quote.
+ALSO = {
+    "not_an_office": {"evidence"},
+    "person_in_quote": {"evidence"},
+    "quote_without_value": {"evidence"},
+    "unknown_state": {"evidence"},
+    "not_built_from_input": {"freshness", "people"},
+    "no_page_text": {"drops"},
+}
 
 
 class World:
@@ -168,7 +178,7 @@ class World:
         self.store, self.report = root / "store", root / "report.json"
         self.input, self.release = root / "in", root / "release"
         self.old_input, self.previous = root / "old-in", root / "old-release"
-        self.fixtures = root / "fixtures"
+        self.fixtures = root / "fx"
 
     # Making a good release
 
@@ -181,10 +191,10 @@ class World:
             )
             store.save(record, text)
 
-    def extracted(self, answers: dict[str, dict]) -> None:
+    def extracted(self, answers: dict[str, dict], only: Any = STATE_NAMES) -> None:
         run = extract_all(
             REGISTRY,
-            STATE_NAMES,
+            only,
             Store(self.store),
             self.input,
             date.fromisoformat(self.day),
@@ -211,26 +221,37 @@ class World:
         self.day = WEEK2
 
     def scored(self) -> None:
-        self.fixtures.mkdir()
-        hashes = []
-        for state in sorted(SELECTED):
-            (self.fixtures / state).mkdir()
-            (self.fixtures / state / "expected.json").write_text("{}")
-            digest = sha256(b"{}").hexdigest()
-            hashes.append({"state": state, "expected_sha256": digest})
-        baseline = {
-            "fixtures": hashes,
-            "overall": 0.9,
-            "scorer_version": SCORER_VERSION,
-            "states": {},
-        }
-        (self.fixtures / "baseline.json").write_text(json.dumps(baseline))
-        self.report.write_text(json.dumps(good_report()))
+        """A real report and baseline, of answers with one mistake."""
+        wrong = copy.deepcopy(EXPECTED)
+        wrong["opportunities"][0]["funding_max"] = 40000
+        for state in SELECTED:
+            make_fixtures(self.root, state=state)
+            make_preds(self.root, wrong, state=state)
+        preds = self.root / "preds"
+        assert run_eval(preds, self.fixtures, self.report, write_baseline=True) == 0
+
+    # Changing a page
+
+    def reads(self, state: str, pages: dict[str, str]) -> None:
+        """The state was read from exactly these pages, by URL."""
+        store = Store(self.store)
+        store.prune([Entry(state, tuple(pages), date(2027, 1, 1))])
+        hashes = {}
+        for place, text in pages.items():
+            hashes[place] = sha256(text.encode()).hexdigest()
+            record = Record(
+                state, place, result="ok", last_ok=self.day, sha256=hashes[place]
+            )
+            store.save(record, text)
+        self.edit_json(
+            self.input / f"{state}.json",
+            lambda record: record["extracted_from"].update(pages=hashes),
+        )
 
     # Breaking it
 
-    def edit(self, *statements: str) -> None:
-        """Change the tables, and make the CSV and change files follow."""
+    def edit(self, *statements: str, count: bool = True) -> None:
+        """Change the tables, and make the counts, CSV and change files follow."""
         with duckdb.connect(":memory:", config={"threads": 1}) as conn:
             for table in KEYS:
                 path = self.release / f"{table}.parquet"
@@ -239,6 +260,8 @@ class World:
                 )
             for statement in statements:
                 assert conn.execute(statement).fetchall() != [(0,)], statement
+            if count:
+                conn.execute(COUNTS)
             for table in KEYS:
                 for suffix in ("parquet", "csv"):
                     write_table(conn, table, self.release / f"{table}.{suffix}")
@@ -256,6 +279,16 @@ class World:
         (self.release / "changes.csv").write_bytes(to_csv(changes).encode())
         feed = to_feed(old, new, changes, day)
         (self.release / "feed.xml").write_bytes(feed.encode())
+
+    def change_previous(self, statement: str) -> None:
+        with duckdb.connect(":memory:") as conn:
+            path = self.previous / "opportunities.parquet"
+            conn.execute(
+                "CREATE TABLE opportunities AS FROM read_parquet(?)", [str(path)]
+            )
+            assert conn.execute(statement).fetchall() != [(0,)]
+            write_table(conn, "opportunities", path)
+        self.follow()
 
     def edit_json(self, path: Path, change: Callable[[dict], Any]) -> None:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -285,9 +318,10 @@ class World:
     def blocked(self, check: str, reason: str, **place: Any) -> None:
         """Only this check blocks, and one of its problems is this one."""
         found = self.judge()["problems"]
-        assert {p["check"] for p in found} == {check}, found
+        assert {p["check"] for p in found} - ALSO.get(reason, set()) == {check}, found
         assert any(
-            p["reason"] == reason and place.items() <= p.items() for p in found
+            (p["check"], p["reason"]) == (check, reason) and place.items() <= p.items()
+            for p in found
         ), found
 
 
@@ -421,29 +455,22 @@ BROKEN = [
     ("DELETE FROM states WHERE state_abb = 'WY'", "coverage", "missing", "WY", None),
     # dates
     (
-        (
-            f"UPDATE opportunities SET close_date = '2027-01-02', close_date_basis = "
-            f"'derived', status = 'closed' WHERE {OFFICE}"
-        ),
-        *("dates", "closes_before_it_opens", "KY", "close_date"),
-    ),
-    (
         f"UPDATE opportunities SET status = 'upcoming' WHERE {OFFICE}",
         *("dates", "wrong_status", "KY", "status"),
     ),
     # evidence
     (
         "DELETE FROM evidence WHERE field = 'open_date'",
-        *("evidence", "no_quote", "KY", "open_date"),
+        *("evidence", "not_from_quotes", "KY", "open_date"),
     ),
     (
         "DELETE FROM evidence WHERE field = 'close_date'",
-        *("evidence", "no_quote", "KY", "close_date"),
+        *("evidence", "not_from_quotes", "KY", "close_date"),
     ),
     (
         # A quote of another day is no quote for this one.
         f"UPDATE opportunities SET close_date = '2027-03-30' WHERE {OFFICE}",
-        *("evidence", "no_quote", "KY", "close_date"),
+        *("evidence", "not_from_quotes", "KY", "close_date"),
     ),
     (
         "UPDATE evidence SET quote_verified = false WHERE field = 'title'",
@@ -488,7 +515,7 @@ BROKEN = [
             f"UPDATE opportunities SET funding_max = 7000, funding_source = "
             f"'federal_default' WHERE {OFFICE}"
         ),
-        *("amounts", "not_a_federal_cap", "KY", "funding_max"),
+        *("amounts", "not_the_lowest_cap", "KY", "funding_max"),
     ),
     # freshness
     (
@@ -594,7 +621,7 @@ BROKEN = [
             ("states", "program_page_url", KY, "not_a_registered_page", "KY"),
             ("states", "contact_page_url", KY, "not_an_office", "KY"),
             ("federal_caps", "source_url", "true", "not_a_registered_page", "US"),
-            ("evidence", "field", "field = 'title'", "not_a_column", "KY"),
+            ("evidence", "field", "field = 'title'", "not_a_field", "KY"),
             (
                 "evidence",
                 "source_url",
@@ -732,6 +759,49 @@ def test_wrong_columns_and_empty_tables_block(first, sql, wanted):
     assert wanted in problems(first, "schema")
 
 
+@pytest.mark.parametrize(
+    ("sql", "check", "reason", "column"),
+    [
+        (
+            "UPDATE states SET opportunity_count = 3 WHERE state_abb = 'KY'",
+            *("schema", "wrong_count", "opportunity_count"),
+        ),
+        (
+            "UPDATE states SET open_count = 2 WHERE state_abb = 'KY'",
+            *("schema", "wrong_count", "open_count"),
+        ),
+        (
+            "UPDATE states SET has_public_page = false WHERE state_abb = 'KY'",
+            *("schema", "contradiction", "has_public_page"),
+        ),
+        (
+            "UPDATE states SET program_page_url = NULL WHERE state_abb = 'KY'",
+            *("schema", "contradiction", "program_page_url"),
+        ),
+        (
+            f"UPDATE requirements SET state_abb = 'VT' WHERE {KY} AND kind = 'other'",
+            *("schema", "data_without_page", None),
+        ),
+        (
+            f"UPDATE opportunities SET last_checked = '2027-01-03' WHERE {KY}",
+            *("freshness", "not_the_day_of_its_state", "last_checked"),
+        ),
+        (
+            "UPDATE federal_caps SET max_duration_months = -1",
+            *("amounts", "negative", "max_duration_months"),
+        ),
+        (
+            "UPDATE evidence SET field = 'status' WHERE field = 'title'",
+            *("people", "not_a_field", "field"),
+        ),
+    ],
+)
+def test_values_that_must_agree_block(first, sql, check, reason, column):
+    first.edit(sql, count=False)
+    found = [p for p in first.judge()["problems"] if p["check"] == check]
+    assert (reason, column) in {(p["reason"], p["column"]) for p in found}
+
+
 @pytest.mark.parametrize("table", KEYS)
 def test_csv_with_other_rows_blocks(first, table):
     path = first.release / f"{table}.csv"
@@ -759,22 +829,104 @@ def test_release_built_for_another_day_blocks(first):
 # evidence and amounts
 
 
-def test_federal_default_that_is_a_cap_needs_no_quote(first):
+NO_MAXIMUM = "DELETE FROM evidence WHERE field = 'funding_max' AND quote LIKE '%$50,%'"
+
+
+@pytest.mark.parametrize(("value", "passes"), [(5000, True), (9000, False)])
+def test_federal_default_is_the_lowest_cap_and_needs_no_quote(first, value, passes):
     first.edit(
-        "UPDATE opportunities SET funding_max = 9000, "
+        f"UPDATE opportunities SET funding_max = {value}, "
         f"funding_source = 'federal_default' WHERE title = '{COMFORT}'",
-        "DELETE FROM evidence WHERE field = 'funding_max' AND quote LIKE '%$50,000%'",
+        NO_MAXIMUM,
+    )
+    if passes:
+        assert first.judge()["passed"]
+    else:
+        first.blocked("amounts", "not_the_lowest_cap", column="funding_max")
+
+
+@pytest.mark.parametrize("source", ["state_stated", "federal_default"])
+def test_minimum_of_zero_follows_the_rule_of_extraction(first, source):
+    """The quote states $1,000 as the minimum."""
+    statements = [f"UPDATE opportunities SET funding_min = 0 WHERE {OFFICE}"]
+    if source == "federal_default":
+        statements += [
+            (
+                "UPDATE opportunities SET funding_max = 5000, "
+                f"funding_source = 'federal_default' WHERE title = '{COMFORT}'"
+            ),
+            NO_MAXIMUM,
+        ]
+    first.edit(*statements)
+    first.blocked("evidence", "no_quote", state="KY", column="funding_min")
+
+
+def test_minimum_of_zero_beside_a_federal_default(first):
+    """Extraction accepted it when there was no maximum yet."""
+    first.edit(
+        "UPDATE opportunities SET funding_min = 0, funding_max = 5000, "
+        f"funding_source = 'federal_default' WHERE title = '{COMFORT}'",
+        NO_MAXIMUM,
+        "UPDATE evidence SET quote = 'from $0' "
+        "WHERE field = 'funding_min' AND quote LIKE '%$50,%'",
     )
     assert first.judge()["passed"]
 
 
-def test_derived_date_needs_no_quote(first):
+def test_dates_are_worked_out_again(first):
+    """Yearless quotes give derived dates; a reversed range is kept as stated."""
     first.edit(
+        "UPDATE evidence SET quote = 'accepted from January 4 to March 31' "
+        "WHERE field = 'open_date'",
         "UPDATE opportunities SET open_date_basis = 'derived', "
         f"close_date_basis = 'derived' WHERE title = '{COMFORT}'",
-        "DELETE FROM evidence WHERE field = 'open_date'",
     )
     assert first.judge()["passed"]
+    first.edit("UPDATE evidence SET quote = 'accepted' WHERE field = 'open_date'")
+    first.blocked("evidence", "not_from_quotes", state="KY", column="close_date")
+
+
+def test_closing_before_the_opening_blocks(first):
+    first.edit(
+        "UPDATE evidence SET quote = 'accepted from March 31, 2027 to January 4, 2027' "
+        "WHERE field = 'open_date'",
+        "UPDATE opportunities SET open_date = '2027-03-31', close_date = '2027-01-04', "
+        f"status = 'upcoming' WHERE title = '{COMFORT}'",
+    )
+    first.blocked("dates", "closes_before_it_opens", state="KY", column="close_date")
+
+
+@pytest.mark.parametrize(
+    ("field", "table"),
+    [
+        ("application_contact", "opportunities"),
+        ("contact_email", "states"),
+        ("mailing_address", "states"),
+    ],
+)
+def test_contact_without_its_quote_blocks(first, field, table):
+    first.edit(f"DELETE FROM evidence WHERE field = '{field}'")
+    first.blocked("evidence", "no_quote", state="KY", table=table, column=field)
+
+
+def test_contact_quote_of_another_page_blocks(first):
+    first.reads("KY", {url("KY"): MAIN, "https://ky.example.gov/other": MAIN})
+    first.edit(
+        "UPDATE states SET contact_source_url = 'https://ky.example.gov/other' "
+        f"WHERE {KY}"
+    )
+    found = {(p["check"], p["reason"]) for p in first.judge()["problems"]}
+    assert ("evidence", "no_quote") in found
+
+
+def test_other_office_contact_than_the_quoted_one_blocks(first):
+    first.edit(
+        "UPDATE opportunities SET application_contact = 'cmp@health.example.gov' "
+        f"WHERE {OFFICE}"
+    )
+    assert ("no_quote", "opportunities", "application_contact") in problems(
+        first, "evidence"
+    )
 
 
 def test_quote_of_another_grant_does_not_count(first):
@@ -783,7 +935,7 @@ def test_quote_of_another_grant_does_not_count(first):
         f"opportunities WHERE title = '{TRAINING}' AND state_abb = 'KY') "
         f"WHERE field = 'open_date' AND source_url = '{url('KY')}'",
     )
-    first.blocked("evidence", "no_quote", state="KY", column="open_date")
+    first.blocked("evidence", "not_from_quotes", state="KY", column="open_date")
 
 
 def test_amount_above_the_lowest_cap_without_a_quote_blocks_twice(first):
@@ -820,10 +972,6 @@ def drop_a_grant(world: World) -> None:
     )
 
 
-def new_hash(record: dict) -> None:
-    record["extracted_from"]["pages"][url("OH")] = "f" * 64
-
-
 def test_fewer_grants_on_the_same_pages_blocks(second):
     drop_a_grant(second)
     second.blocked("drops", "fewer_grants_same_pages", state="OH")
@@ -831,7 +979,7 @@ def test_fewer_grants_on_the_same_pages_blocks(second):
 
 def test_fewer_grants_on_a_changed_page_warns(second):
     drop_a_grant(second)
-    second.edit_json(second.input / "OH.json", new_hash)
+    second.reads("OH", {url("OH"): MAIN + "More."})
     result = second.judge()
     assert result["passed"]
     assert ("fewer_grants", "OH") in {
@@ -839,49 +987,88 @@ def test_fewer_grants_on_a_changed_page_warns(second):
     }
 
 
-def test_same_text_at_another_address_is_no_change(second):
+OTHER = "https://oh.example.gov/other"
+
+
+@pytest.mark.parametrize("pages", [{OTHER: MAIN}, {url("OH"): MAIN, OTHER: MAIN}])
+def test_same_text_elsewhere_or_twice_is_no_change(second, pages):
     drop_a_grant(second)
-
-    def move(record: dict) -> None:
-        pages = record["extracted_from"]["pages"]
-        pages["https://oh.example.gov/new"] = pages.pop(url("OH"))
-
-    second.edit_json(second.input / "OH.json", move)
+    second.reads("OH", pages)
+    # The rows still name the old address.
+    second.edit_json(
+        second.input / "OH.json", lambda r: r.update(program_page_url=url("OH"))
+    )
     second.blocked("drops", "fewer_grants_same_pages", state="OH")
 
 
-@pytest.mark.parametrize("folder", ["input", "old_input"])
-def test_fewer_grants_without_page_hashes_blocks(second, folder):
+def test_one_more_page_with_a_new_text_warns(second):
     drop_a_grant(second)
-    path = getattr(second, folder) / "OH.json"
-    second.edit_json(path, lambda record: record.pop("extracted_from"))
+    second.reads("OH", {url("OH"): MAIN, OTHER: "A budget is required."})
+    assert second.judge()["passed"]
+
+
+@pytest.mark.parametrize("folder", ["input", "old_input"])
+@pytest.mark.parametrize("pages", [None, {}])
+def test_fewer_grants_without_page_hashes_blocks(second, folder, pages):
+    drop_a_grant(second)
+
+    def forget(record: dict) -> None:
+        if pages is None:
+            record.pop("extracted_from")
+        else:
+            record["extracted_from"]["pages"] = pages
+
+    second.edit_json(getattr(second, folder) / "OH.json", forget)
     second.blocked("drops", "cannot_compare_pages", state="OH")
+
+
+def test_no_page_hashes_block_without_a_loss_too(first):
+    first.edit_json(
+        first.input / "OH.json", lambda r: r["extracted_from"].update(pages={})
+    )
+    first.blocked("drops", "cannot_compare_pages", state="OH", table="states")
+
+
+def test_page_hashes_that_are_not_those_of_the_store_block(second):
+    drop_a_grant(second)
+    second.edit_json(
+        second.input / "OH.json",
+        lambda r: r["extracted_from"]["pages"].update({url("OH"): "f" * 64}),
+    )
+    second.blocked("drops", "not_read_from_store", state="OH")
+
+
+def test_federal_rules_without_a_federal_file_block(first):
+    (first.input / "US.json").unlink()
+    first.blocked("drops", "not_built_from_input", state="US")
 
 
 def test_fewer_grants_with_input_of_another_release_blocks(second):
     drop_a_grant(second)
-    second.edit_json(second.input / "OH.json", new_hash)
+    second.reads("OH", {url("OH"): MAIN + "More."})
     second.edit_json(
         second.old_input / "OH.json", lambda r: r.update(last_checked="2026-12-28")
     )
     second.blocked("drops", "cannot_compare_pages", state="OH")
 
 
-def test_fewer_grants_after_the_registry_says_no_page_warns(second):
-    """Otherwise no later release could ever pass."""
-    second.edit(
-        "DELETE FROM evidence WHERE opportunity_id IN (SELECT opportunity_id FROM "
-        "opportunities WHERE state_abb = 'OH')",
-        "DELETE FROM evidence WHERE source_url LIKE '%oh.example%'",
-        "DELETE FROM requirements WHERE state_abb = 'OH'",
-        "DELETE FROM opportunities WHERE state_abb = 'OH'",
-        "UPDATE states SET fetch_status = 'no_public_page', last_checked = NULL, "
-        "contact_email = NULL, mailing_address = NULL WHERE state_abb = 'OH'",
-    )
-    empty = {"has_public_page": False, "fetch_status": "no_public_page", "pages": []}
-    empty |= {"last_checked": None, "program_page_url": None}
-    second.edit_json(second.input / "OH.json", lambda record: record.update(empty))
-    second.edit_json(second.input / "OH.json", lambda r: r.pop("extracted_from"))
+@pytest.mark.parametrize("title", [None, PERSON])
+def test_state_that_lost_its_page_warns(second, title, monkeypatch):
+    """Otherwise no later release could ever pass. The real prune and build run."""
+    if title:
+        second.change_previous(
+            f"UPDATE opportunities SET title = '{PERSON}' WHERE state_abb = 'OH' "
+            f"AND title = '{COMFORT}'"
+        )
+    old = REGISTRY["OH"]
+    gone = Entry("OH", (), old.checked, "", old.state_name, False)
+    monkeypatch.setitem(REGISTRY, "OH", gone)
+    Store(second.store).prune([gone])
+    second.extracted({"KY": small_answer()}, only=["OH"])
+    second.built()
+    if title:
+        second.blocked("people", "person", state="OH", column="title")
+        return
     result = second.judge()
     assert result["problems"] == []
     reasons = {w["reason"] for w in result["warnings"] if w["state"] == "OH"}
@@ -965,30 +1152,144 @@ def test_unknown_state_of_a_rule_blocks(first):
 
 
 def test_old_title_with_a_person_blocks(second):
-    with duckdb.connect(":memory:") as conn:
-        path = second.previous / "opportunities.parquet"
-        conn.execute("CREATE TABLE opportunities AS FROM read_parquet(?)", [str(path)])
-        conn.execute(f"UPDATE opportunities SET title = '{PERSON}' WHERE {OFFICE}")
-        write_table(conn, "opportunities", path)
-    second.follow()
+    second.change_previous(
+        f"UPDATE opportunities SET title = '{PERSON}' WHERE {OFFICE}"
+    )
     second.blocked("people", "person", table="changes.csv", column="old_value")
 
 
-def test_removed_title_with_a_person_blocks(second):
-    with duckdb.connect(":memory:") as conn:
-        path = second.previous / "opportunities.parquet"
-        conn.execute("CREATE TABLE opportunities AS FROM read_parquet(?)", [str(path)])
-        conn.execute(
-            "INSERT INTO opportunities SELECT * REPLACE ('eeeeeeeeeeeeeeee' AS "
-            f"opportunity_id, '{PERSON}' AS title) FROM opportunities WHERE {OFFICE}"
-        )
-        write_table(conn, "opportunities", path)
-    second.follow()
-    second.edit_json(
-        second.input / "KY.json",
-        lambda r: r["extracted_from"]["pages"].update({url("KY"): "f" * 64}),
+@pytest.mark.parametrize(
+    ("column", "value", "reason", "table", "place"),
+    [
+        ("title", PERSON, "person", "changes.csv", "title"),
+        ("opportunity_id", SECRET, "not_an_id", "changes.csv", "opportunity_id"),
+        (
+            "source_url",
+            f"https://ky.example.gov/{SECRET}@example.com",
+            *("person_or_unknown_text", "feed.xml", "href"),
+        ),
+        (
+            "source_url",
+            "https://ky.example.gov/217-555-0100",
+            *("person_or_unknown_text", "feed.xml", "href"),
+        ),
+    ],
+)
+def test_removed_grant_with_a_person_blocks(
+    second, column, value, reason, table, place
+):
+    values = {"opportunity_id": "e" * 16, "title": "Old Grant"} | {column: value}
+    new = ", ".join(f"'{v}' AS {name}" for name, v in values.items())
+    second.change_previous(
+        f"INSERT INTO opportunities SELECT * REPLACE ({new}) FROM opportunities "
+        f"WHERE {OFFICE}"
     )
-    second.blocked("people", "person", table="changes.csv", column="title")
+    if column == "source_url":  # even a page that was registered
+        second.edit_json(
+            second.old_input / "KY.json",
+            lambda r: r["extracted_from"]["pages"].update({value: "f" * 64}),
+        )
+    second.blocked("people", reason, table=table, column=place)
+
+
+@pytest.mark.parametrize(
+    ("cells", "reason", "column"),
+    [
+        ({"release_date": SECRET}, "another_day", "release_date"),
+        ({"change": SECRET}, "not_in_list", "change"),
+        ({"field": "status", "old_value": SECRET}, "not_in_list", "old_value"),
+        ({"field": "funding_max", "old_value": SECRET}, "unreadable", "old_value"),
+        ({"field": "open_date", "new_value": SECRET}, "unreadable", "new_value"),
+        (
+            {"field": "application_contact", "old_value": MAILBOX},
+            *("old_contact", "old_value"),
+        ),
+        (
+            {"field": "application_contact", "new_value": SECRET},
+            *("not_an_office", "new_value"),
+        ),
+    ],
+)
+def test_every_cell_of_a_change_is_read(second, monkeypatch, cells, reason, column):
+    """As if `find_changes` had learned to write it."""
+
+    def changes(*args):
+        found = find_changes(*args)
+        empty = {"old_value": "", "new_value": ""}
+        index = next(i for i, c in enumerate(found) if c.field == "funding_max")
+        found[index] = found[index]._replace(**empty | cells)
+        return found
+
+    monkeypatch.setattr(gate, "find_changes", changes)
+    assert (reason, "changes.csv", column) in problems(second, "people")
+
+
+def test_new_column_of_the_change_files_blocks(second, monkeypatch):
+    for name in ("title", "field"):
+        kinds = {k: v for k, v in gate.CHANGE_COLUMNS.items() if k != name}
+        with monkeypatch.context() as patch:
+            patch.setattr(gate, "CHANGE_COLUMNS", kinds)
+            second.blocked("people", "unknown_text_column", column=name)
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("<updated>", f"<note>{SECRET}</note><updated>"),
+        ("<entry>", f'<entry by="{SECRET}">'),
+        ("<name>CMPRP open dataset", f"<name>{SECRET}"),
+    ],
+)
+def test_new_text_of_the_feed_blocks(second, monkeypatch, old, new):
+    """As if `to_feed` had learned to write it."""
+
+    def feed(*args):
+        return to_feed(*args).replace(old, new)
+
+    monkeypatch.setattr(gate, "to_feed", feed)
+    path = second.release / "feed.xml"
+    path.write_text(path.read_text("utf-8").replace(old, new), encoding="utf-8")
+    second.blocked("people", "person_or_unknown_text", table="feed.xml")
+
+
+REGISTERED = "https://ky.example.gov/"
+
+
+@pytest.mark.parametrize(
+    ("value", "shows"),
+    [
+        *(
+            (f"{REGISTERED}{SECRET}@example.com", True),
+            (f"{REGISTERED}a%40b.com", True),
+        ),
+        *((f"{REGISTERED}a%2540b.com", True), (f"{REGISTERED}217-555-0100", True)),
+        *((f"{REGISTERED}(217)5550100", True), (f"{REGISTERED}%2B12175550100", True)),
+        *((f"{REGISTERED}1-2175550100", True), (f"{REGISTERED}call-555-0100", True)),
+        *(
+            (f"{REGISTERED}form_03122018.pdf", False),
+            (f"{REGISTERED}2175550100", False),
+        ),
+        *(
+            (f"{REGISTERED}HFC-31607-27502.pdf", False),
+            (f"{REGISTERED}03.20.2025", False),
+        ),
+        *(("example/model-4.1-2025-04-14", False), ("example/model-20250514", False)),
+        *(("example/217-555-0100", True), ("example/+12175550100", True)),
+    ],
+)
+def test_contact_in_a_url_or_model_name(first, value, shows):
+    assert code_shows_contact(value) == shows
+    if value.startswith(REGISTERED):
+        first.reads("KY", {url("KY"): MAIN, value: "A budget is required."})
+        first.edit(f"UPDATE requirements SET source_url = '{value}' WHERE {KY}")
+        column = "source_url"
+    else:
+        first.edit(f"UPDATE opportunities SET extracted_by = '{value}' WHERE {KY}")
+        column = "extracted_by"
+    if shows:
+        first.blocked("people", "person", state="KY", column=column)
+    else:
+        assert first.judge()["passed"]
 
 
 @pytest.mark.parametrize("name", ["changes.csv", "feed.xml"])
@@ -1014,7 +1315,22 @@ def test_person_only_in_a_change_file_blocks(second, name):
         (lambda r: r["overall"].update(score=None), "incomplete_report"),
         (lambda r: r["overall"].update(score=True), "incomplete_report"),
         (lambda r: r["overall"].update(score=1.1), "incomplete_report"),
-        (lambda r: r["overall"].update(score=0.8999), "below_baseline"),
+        (lambda r: r["overall"].update(score=0.5), "incomplete_report"),
+        (lambda r: r.pop("fields"), "incomplete_report"),
+        (lambda r: r.update(fields={}), "incomplete_report"),
+        (lambda r: r["fields"].pop("title"), "incomplete_report"),
+        # Not written for every answer, so only the sums show that it is gone.
+        (lambda r: r["fields"].pop("evidence_links"), "incomplete_report"),
+        (lambda r: r["fields"]["title"].update(score=None), "incomplete_report"),
+        (lambda r: r["fields"]["title"].pop("slots"), "incomplete_report"),
+        (
+            lambda r: r["fields"]["evidence_links"].update(score="1"),
+            "incomplete_report",
+        ),
+        (lambda r: r["states"]["KY"].update(score=None), "incomplete_report"),
+        (lambda r: r["states"]["KY"].update(score=0.1), "incomplete_report"),
+        (lambda r: r["states"]["KY"].pop("wrong"), "incomplete_report"),
+        (lambda r: r["overall"].pop("missing"), "incomplete_report"),
     ],
 )
 def test_bad_report_blocks(first, change, reason):
@@ -1028,7 +1344,10 @@ def test_bad_report_blocks(first, change, reason):
         (lambda b: b["fixtures"].pop(), "baseline_of_other_answers"),
         (lambda b: b.update(scorer_version="0"), "baseline_of_other_answers"),
         (lambda b: b.update(overall=None), "baseline_of_other_answers"),
+        (lambda b: b["states"].pop("KY"), "baseline_of_other_answers"),
+        (lambda b: b["states"].update(KY=None), "baseline_of_other_answers"),
         (lambda b: b.pop("overall"), "crashed:KeyError"),
+        (lambda b: b.update(overall=b["overall"] + 0.0001), "below_baseline"),
     ],
 )
 def test_bad_baseline_blocks(first, change, reason):
@@ -1057,7 +1376,7 @@ def test_all_problems_are_reported_together(first, capsys):
         first.input / "KY.json",
         lambda r: r.update(last_checked=None, fetch_status="failed"),
     )
-    first.edit_json(first.report, lambda r: r["overall"].update(score=0))
+    (first.fixtures / "baseline.json").unlink()
     assert cli.main(first.args()) == 1
     out, err = capsys.readouterr()
     assert SECRET not in out + err
@@ -1170,6 +1489,7 @@ def test_expected_answers_of_the_saved_states_are_no_false_block(first, monkeypa
         registry[state] = Entry(
             *(state, urls, old.checked, "", old.state_name, True, urls[0])
         )
+        store.prune([registry[state]])
         for saved_page in pages:
             digest = sha256(saved_page.text.encode()).hexdigest()
             record = Record(

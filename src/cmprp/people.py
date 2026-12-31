@@ -9,7 +9,7 @@ import re
 import unicodedata
 from collections.abc import Iterable, Sequence
 from typing import NamedTuple
-from urllib.parse import SplitResult, urlsplit
+from urllib.parse import SplitResult, unquote, urlsplit
 
 from .registry import STATE_NAMES
 
@@ -332,6 +332,23 @@ def is_web_address(value: str) -> bool:
     """A complete https address. One that ends in "-" or "=" may have been cut."""
     whole = re.fullmatch(r"https://[\w./?#=&%~+:,;-]*[^\W_]/?", value, re.ASCII)
     return bool(whole and _parse(value)) and not may_hold_phone(value)
+
+
+_GAP = r"[\W_]{0,3}"
+_WRITTEN_PHONE = re.compile(  # with a separator, brackets or a leading +1
+    rf"(?<!\d)(?!\d{{10}})\d{{3}}{_GAP}\d{{3}}{_GAP}\d{{4}}(?!\d)"
+    rf"|(?:\+{_GAP}1|(?<![^\W_])1(?=[-. (])){_GAP}\d{{3}}{_GAP}\d{{3}}{_GAP}\d{{4}}(?!\d)"
+    r"|(?<![^\W_])\d{3}[-._ ]\d{4}(?!\d)"
+)
+
+
+def code_shows_contact(value: str) -> bool:
+    """An email or a number written like a phone number in a URL or a model name.
+    A plain run of digits is a date or a document number there."""
+    before = None
+    while value != before:  # "%2540" is an "@" escaped twice
+        before, value = value, plain(unquote(value))
+    return "@" in value or bool(_WRITTEN_PHONE.search(value))
 
 
 # Whole values
