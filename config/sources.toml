@@ -1,0 +1,461 @@
+# Official pages to fetch: 50 states, DC and CMS (US). Program page first.
+# Funded-project lists, news and state copies of federal documents are left out.
+# Loaded and checked by src/cmprp/registry.py. Check live with: cmprp check-sources
+
+[AL]
+state_name = "Alabama"
+has_public_page = true
+program_page_url = "https://www.alabamapublichealth.gov/providerstandards/cmp.html"
+sources = ["https://www.alabamapublichealth.gov/providerstandards/cmp.html"]
+checked = 2026-12-31
+
+[AK]
+state_name = "Alaska"
+has_public_page = true
+program_page_url = "https://health.alaska.gov/en/services/health-care-facilities-licensing-certification-all/long-term-care-ltc-facilities/"
+sources = ["https://health.alaska.gov/en/services/health-care-facilities-licensing-certification-all/long-term-care-ltc-facilities/"]
+checked = 2026-12-31
+note = "CMP section on the long-term care facilities page. It sends applicants to CMS."
+
+[AZ]
+state_name = "Arizona"
+has_public_page = true
+program_page_url = "https://www.azdhs.gov/licensing/ltc-facilities/index.php#cmp-reinvestment-program"
+sources = ["https://www.azdhs.gov/licensing/ltc-facilities/index.php#cmp-reinvestment-program"]
+checked = 2026-12-31
+browser = true
+note = "The CMP section needs a browser: plain HTTP returns only the page menu."
+
+[AR]
+state_name = "Arkansas"
+has_public_page = true
+program_page_url = "https://humanservices.arkansas.gov/divisions-shared-services/provider-services-quality-assurance/information-for-providers/"
+sources = ["https://humanservices.arkansas.gov/divisions-shared-services/provider-services-quality-assurance/information-for-providers/"]
+checked = 2026-12-31
+note = "CMP section on the provider information page. It sends applicants to CMS."
+
+[CA]
+state_name = "California"
+has_public_page = true
+program_page_url = "https://www.cdph.ca.gov/chcq/lcp/citationpenaltyaccountsreports/"
+sources = [
+    "https://www.cdph.ca.gov/chcq/lcp/citationpenaltyaccountsreports/",
+    "https://www.cdph.ca.gov/documents/chcq/lcp/civil_money_penalty_all_facilities_letter_july_2025.pdf",
+    "https://www.grants.ca.gov/grants/civil-money-penalty-reinvestment-grant/",
+]
+checked = 2026-12-31
+
+[CO]
+state_name = "Colorado"
+has_public_page = true
+program_page_url = "https://cdphe.colorado.gov/nursing-home-innovations-grant-board"
+sources = ["https://cdphe.colorado.gov/nursing-home-innovations-grant-board"]
+checked = 2026-12-31
+note = "Page refuses our fetcher (HTTP 403), so it was found by search and not read."
+
+[CT]
+state_name = "Connecticut"
+has_public_page = true
+program_page_url = "https://portal.ct.gov/dph/facility-licensing--investigations/facility-licensing--investigations-section-flis/cmp-application-page"
+sources = [
+    "https://portal.ct.gov/dph/facility-licensing--investigations/facility-licensing--investigations-section-flis/cmp-application-page",
+    "https://portal.ct.gov/dph/facility-licensing--investigations/facility-licensing--investigations-section-flis/cmp-application-page/guidelines-and-application-for-cmp",
+    "https://portal.ct.gov/dph/facility-licensing--investigations/facility-licensing--investigations-section-flis/cmp-application-page/non-allowable-use-of-cmp-funds",
+]
+checked = 2026-12-31
+
+[DE]
+state_name = "Delaware"
+has_public_page = true
+program_page_url = "https://dhss.delaware.gov/dhcq/dhcq/civil-money-penalty-reinvestment-program/"
+sources = [
+    "https://dhss.delaware.gov/dhcq/dhcq/civil-money-penalty-reinvestment-program/",
+    "https://dhss.delaware.gov/wp-content/uploads/sites/14/2026/06/dltcrp_cmp_request_form_final_03122018.pdf",
+]
+checked = 2026-12-31
+note = "The PDF is the form for state-funded CMP projects. Federal ones use the CMS form."
+
+[DC]
+state_name = "District of Columbia"
+has_public_page = true
+program_page_url = "https://dchealth.dc.gov/service/nursing-homes"
+sources = ["https://dchealth.dc.gov/service/nursing-homes"]
+checked = 2026-12-31
+note = "CMP section on the nursing homes page."
+
+[FL]
+state_name = "Florida"
+has_public_page = true
+program_page_url = "https://ahca.myflorida.com/health-quality-assurance/bureau-of-health-facility-regulation/long-term-care-services-unit/nursing-home-civil-money-penalty-cmp-reinvestment-projects.html"
+sources = [
+    "https://ahca.myflorida.com/health-quality-assurance/bureau-of-health-facility-regulation/long-term-care-services-unit/nursing-home-civil-money-penalty-cmp-reinvestment-projects.html",
+    "https://ahca.myflorida.com/content/download/27641/file/CMP%20Funds%20Projects%20Frequently%20Asked%20Questions%20UPDATED%201225.pdf",
+    "https://ahca.myflorida.com/content/download/23740/file/CMP_Card_122023.pdf",
+]
+checked = 2026-12-31
+note = "myflorida.com is the state's own domain."
+
+[GA]
+state_name = "Georgia"
+has_public_page = true
+program_page_url = "https://dch.georgia.gov/civil-money-penalty-reinvestment-program-cmprp-funds-grants"
+sources = ["https://dch.georgia.gov/civil-money-penalty-reinvestment-program-cmprp-funds-grants"]
+checked = 2026-12-31
+
+[HI]
+state_name = "Hawaii"
+has_public_page = true
+program_page_url = "https://health.hawaii.gov/ohca/office-of-health-care-assurance-civil-monetary-penalty-cmp-program/"
+sources = ["https://health.hawaii.gov/ohca/office-of-health-care-assurance-civil-monetary-penalty-cmp-program/"]
+checked = 2026-12-31
+
+[ID]
+state_name = "Idaho"
+has_public_page = true
+program_page_url = "https://healthandwelfare.idaho.gov/providers/skilled-nursing/skilled-nursing-provider-resources"
+sources = ["https://healthandwelfare.idaho.gov/providers/skilled-nursing/skilled-nursing-provider-resources"]
+checked = 2026-12-31
+note = "CMP section on the skilled nursing provider page."
+
+[IL]
+state_name = "Illinois"
+has_public_page = true
+program_page_url = "https://dph.illinois.gov/topics-services/health-care-regulation/nursing-homes/cmp-reinvestment-program.html"
+sources = [
+    "https://dph.illinois.gov/topics-services/health-care-regulation/nursing-homes/cmp-reinvestment-program.html",
+    "https://dph.illinois.gov/topics-services/health-care-regulation/nursing-homes/cmp-reinvestment-program/nofo.html",
+    "https://dph.illinois.gov/topics-services/health-care-regulation/nursing-homes/cmp-reinvestment-program/cmp-application-evaluation.html",
+    "https://dph.illinois.gov/topics-services/health-care-regulation/nursing-homes/cmp-reinvestment-program/egrams.html",
+]
+checked = 2026-12-31
+
+[IN]
+state_name = "Indiana"
+has_public_page = true
+program_page_url = "https://secure.in.gov/health/cshcr/healthcare-quality-resource-center/civil-money-penalty-project-center"
+sources = ["https://secure.in.gov/health/cshcr/healthcare-quality-resource-center/civil-money-penalty-project-center"]
+checked = 2026-12-31
+
+[IA]
+state_name = "Iowa"
+has_public_page = true
+program_page_url = "https://hhs.iowa.gov/medicaid/provider-services/programs-grants/cmpqii"
+sources = [
+    "https://hhs.iowa.gov/medicaid/provider-services/programs-grants/cmpqii",
+    "https://www.legis.iowa.gov/docs/iac/chapter/441.166.pdf",
+]
+checked = 2026-12-31
+note = "Program page refuses our fetcher (HTTP 403), so it was found by search and not read. The second source is the state's rule chapter for these grants."
+
+[KS]
+state_name = "Kansas"
+has_public_page = true
+program_page_url = "https://www.kdads.ks.gov/licensing-policy/civil-money-penalty-cmp"
+sources = ["https://www.kdads.ks.gov/licensing-policy/civil-money-penalty-cmp"]
+checked = 2026-12-31
+note = "Page refuses our fetcher (HTTP 403), so it was found by search and not read."
+
+[KY]
+state_name = "Kentucky"
+has_public_page = true
+program_page_url = "https://www.chfs.ky.gov/agencies/os/oig/Pages/cmpfunds.aspx"
+sources = ["https://www.chfs.ky.gov/agencies/os/oig/Pages/cmpfunds.aspx"]
+checked = 2026-12-31
+
+[LA]
+state_name = "Louisiana"
+has_public_page = true
+program_page_url = "https://ldh.la.gov/office-of-aging-and-adult-services/civil-money-penalty-reinvestment-program"
+sources = ["https://ldh.la.gov/office-of-aging-and-adult-services/civil-money-penalty-reinvestment-program"]
+checked = 2026-12-31
+note = "Page refuses our fetcher (HTTP 403), so it was found by search and not read."
+
+[ME]
+state_name = "Maine"
+has_public_page = true
+program_page_url = "https://www.maine.gov/dhhs/dlc/licensing-certification/medical-facilities/nursing-facilities"
+sources = ["https://www.maine.gov/dhhs/dlc/licensing-certification/medical-facilities/nursing-facilities"]
+checked = 2026-12-31
+note = "Page refuses our fetcher (HTTP 403), so it was found by search and not read."
+
+[MD]
+state_name = "Maryland"
+has_public_page = true
+program_page_url = "https://health.maryland.gov/ohcq/pages/grantsprogram.aspx"
+sources = [
+    "https://health.maryland.gov/ohcq/pages/grantsprogram.aspx",
+    "https://health.maryland.gov/ohcq/docs/HCQA/HCQA-FAQs-&-Pre_Award-Info-A.pdf",
+    "https://health.maryland.gov/ohcq/docs/HCQA/HCQA-Orientation-to-CMP-Grants-Webinar-PPT-03.20.2025-A.pdf",
+    "https://health.maryland.gov/ohcq/docs/HCQA/HCQA-Grant-Funding-Flow-Chart-A.pdf",
+]
+checked = 2026-12-31
+note = "Runs as the Health Care Quality Accounts Grants Program."
+
+[MA]
+state_name = "Massachusetts"
+has_public_page = true
+program_page_url = "https://www.mass.gov/info-details/massachusetts-civil-monetary-penalties-fund-use-plan"
+sources = ["https://www.mass.gov/info-details/massachusetts-civil-monetary-penalties-fund-use-plan"]
+checked = 2026-12-31
+
+[MI]
+state_name = "Michigan"
+has_public_page = true
+program_page_url = "https://www.michigan.gov/mdhhs/doing-business/providers/cmpgrant"
+sources = ["https://www.michigan.gov/mdhhs/doing-business/providers/cmpgrant"]
+checked = 2026-12-31
+note = "Page refuses our fetcher (HTTP 403), so it was found by search and not read."
+
+[MN]
+state_name = "Minnesota"
+has_public_page = true
+program_page_url = "https://mn.gov/dhs/partners-and-providers/news-initiatives-reports-workgroups/nursing-homes/civil-monetary-penalty.jsp"
+sources = ["https://mn.gov/dhs/partners-and-providers/news-initiatives-reports-workgroups/nursing-homes/civil-monetary-penalty.jsp"]
+checked = 2026-12-31
+note = "Read in full once, then the site sent our fetcher to a bot check on another host. That counts as ok in check-sources but holds no page text."
+
+[MS]
+state_name = "Mississippi"
+has_public_page = true
+program_page_url = "https://msdh.ms.gov/resources/public-health-forms/license-application-forms/health-facility-licenses/cmp-grants"
+sources = ["https://msdh.ms.gov/resources/public-health-forms/license-application-forms/health-facility-licenses/cmp-grants"]
+checked = 2026-12-31
+note = "The Division of Medicaid's own CMP page, which this one links to, is gone (404)."
+
+[MO]
+state_name = "Missouri"
+has_public_page = true
+program_page_url = "https://health.mo.gov/care-providing/long-term-care/applications-use-civil-money-penalty-funds"
+sources = ["https://health.mo.gov/care-providing/long-term-care/applications-use-civil-money-penalty-funds"]
+checked = 2026-12-31
+
+[MT]
+state_name = "Montana"
+has_public_page = true
+program_page_url = "https://dphhs.mt.gov/sltc/cmp/"
+sources = [
+    "https://dphhs.mt.gov/sltc/cmp/",
+    "https://dphhs.mt.gov/SLTC/CMP/Apply",
+    "https://dphhs.mt.gov/SLTC/CMP/FAQ",
+]
+checked = 2026-12-31
+
+[NE]
+state_name = "Nebraska"
+has_public_page = true
+program_page_url = "https://dhhs.ne.gov/Pages/Medicaid-CMP-Grants.aspx"
+sources = [
+    "https://dhhs.ne.gov/Pages/Medicaid-CMP-Grants.aspx",
+    "https://dhhs.ne.gov/Documents/CMPProgramManual.pdf",
+    "https://dhhs.ne.gov/Documents/CMP%20FAQ.pdf",
+]
+checked = 2026-12-31
+
+[NV]
+state_name = "Nevada"
+has_public_page = true
+program_page_url = "https://www.hcqc.nv.gov/regulatory/health-facility-licensing-and-information/medical-facilities/facility-for-skilled-nursing/"
+sources = ["https://www.hcqc.nv.gov/regulatory/health-facility-licensing-and-information/medical-facilities/facility-for-skilled-nursing/"]
+checked = 2026-12-31
+note = "CMP section on the skilled nursing facility page."
+
+[NH]
+state_name = "New Hampshire"
+has_public_page = true
+program_page_url = "https://www.dhhs.nh.gov/doing-business-dhhs/licensing-certification/health-facilities-administration/civil-money-penalty"
+sources = ["https://www.dhhs.nh.gov/doing-business-dhhs/licensing-certification/health-facilities-administration/civil-money-penalty"]
+checked = 2026-12-31
+note = "Page refuses our fetcher (HTTP 403), so it was found by search and not read."
+
+[NJ]
+state_name = "New Jersey"
+has_public_page = true
+program_page_url = "https://www.nj.gov/health/healthfacilities/cmp/"
+sources = ["https://www.nj.gov/health/healthfacilities/cmp/"]
+checked = 2026-12-31
+
+[NM]
+state_name = "New Mexico"
+has_public_page = true
+program_page_url = "https://www.hca.nm.gov/get-help/programs-services-reforms-initiatives/division-health-improvement-dhi-programs-and-services/health-facility-licensing-certification-hflc"
+sources = ["https://www.hca.nm.gov/get-help/programs-services-reforms-initiatives/division-health-improvement-dhi-programs-and-services/health-facility-licensing-certification-hflc"]
+checked = 2026-12-31
+note = "CMP section on the facility licensing page."
+
+[NY]
+state_name = "New York"
+has_public_page = true
+program_page_url = "https://www.health.ny.gov/professionals/nursing_home_administrator/dal/docs/dal_drs_25-03.pdf"
+sources = ["https://www.health.ny.gov/professionals/nursing_home_administrator/dal/docs/dal_drs_25-03.pdf"]
+checked = 2026-12-31
+note = "No program page found: this is the 2025 funding letter. It refuses our fetcher (HTTP 403), so it was found by search and not read."
+
+[NC]
+state_name = "North Carolina"
+has_public_page = true
+program_page_url = "https://info.ncdhhs.gov/dhsr/nhlcs/forms.html"
+sources = [
+    "https://info.ncdhhs.gov/dhsr/nhlcs/forms.html",
+    "https://info.ncdhhs.gov/dhsr/nhlcs/pdf/FY27_DHSR_Civil_Money_Penalty_RFA_EXECUTED.pdf",
+]
+checked = 2026-12-31
+note = "CMP section on the nursing home forms page. The PDF is the FY 2027 request for applications."
+
+[ND]
+state_name = "North Dakota"
+has_public_page = true
+program_page_url = "https://www.hhs.nd.gov/health/health-facilities-unit/skilled-nursing-facilities"
+sources = ["https://www.hhs.nd.gov/health/health-facilities-unit/skilled-nursing-facilities"]
+checked = 2026-12-31
+note = "CMP section on the skilled nursing facilities page."
+
+[OH]
+state_name = "Ohio"
+has_public_page = true
+program_page_url = "https://medicaid.ohio.gov/stakeholders-and-partners/cmprp/cmprp"
+sources = [
+    "https://medicaid.ohio.gov/stakeholders-and-partners/cmprp/cmprp",
+    "https://dam.assets.ohio.gov/image/upload/medicaid.ohio.gov/About%20Us/CMP/CMP.RP_application_process.pdf",
+]
+checked = 2026-12-31
+note = "Program page answers our fetcher with 404, as does every ohio.gov page tried, home pages included, so it was found by search and not read. dam.assets.ohio.gov is the state's file host."
+
+[OK]
+state_name = "Oklahoma"
+has_public_page = true
+program_page_url = "https://oklahoma.gov/health/services/licensing-inspections/civil-money-penalty-fund-program.html"
+sources = ["https://oklahoma.gov/health/services/licensing-inspections/civil-money-penalty-fund-program.html"]
+checked = 2026-12-31
+
+[OR]
+state_name = "Oregon"
+has_public_page = true
+program_page_url = "https://www.oregon.gov/odhs/licensing/nursing-facilities/Pages/news-alerts.aspx"
+sources = [
+    "https://www.oregon.gov/odhs/licensing/nursing-facilities/Pages/news-alerts.aspx",
+    "https://www.oregon.gov/odhs/licensing/nursing-facilities/Documents/cmp-application-process.pdf",
+    "https://www.oregon.gov/odhs/licensing/apd/provideralerts/odhs-26-011-nf-cmp-program-updates-cy-2026.pdf",
+]
+checked = 2026-12-31
+note = "CMP section on the nursing facility news page."
+
+[PA]
+state_name = "Pennsylvania"
+has_public_page = true
+program_page_url = "https://www.pa.gov/agencies/health/facilities/long-term-care-grant"
+sources = [
+    "https://www.pa.gov/agencies/health/facilities/long-term-care-grant",
+    "https://www.pa.gov/content/dam/copapwp-pagov/en/health/documents/topics/documents/facilities-and-licensing/LTC%20Application%20Addendum.pdf",
+]
+checked = 2026-12-31
+
+[RI]
+state_name = "Rhode Island"
+has_public_page = true
+program_page_url = "https://eohhs.ri.gov/reference-center/civil-monetary-penalties"
+sources = ["https://eohhs.ri.gov/reference-center/civil-monetary-penalties"]
+checked = 2026-12-31
+
+[SC]
+state_name = "South Carolina"
+has_public_page = true
+program_page_url = "https://dph.sc.gov/professionals/healthcare-quality/licensed-facilities-professionals/nursing-homes/nursing-home-civil"
+sources = ["https://dph.sc.gov/professionals/healthcare-quality/licensed-facilities-professionals/nursing-homes/nursing-home-civil"]
+checked = 2026-12-31
+
+[SD]
+state_name = "South Dakota"
+has_public_page = true
+program_page_url = "https://doh.sd.gov/healthcare-professionals/health-facility-licensure/facility-types/nursing-facilities/civil-money-penalties-cmps/"
+sources = ["https://doh.sd.gov/healthcare-professionals/health-facility-licensure/facility-types/nursing-facilities/civil-money-penalties-cmps/"]
+checked = 2026-12-31
+
+[TN]
+state_name = "Tennessee"
+has_public_page = true
+program_page_url = "https://www.tn.gov/hfc/division-of-licensure-and-regulation/tennessee-civil-monetary-penalty--cmp--reinvestment-program.html"
+sources = [
+    "https://www.tn.gov/hfc/division-of-licensure-and-regulation/tennessee-civil-monetary-penalty--cmp--reinvestment-program.html",
+    "https://www.tn.gov/hfc/division-of-licensure-and-regulation/tennessee-civil-monetary-penalty--cmp--reinvestment-program/how-to-apply.html",
+    "https://www.tn.gov/content/dam/tn/hfc/documents/HFC-31607-27502_CMP_RFA_Overview.pdf",
+]
+checked = 2026-12-31
+note = "The server refuses some requests (HTTP 403) and answers later."
+
+[TX]
+state_name = "Texas"
+has_public_page = true
+program_page_url = "https://www.hhs.texas.gov/providers/long-term-care-providers/nursing-facilities-nf/civil-money-penalty-funds"
+sources = [
+    "https://www.hhs.texas.gov/providers/long-term-care-providers/nursing-facilities-nf/civil-money-penalty-funds",
+    "https://www.hhs.texas.gov/sites/default/files/documents/doing-business-with-hhs/provider-portal/cmp-supplemental-application.pdf",
+]
+checked = 2026-12-31
+
+[UT]
+state_name = "Utah"
+has_public_page = true
+program_page_url = "https://dlbc.utah.gov/home/office-of-licensing/health-facilities/health-facilities-information/"
+sources = ["https://dlbc.utah.gov/home/office-of-licensing/health-facilities/health-facilities-information/"]
+checked = 2026-12-31
+note = "CMP section on the health facilities page."
+
+[VT]
+state_name = "Vermont"
+has_public_page = true
+program_page_url = "https://dlp.vermont.gov/survey-cert/vt-cmp-programs"
+sources = ["https://dlp.vermont.gov/survey-cert/vt-cmp-programs"]
+checked = 2026-12-31
+
+[VA]
+state_name = "Virginia"
+has_public_page = true
+program_page_url = "https://dmas.virginia.gov/for-providers/benefits-services-for-providers/long-term-care/programs-and-initiatives/civil-money-penalty-reinvestment-program/"
+sources = ["https://dmas.virginia.gov/for-providers/benefits-services-for-providers/long-term-care/programs-and-initiatives/civil-money-penalty-reinvestment-program/"]
+checked = 2026-12-31
+note = "Lists funded projects only. No open grant."
+
+[WA]
+state_name = "Washington"
+has_public_page = true
+program_page_url = "https://www.dshs.wa.gov/civil-money-penalty-funds"
+sources = [
+    "https://www.dshs.wa.gov/civil-money-penalty-funds",
+    "https://www.dshs.wa.gov/media/5070/download?inline",
+]
+checked = 2026-12-31
+note = "The PDF is the state's procedures manual chapter on the program."
+
+[WV]
+state_name = "West Virginia"
+has_public_page = true
+program_page_url = "https://ohflac.wvdhhr.org/NH/cmp.html"
+sources = ["https://ohflac.wvdhhr.org/NH/cmp.html"]
+checked = 2026-12-31
+note = "ohflac.wvdhhr.org is the state licensing office's site, linked from oig.wv.gov."
+
+[WI]
+state_name = "Wisconsin"
+has_public_page = true
+program_page_url = "https://www.dhs.wisconsin.gov/regulations/qai/introduction.htm"
+sources = [
+    "https://www.dhs.wisconsin.gov/regulations/qai/introduction.htm",
+    "https://www.dhs.wisconsin.gov/regulations/qai/application.htm",
+    "https://www.dhs.wisconsin.gov/regulations/qai/participation.htm",
+]
+checked = 2026-12-31
+
+[WY]
+state_name = "Wyoming"
+has_public_page = true
+program_page_url = "https://health.wyo.gov/aging/hls/civil-money-penalty-reinvestment-funds/"
+sources = ["https://health.wyo.gov/aging/hls/civil-money-penalty-reinvestment-funds/"]
+checked = 2026-12-31
+
+[US]
+sources = [
+    "https://www.cms.gov/medicare/health-safety-standards/quality-safety-oversight-general-information/civil-money-penalty-reinvestment-program",
+    "https://www.cms.gov/files/document/qso-25-26-nh.pdf",
+]
+checked = 2026-12-31
+note = "CMS publishes the application handbook only inside a ZIP linked from the first page. The fetcher cannot open ZIP files."

@@ -5,6 +5,7 @@ import threading
 import time
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
+from functools import partial
 from importlib.metadata import PackageNotFoundError, version
 from itertools import chain
 from typing import Any
@@ -169,6 +170,24 @@ def _follow(
         return result
 
 
+def _check_redirect(resp: httpx.Response, url: str) -> None:
+    """Make Location absolute. An address that cannot be requested raises bad_redirect.
+
+    Runs as a response hook: HTTPX parses Location itself before returning the response.
+    """
+    if not (resp.is_redirect and resp.headers.get("location")):
+        return
+    try:
+        target = httpx.URL(urljoin(str(resp.url), resp.headers["location"]))
+        usable = target.scheme in ("http", "https") and target.host
+        target.raw_host.decode("ascii").encode("idna")  # as the socket module does
+    except (httpx.InvalidURL, ValueError):  # IDNA errors are ValueErrors
+        usable = False
+    if not usable or (target.port or 0) > 65535:
+        raise FetchError("bad_redirect", url)
+    resp.headers["location"] = str(target)
+
+
 def _handle(
     resp: httpx.Response,
     url: str,
@@ -180,7 +199,7 @@ def _handle(
     if resp.is_redirect and resp.headers.get("location"):
         if hops >= MAX_REDIRECTS:
             raise FetchError("redirect_loop", url)
-        return urljoin(str(resp.url), resp.headers["location"])
+        return resp.headers["location"]
     error = _status_error(resp.status_code, url)
     if error is None and not resp.is_success:
         error = FetchError("http_4xx", url)  # 3xx without Location
@@ -212,7 +231,10 @@ def download(
     sockets: list[socket.socket] = []
     last: FetchError | None = None
     with httpx.Client(
-        timeout=timeout, headers=headers, follow_redirects=False
+        timeout=timeout,
+        headers=headers,
+        follow_redirects=False,
+        event_hooks={"response": [partial(_check_redirect, url=url)]},
     ) as client:
         for attempt in range(ATTEMPTS):
             if attempt:

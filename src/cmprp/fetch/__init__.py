@@ -65,13 +65,17 @@ def fetch_page(
     url: str,
     *,
     snapshot_dir: Path | None = None,
+    always_render: bool = False,
     renderer: Callable[[str], str | Rendered] | None = render_with_browser,
     backoff: Sequence[float] = http.BACKOFF,
     connect_timeout: float = http.CONNECT_TIMEOUT,
     read_timeout: float = http.READ_TIMEOUT,
     total_timeout: float = http.TOTAL_TIMEOUT,
 ) -> PageResult:
-    """Fetch `url`; raise only FetchError. `renderer` and timings are injectable for tests."""
+    """Fetch `url`; raise only FetchError. `renderer` and timings are injectable for tests.
+
+    With `always_render`, HTML that the browser cannot render is `empty`.
+    """
     dl = http.download(
         url,
         backoff=backoff,
@@ -89,6 +93,8 @@ def fetch_page(
     else:
         html = decode_html(dl.body, dl.charset)
         method, text = "http", html_to_text(html)
+        if always_render:
+            text = ""  # never fall back to the plain page
         if len(text) < MIN_TEXT_CHARS and renderer is not None:
             rendered = _render(renderer, dl.final_url)
             rendered_text = html_to_text(rendered.html) if rendered else ""

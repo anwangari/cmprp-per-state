@@ -7,6 +7,7 @@ KINDS = (
     "timeout",
     "connect",
     "redirect_loop",
+    "bad_redirect",
     "too_large",
     "empty",
     "pdf_parse",
