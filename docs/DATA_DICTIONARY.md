@@ -52,8 +52,8 @@ All rules in one long table, so "every state that requires letters of support" i
 
 | Column | Type | Filled by | Plain-English meaning |
 |---|---|---|---|
-| `requirement_id` | text | pipeline | Hash of `opportunity_id` (or `US`) + `kind` + `requirement`. |
-| `opportunity_id` | text | pipeline | Opportunity the rule belongs to. Empty for federal rules. |
+| `requirement_id` | text | pipeline | Hash of `opportunity_id` (or `state_abb` when empty) + `kind` + `requirement`. |
+| `opportunity_id` | text | pipeline | Opportunity the rule belongs to. Empty for federal rules, and for state rules not tied to one opportunity. |
 | `state_abb` | text | pipeline | State code, or `US` for federal rules. |
 | `scope` | text | pipeline | `federal` or `state`. |
 | `kind` | text | LLM | Type of rule (see vocabularies). |
@@ -96,7 +96,7 @@ All rules in one long table, so "every state that requires letters of support" i
 
 | Column | Type | Filled by | Plain-English meaning |
 |---|---|---|---|
-| `opportunity_id` | text | pipeline | Row the quote supports. |
+| `opportunity_id` | text | pipeline | Opportunity the quote supports. Empty when it supports the state's contact details. |
 | `field` | text | LLM | Which column: `open_date`, `close_date`, `funding_max`, `application_contact`, etc. |
 | `quote` | text | LLM | Verbatim words from the page. |
 | `quote_verified` | boolean | pipeline | Found word for word in the fetched page. |

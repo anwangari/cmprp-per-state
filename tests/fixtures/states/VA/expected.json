@@ -13,7 +13,8 @@
     "evidence": [
       {
         "field": "mailing_address",
-        "quote": "600 East Broad Street, Richmond, Virginia. 23219"
+        "quote": "600 East Broad Street, Richmond, Virginia. 23219",
+        "opportunity_indexes": []
       }
     ],
     "federal_caps": []

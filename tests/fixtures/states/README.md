@@ -22,6 +22,13 @@ and support letters for applicants other than nursing homes. Each PDF is
 stored under its own state. No successful page moved or required browser
 rendering. B03 offline tests cover redirects and JavaScript rendering.
 
+## Which grant a rule or quote belongs to
+
+`opportunity_indexes` lists 0-based positions in that answer's `opportunities`.
+Use `[]` for a rule on every grant or on CMP funds in general, and for agency
+contact quotes. A quote for a grant field lists every grant it supports. When a
+state has one grant, rules on applying for it get `[0]`.
+
 ## Source order and provenance
 
 Read the state root first, then the directories listed in its `meta.json`
