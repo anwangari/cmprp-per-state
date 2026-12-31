@@ -1147,6 +1147,60 @@ def test_quote_verified_length(runner, flags, key):
     assert error["location"] == f"$.pages[0].quote_verified.{key}"
 
 
+def with_urls(p: dict, **urls) -> dict:
+    keys = ("opportunities", "requirements", "evidence")
+    default = {k: ["https://example.org/x"] * len(p["extraction"][k]) for k in keys}
+    return p | {"source_urls": default | urls}
+
+
+@pytest.mark.parametrize("key", ["opportunities", "requirements", "evidence"])
+def test_source_urls_length(runner, key):
+    full = page(opps=[opportunity()], rules=[rule()], quotes=[quote()])
+    error = runner.fails(state(with_urls(full, **{key: []})))
+    assert error["error"] == "source_urls_length"
+    assert error["location"] == f"$.pages[0].source_urls.{key}"
+
+
+def test_each_row_gets_its_own_source_url(runner):
+    full = page(
+        opps=[opportunity("A"), opportunity("B")],
+        rules=[rule("Both.", grants=[0, 1]), rule("Second.", grants=[1])],
+        quotes=[quote(grants=[1])],
+        agency="Example Agency",
+        contact_email="office@example.org",
+    )
+    urls = {
+        "opportunities": ["https://example.org/a", "https://example.org/b"],
+        "requirements": ["https://example.org/r1", "https://example.org/r2"],
+        "evidence": ["https://example.org/e"],
+    }
+    runner.ok(state(with_urls(full, **urls)))
+    grants = {r["title"]: r["source_url"] for r in runner.rows("opportunities")}
+    assert grants == dict(zip("AB", urls["opportunities"], strict=True))
+    rules = [(r["requirement"], r["source_url"]) for r in runner.rows("requirements")]
+    assert sorted(rules) == [
+        ("Both.", "https://example.org/r1"),
+        ("Both.", "https://example.org/r1"),
+        ("Second.", "https://example.org/r2"),
+    ]
+    assert runner.rows("evidence")[0]["source_url"] == "https://example.org/e"
+    # State contacts keep the page's single URL.
+    assert runner.rows("states")[0]["contact_source_url"] == full["source_url"]
+
+
+def test_extracted_from_is_checked_and_ignored(runner):
+    record = state(page(opps=[opportunity()]))
+    runner.ok(record)
+    files = {name: (runner.output / name).read_bytes() for name in FILES}
+    source = {"pages": {"https://example.org/1": "a" * 64}, "setting": "b" * 64}
+    runner.ok(record | {"extracted_from": source})
+    assert {name: (runner.output / name).read_bytes() for name in FILES} == files
+
+    runner.output = runner.output.with_name("other")
+    error = runner.fails(record | {"extracted_from": source | {"setting": "x"}})
+    assert error["location"] == "$.extracted_from.setting"
+
+
 def test_blank_title(runner):
     error = runner.fails(state(page(opps=[opportunity(" \u00a0")])))
     assert error["error"] == "blank_title"

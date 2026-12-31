@@ -12,6 +12,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from .config import LLMConfig
+    from .extract import Outcome
+    from .llm import Budget, LLMClient
     from .registry import Entry
 
 # Library log lines stay off stderr: on failure it must hold one JSON object.
@@ -21,6 +24,7 @@ COMMANDS = (
     "fetch",
     "fetch-all",
     "extract",
+    "predict",
     "build",
     "gate",
     "release",
@@ -150,6 +154,99 @@ def _fetch_all(store_dir: Path, run_date: date, states: list[str]) -> int:
     return 0
 
 
+def _load_model() -> tuple["LLMConfig", "Budget", "LLMClient", str] | None:
+    """What a model call needs, or None after printing the error."""
+    from .config import ConfigError, load_llm_config
+    from .extract import PROMPT_PATH
+    from .llm import Budget, LLMClient
+
+    try:
+        config = load_llm_config()
+        budget = Budget(config.max_cost_usd)
+        client = LLMClient(config, budget)
+        return config, budget, client, PROMPT_PATH.read_text(encoding="utf-8")
+    except ConfigError as exc:
+        _fail("model_config", problems=exc.problems)
+    except OSError:
+        _fail("prompt", problem=f"{PROMPT_PATH}: cannot be read")
+    return None
+
+
+def _report(outcomes: Iterator["Outcome"], states: list[str], budget: "Budget") -> int:
+    """Run the states, print one line each and a summary, also when the run stops."""
+    from .build import BuildError
+    from .extract import summarize
+    from .llm import LLMError
+
+    done, code = [], 0
+    try:
+        for outcome in outcomes:
+            print(json.dumps(asdict(outcome)), flush=True)
+            done.append(outcome)
+    except LLMError as exc:
+        code = _fail(exc.kind, model=exc.extracted_by)
+    except BuildError as exc:
+        code = _fail(exc.kind, file=exc.file, location=exc.location)
+    except OSError as exc:
+        code = _fail("file", problem=type(exc).__name__)
+    print(json.dumps(summarize(states, done, budget.spent)))
+    return code
+
+
+def _extract(store_dir: Path, output: Path, run_date: date, states: list[str]) -> int:
+    from .extract import extract_all, setting_sha256
+    from .fetch_all import Store, StoreError
+    from .locks import HighLockBusy, StateDirError, high_lock
+
+    if (loaded := _load_states(states)) is None:
+        return 1
+    registry, wanted = loaded
+    if states and "US" in wanted:
+        return _fail("not_extracted_here", states=["US"])
+    wanted = [state for state in wanted if state != "US"]
+    if (model := _load_model()) is None:
+        return 1
+    config, budget, client, prompt = model
+    if not (store_dir / "fetch.json").is_file():  # opening would create an empty store
+        return _fail("store", problem="fetch.json is missing")
+    try:
+        with high_lock():
+            run = extract_all(
+                registry,
+                wanted,
+                Store(store_dir),
+                output,
+                run_date,
+                client,
+                prompt,
+                setting_sha256(config, prompt),
+            )
+            return _report(run, wanted, budget)
+    except HighLockBusy:
+        return _fail("busy", EXIT_BUSY)
+    except StateDirError as exc:
+        return _fail("lock", problem=str(exc))
+    except StoreError as exc:
+        return _fail("store", problem=str(exc))
+
+
+def _predict(output: Path, states: list[str]) -> int:
+    from .eval import DEFAULT_FIXTURES, load_fixtures
+    from .extract import predict_all
+
+    known = [folder.name for folder in load_fixtures(DEFAULT_FIXTURES)]
+    wanted = list(dict.fromkeys(state.upper() for state in states)) or known
+    if unknown := [state for state in wanted if state not in known]:
+        return _fail("unknown_state", states=unknown)
+    if (model := _load_model()) is None:
+        return 1
+    _, budget, client, prompt = model
+    run = predict_all(DEFAULT_FIXTURES, wanted, output, client, prompt)
+    code = _report(run, wanted, budget)
+    # Without every answer the eval would score a missing file as a wrong one.
+    return code or int(any(not (output / f"{s}.json").exists() for s in wanted))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="cmprp")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -188,6 +285,14 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--store", type=Path, required=True)
             p.add_argument("--run-date", type=_iso_date, required=True)
             p.add_argument("states", nargs="*", metavar="ST")
+        elif name == "extract":
+            p.add_argument("--store", type=Path, required=True)
+            p.add_argument("--output", type=Path, required=True)
+            p.add_argument("--run-date", type=_iso_date, required=True)
+            p.add_argument("states", nargs="*", metavar="ST")
+        elif name == "predict":
+            p.add_argument("--output", type=Path, required=True)
+            p.add_argument("states", nargs="*", metavar="ST")
         elif name == "check-sources":
             p.add_argument("states", nargs="*", metavar="ST")
     args = parser.parse_args(argv)
@@ -195,6 +300,10 @@ def main(argv: list[str] | None = None) -> int:
         return _fetch(args.url, args.snapshot_dir)
     if args.command == "fetch-all":
         return _fetch_all(args.store, args.run_date, args.states)
+    if args.command == "extract":
+        return _extract(args.store, args.output, args.run_date, args.states)
+    if args.command == "predict":
+        return _predict(args.output, args.states)
     if args.command == "build":
         return _build(args.input, args.output, args.release_date, args.previous)
     if args.command == "eval":
