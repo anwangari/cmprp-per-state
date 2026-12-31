@@ -659,6 +659,62 @@ def test_partly_right_link_earns_nothing(indexes):
         assert tally.earned[field] == 0, field
 
 
+def saved_pages(st: str) -> list[str]:
+    return [p.read_text() for p in (STATES_DIR / st).rglob("text.txt")]
+
+
+def link_score(st: str, pred: dict) -> tuple[float, float]:
+    tally = score_state(saved(st)[0], pred, saved_pages(st))[0]
+    others = {f for f in tally.total if f != "evidence_links"}
+    assert all(tally.earned[f] == tally.total[f] for f in others)
+    return tally.earned["evidence_links"], tally.total["evidence_links"]
+
+
+@pytest.mark.parametrize("st", SELECTED)
+def test_correct_links_score_in_full(st):
+    exp, _ = saved(st)
+    assert link_score(st, exp) == (len(exp["evidence"]),) * 2
+
+
+def test_unquoted_field_on_the_wrong_grant_loses_credit():
+    pred, _ = saved("TN")
+    title = next(e for e in pred["evidence"] if "Air Cleaners" in e["quote"])
+    title["opportunity_indexes"] = [0]
+    count = len(pred["evidence"])
+    assert link_score("TN", pred) == (count - 1, count)
+
+
+def test_extra_quote_on_the_wrong_grant_loses_credit():
+    pred, _ = saved("TN")
+    cap = next(e for e in pred["evidence"] if e["field"] == "funding_max")
+    count = len(pred["evidence"])
+    pred["evidence"].append({**cap, "opportunity_indexes": [0]})
+    assert link_score("TN", pred) == (count, count + 1)
+    # A shorter version of the quote is judged too.
+    pred["evidence"][-1]["quote"] = "A maximum use of $3,000 per facility"
+    assert link_score("TN", pred) == (count, count + 1)
+    pred["evidence"][-1]["opportunity_indexes"] = [1]
+    assert link_score("TN", pred) == (count + 1, count + 1)
+
+
+def test_repeated_quote_uses_each_reference_once():
+    pred, _ = saved("WV")
+    methods = [e for e in pred["evidence"] if e["field"] == "application_method"]
+    assert len(methods) == 3 and len({e["quote"] for e in methods}) == 1
+    count = len(pred["evidence"])
+    methods[2]["opportunity_indexes"] = [0]
+    assert link_score("WV", pred) == (count - 1, count)
+
+
+def test_quote_from_another_passage_is_not_judged():
+    pred, _ = saved("TN")
+    count = len(pred["evidence"])
+    other = "Nursing homes, stakeholders, and other organizations are encouraged"
+    assert any(quote_in_text(other, page) for page in saved_pages("TN"))
+    pred["evidence"].append(quoted("eligible_applicants", other, 0))
+    assert link_score("TN", pred) == (count, count)
+
+
 def test_no_public_page_is_incomplete(tmp_path, capsys):
     d = make_fixtures(tmp_path) / "XX"
     (d / "meta.json").write_text('{"fetch_error":"no_public_page"}')

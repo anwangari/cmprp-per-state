@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 import sys
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from decimal import Decimal
 from pathlib import Path
 
@@ -287,6 +287,31 @@ def _pair_requirements(
     return pairs, sum(map(len, pools.values()))
 
 
+def _score_links(
+    t: _Tally, expected: dict, pred: dict, grants: dict, pages: list[str]
+) -> None:
+    """Check the grants of every predicted quote that overlaps a reference.
+
+    Other quotes are not judged: another passage may support the field as well.
+    """
+    found = defaultdict(list)
+    for e in pred["evidence"]:
+        q = collapse(e["quote"])
+        if q and any(q in page for page in pages):
+            found[e["field"], q].append(_links(e, grants))
+    for (field, q), links in found.items():
+        wanted = [
+            frozenset(e["opportunity_indexes"])
+            for e in expected["evidence"]
+            if e["field"] == field
+            and (quote_in_text(q, e["quote"]) or quote_in_text(e["quote"], q))
+        ]
+        # A quote given several times can use each reference once.
+        right = (Counter(links) & Counter(wanted)).total()
+        for n in range(len(links) if wanted else 0):
+            t.add("evidence_links", n < right, field)
+
+
 def score_state(
     expected: dict, pred: dict, text: str | list[str]
 ) -> tuple[_Tally, int, int]:
@@ -302,6 +327,7 @@ def score_state(
     missing = 0
     rows = []
     grants: dict[int, int] = {}
+    # Order decides between equal titles; the build rejects two in one state.
     for i, eo in enumerate(expected["opportunities"]):
         matches = pred_opps[norm(eo["title"])]
         if not matches:
@@ -347,6 +373,7 @@ def score_state(
         t.add("requirements", False, "requirement-extra")
         t.zero("kind")
     _score_dates(t, expected, pred, grants, pages)
+    _score_links(t, expected, pred, grants, pages)
     t.add("federal_caps", pred["federal_caps"] == expected["federal_caps"], "state")
     return t, extra, missing
 
@@ -519,6 +546,7 @@ def _zero_tally(expected: dict) -> _Tally:
         t.zero("requirements")
         t.zero("kind")
     for e in expected["evidence"]:
+        t.zero("evidence_links")
         if e["field"] in ("open_date", "close_date"):
             t.zero(e["field"])
     return t
