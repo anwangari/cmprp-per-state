@@ -5,7 +5,7 @@ import os
 import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from dataclasses import asdict, dataclass, fields, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import date
 from hashlib import sha256
 from pathlib import Path
@@ -48,27 +48,8 @@ def _digest(data: bytes) -> str:
     return sha256(data).hexdigest()
 
 
-def _read_record(row: dict[str, Any]) -> Record:
-    record = Record(**row)
-    for field in fields(Record):
-        if field.name not in row or not isinstance(row[field.name], field.type):
-            raise ValueError(field.name)
-    if (record.last_ok is None) != (record.sha256 is None):
-        raise ValueError("last_ok")
-    if (
-        record.last_ok
-        and date.fromisoformat(record.last_ok).isoformat() != record.last_ok
-    ):
-        raise ValueError("last_ok")
-    return record
-
-
-def _describes(record: Record, text: bytes) -> bool:
-    """Whether what the record says of the text is true."""
-    if _digest(text) != record.sha256:
-        return False
-    mentions = bool(CMP_TERM.search(text.decode("utf-8")))
-    return record.mentions_cmp == mentions and (mentions or not record.full_text)
+def _checksum(rows: list[dict[str, Any]]) -> str:
+    return _digest(json.dumps(rows, sort_keys=True, separators=(",", ":")).encode())
 
 
 class Store:
@@ -76,7 +57,7 @@ class Store:
     or undoes a change that was cut short.
 
     `fetch.json` is the commit. Until it is saved, a new text waits as `.new` and a
-    text to delete as `.old`.
+    text to delete as `.old`. Its `sha256` covers `sources`, so an edited field is damage.
     """
 
     def __init__(self, root: Path) -> None:
@@ -98,10 +79,11 @@ class Store:
 
     def _load(self) -> None:
         try:
-            for row in json.loads(self._index.read_bytes())["sources"]:
-                record = _read_record(row)
-                if (record.state, record.url) in self.records:
-                    raise ValueError("repeated source")
+            data = json.loads(self._index.read_bytes())
+            if _checksum(data["sources"]) != data["sha256"]:
+                raise ValueError("sha256")
+            for row in data["sources"]:
+                record = Record(**row)
                 self.records[record.state, record.url] = record
         except (ValueError, TypeError, KeyError, RecursionError) as exc:
             raise StoreError("fetch.json is damaged") from exc
@@ -115,7 +97,7 @@ class Store:
                 os.replace(new, path)
             elif old.exists() and not path.exists():
                 os.replace(old, path)
-            if not path.exists() or not _describes(record, path.read_bytes()):
+            if not path.exists() or _digest(path.read_bytes()) != record.sha256:
                 raise StoreError(f"saved text does not match fetch.json: {record.url}")
         if set(self._pages.glob("*/*.txt")) - dated.keys():
             raise StoreError("a saved text has no record in fetch.json")
@@ -126,7 +108,8 @@ class Store:
     def _save_index(self) -> None:
         rows = [asdict(self.records[key]) for key in sorted(self.records)]
         new = self._index.with_suffix(".new")
-        new.write_text(json.dumps({"sources": rows}, indent=1) + "\n", encoding="utf-8")
+        data = {"sha256": _checksum(rows), "sources": rows}
+        new.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
         os.replace(new, self._index)
 
     def save(self, record: Record, text: str | None) -> None:

@@ -1,6 +1,7 @@
 """Turn HTML or PDF bytes into clean text, and list linked PDFs."""
 
 import re
+from collections.abc import Callable
 from io import BytesIO
 from urllib.parse import urldefrag, urljoin, urlparse
 
@@ -105,27 +106,25 @@ def _is_main(tag: Tag) -> bool:
     return tag.name == "main" or "main" in _roles(tag)
 
 
-def _can_take_out(tag: Tag, names: set[str], roles: set[str]) -> bool:
+def _is_kind(tag: Tag, names: set[str], roles: set[str]) -> bool:
     if tag.name in ("html", "body") or _is_main(tag):
         return False
-    if tag.name not in names and not _roles(tag) & roles:
-        return False
-    return tag.find(_is_main) is None  # an unclosed menu can swallow the page
+    return tag.name in names or bool(_roles(tag) & roles)
 
 
 def _is_menu(tag: Tag) -> bool:
     names = MENU_TAGS
     if tag.find_parent(lambda t: t.name == "article" or _is_main(t)):
         names = {"nav"}  # a header in the content holds its title and dates
-    return _can_take_out(tag, names, MENU_ROLES)
+    return _is_kind(tag, names, MENU_ROLES)
 
 
 def _is_footer(tag: Tag) -> bool:
-    return _can_take_out(tag, FOOTER_TAGS, FOOTER_ROLES)
+    return _is_kind(tag, FOOTER_TAGS, FOOTER_ROLES)
 
 
 def _is_side(tag: Tag) -> bool:
-    return _can_take_out(tag, SIDE_TAGS, SIDE_ROLES)
+    return _is_kind(tag, SIDE_TAGS, SIDE_ROLES)
 
 
 def _outermost(tags: list[Tag]) -> list[Tag]:
@@ -137,30 +136,54 @@ def _text_of(tags: list[Tag]) -> str:
     return _join_blocks(BLOCK.join(tag.get_text() for tag in tags))
 
 
+def _take_out(soup: BeautifulSoup) -> tuple[list[Tag], list[Tag]]:
+    """Delete the menus, then remove and return the sidebars and the footers.
+
+    One that holds `main` stays: an unclosed tag can swallow the page.
+    """
+
+    def find(kind: Callable[[Tag], bool]) -> list[Tag]:
+        return [tag for tag in soup.find_all(kind) if tag.find(_is_main) is None]
+
+    for tag in find(_is_menu):
+        tag.decompose()
+    footers = [tag.extract() for tag in _outermost(find(_is_footer))]
+    sides = [tag.extract() for tag in _outermost(find(_is_side))]
+    return sides, footers
+
+
+def _is_wrapped(main: Tag) -> bool:
+    return any(main.find_parent(kind) for kind in (_is_menu, _is_footer, _is_side))
+
+
 def main_text(html: str, min_chars: int) -> tuple[str, bool]:
     """Title, main text, then sidebars, addresses and footers: states put dates and
     contacts there.
 
-    Empty when title and main text are shorter than `min_chars`. The flag is True
+    Empty when title and main text are shorter than `min_chars`, or when `main` is
+    and it sits in a menu, sidebar or footer. The flag is True
     when only a menu, header or footer mentions civil money penalties: the text is
     then the full text.
     """
     soup = _parse(html)
     title = soup.find("title")
     heading = _text_of([title.extract()]) if title else ""
-    for tag in soup.find_all(_is_menu):
-        tag.decompose()
-    footers = [tag.extract() for tag in _outermost(soup.find_all(_is_footer))]
-    sides = [tag.extract() for tag in _outermost(soup.find_all(_is_side))]
+    sides, footers = _take_out(soup)
+    mains = _outermost(soup.find_all(_is_main))
     articles = _outermost(soup.find_all("article"))
     body = _text_of([soup])
-    for tags in (
-        _outermost(soup.find_all(_is_main)),
-        articles if len(articles) == 1 else [],
-    ):
+    for tags in (mains, articles if len(articles) == 1 else []):
         if len(text := _text_of(tags)) >= min_chars:
             body = text
             break
+    if any(_is_wrapped(tag) for tag in mains):
+        body = _text_of(mains)
+        if len(body) < min_chars:
+            return "", False
+        for tag in mains:
+            tag.extract()
+        around = _take_out(soup)
+        sides, footers = sides + around[0], footers + around[1]
     main = "\n\n".join(filter(None, (heading, body)))
     if len(main) < min_chars:
         return "", False

@@ -2,6 +2,7 @@ import json
 import os
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import fields
 from datetime import date
 from hashlib import sha256
 from itertools import pairwise
@@ -392,12 +393,13 @@ def test_stop_inside_a_save(
 
 
 def drop_first_record(text: str) -> str:
-    return json.dumps({"sources": json.loads(text)["sources"][1:]})
+    data = json.loads(text)
+    return json.dumps({**data, "sources": data["sources"][1:]})
 
 
 def repeat_first_record(text: str) -> str:
-    rows = json.loads(text)["sources"]
-    return json.dumps({"sources": [rows[0], *rows]})
+    data = json.loads(text)
+    return json.dumps({**data, "sources": [data["sources"][0], *data["sources"]]})
 
 
 @pytest.mark.parametrize("removed", [1, 2])
@@ -453,12 +455,8 @@ def test_stop_at_every_step_of_pruning(
         lambda text: "",
         lambda text: "[]",
         lambda text: '{"sources": []}',
-        lambda text: text.replace('"attempts": 1', '"attempts": "1"'),
-        lambda text: text.replace('"mentions_cmp"', '"mentions"'),
-        lambda text: text.replace('"last_ok": "2027-01-04"', '"last_ok": null'),
-        lambda text: text.replace('"2027-01-04"', '"2027-02-30"', 1),
-        lambda text: text.replace('"2027-01-04"', '"20270104"', 1),
-        lambda text: text.replace('"mentions_cmp": true', '"mentions_cmp": false', 1),
+        lambda text: json.dumps({"sources": json.loads(text)["sources"]}),
+        lambda text: text.replace('"sha256": "', '"sha256": "0', 1),
         lambda text: drop_first_record(text),
         lambda text: repeat_first_record(text),
     ],
@@ -470,6 +468,36 @@ def test_damaged_index_is_an_error(world: World, damage: Callable[[str], str]) -
     index.write_text(damage(index.read_text("utf-8")), encoding="utf-8")
     with pytest.raises(StoreError):
         world.run()
+    assert world.files() == before
+
+
+CHANGES = {
+    "state": "OH",
+    "url": "https://ky.gov/other",
+    "final_url": None,
+    "result": "http_404",
+    "attempts": 2,
+    "method": "pdf",
+    "last_ok": "2027-01-05",
+    "sha256": None,
+    "changed": False,
+    "mentions_cmp": False,
+    "full_text": True,
+}
+
+
+@pytest.mark.parametrize("name", [field.name for field in fields(Record)])
+def test_any_changed_field_is_an_error(world: World, name: str) -> None:
+    world.run()
+    before = world.files()
+    index = world.root / "fetch.json"
+    data = json.loads(index.read_text("utf-8"))
+    row = next(row for row in data["sources"] if row["url"] == KY)
+    assert row[name] != CHANGES[name]
+    row[name] = CHANGES[name]
+    index.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(StoreError, match=r"fetch\.json is damaged"):
+        Store(world.root)
     assert world.files() == before
 
 
@@ -580,8 +608,38 @@ def test_article_in_a_sidebar_is_not_the_main_text() -> None:
     assert main_text(html, 200) == (text, False)
 
 
-def test_unclosed_sidebar_does_not_swallow_main() -> None:
-    assert main_text(f"<aside>News<main>{CMP}</main>", 200) == (CMP.strip(), False)
+# How the page starts, and what of its "Around" is kept behind the main text.
+WRAPPERS = [
+    ("<aside>", True),
+    ("<address>", True),
+    ("<div role=complementary>", True),
+    ("<footer>", True),
+    ("<div role=contentinfo>", True),
+    ("<nav>", False),
+    ("<header>", False),
+    ("<div role=navigation>", False),
+    ("<div role=banner>", False),
+    ("<div role=search>", False),
+    ("<aside><header>", False),
+]
+
+
+@pytest.mark.parametrize("main", ["main", "div role=main"])
+@pytest.mark.parametrize(("wrapper", "kept"), WRAPPERS)
+def test_only_main_counts_inside_a_wrapper(wrapper: str, kept: bool, main: str) -> None:
+    end = f"</{main.split()[0]}>"
+    html = f"{wrapper}Around<{main}>{CMP}{end}"
+    text = f"{CMP.strip()}\n\nAround" if kept else CMP.strip()
+    assert main_text(html, 200) == (text, False)
+    thin = f"<{main}>Civil money penalty page loading{end}"
+    for html in (
+        f"{wrapper}{WORDS}{thin}",
+        f"{wrapper}{thin}{WORDS}",
+        f"<p>{WORDS}</p>{wrapper}{thin}",
+        f"<title>{WORDS}</title>{wrapper}{thin}",
+        f"{wrapper}{thin}<article>{WORDS}</article>",
+    ):
+        assert main_text(html, 200) == ("", False)
 
 
 def test_penalties_mentioned_only_in_a_dropped_part() -> None:
