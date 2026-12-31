@@ -12,10 +12,10 @@ The weekly run keeps its working data in a second, private GitHub repo. It holds
 | `store/` | `fetch.json` and the last good text of each page (#7) |
 | `extracted/` | The last good extracted JSON of each state, with the `sha256` of every page text it was made from (#10, #11) |
 
-- **Start:** the run copies both folders in. If `store/` is missing or anything is damaged, it stops. Only an explicit first-run option may start without `store/`, and it refuses to run when `store/` exists. A state without extracted JSON is one that has not been extracted yet, not damage.
+- **Start:** the run copies both folders in. If `store/` is missing or anything is damaged, it stops. Only an explicit first-run option may start without `store/`, and it refuses to run when either folder holds data. A state without extracted JSON is one that has not been extracted yet, not damage.
 - **Save:** one commit after the fetch and one after the extraction, even when the quality gate later blocks publishing. Paid model calls are then never repeated because of a blocked release.
 - **Good data stays:** a failed, rejected or empty extraction never replaces a state's last good JSON. The state is marked failed, and the build uses the kept JSON.
-- **Interrupted run:** a state is extracted again whenever its page hashes differ from those in its JSON, not only when a page changed this week. A run that stops between the two commits is therefore completed by the next one.
+- **Interrupted run:** a state whose fetch succeeded is extracted again whenever its page hashes differ from those in its JSON, not only when a page changed this week. A run that stops between the two commits is therefore completed by the next successful one. A state whose fetch failed is not extracted: it keeps its JSON and is marked failed (F6).
 - **Access:** the workflow uses a deploy key with write access to that repo only, stored as a secret in this repo. The operator is the only person with access to the private repo and its history. Anyone else needs the operator's approval.
 - **Last release:** read from this repo's published files, never from the private one. A blocked release therefore never becomes the baseline for IDs and changes.
 
