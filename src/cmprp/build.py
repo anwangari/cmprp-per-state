@@ -1,11 +1,9 @@
 """Build stage: load one JSON file per state and write the five tables."""
 
-import hashlib
 import json
 import math
 import tempfile
-import unicodedata
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Iterator
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -16,6 +14,7 @@ import duckdb
 from jsonschema import Draft202012Validator
 
 from .dates import DATE_FIELDS, grant_dates, read_quote
+from .ids import OldGrant, OldRule, RuleKey, match_grants, match_rules, normalize
 from .schema import create_tables, load_extraction_schema, load_state_file_schema
 
 CONTACTS = ("contact_email", "contact_phone", "mailing_address", "contact_page_url")
@@ -25,6 +24,16 @@ _ORDER = {
     "states": "state_abb",
     "federal_caps": "category",
     "evidence": "ALL",
+}
+_OLD_COLUMNS = {
+    "opportunities": (
+        "state_abb, opportunity_id, title, source_url, "
+        "CAST(first_seen AS DATE), review_status"
+    ),
+    "requirements": (
+        "state_abb, requirement_id, coalesce(opportunity_id, state_abb), "
+        "kind, requirement, evidence_quote"
+    ),
 }
 
 
@@ -46,6 +55,13 @@ class Row(NamedTuple):
     file: str
     location: str
     values: dict[str, Any]
+
+
+class Previous(NamedTuple):
+    """The last release's grants and rules, by state code."""
+
+    grants: dict[str, list[OldGrant]]
+    rules: dict[str, list[OldRule]]
 
 
 # Reading and checking
@@ -176,33 +192,51 @@ def _load_all(input_dir: Path) -> list[dict]:
     return [_load(path, *schemas) for path in paths]
 
 
-# IDs and the attach rule
+# The last release
 
 
-def _normalize(title: str) -> str:
-    return " ".join(unicodedata.normalize("NFKC", title).casefold().split())
+def _read_table(conn: duckdb.DuckDBPyConnection, folder: Path, table: str) -> list:
+    name = f"{table}.parquet"
+    if not (folder / name).is_file():
+        raise BuildError("previous_missing", name, str(folder))
+    columns = _OLD_COLUMNS.get(table, "*")
+    query = f"SELECT {columns} FROM read_parquet(?)"
+    try:
+        return conn.execute(query, [str(folder / name)]).fetchall()
+    except duckdb.Error:
+        raise BuildError("previous_unreadable", name, str(folder)) from None
 
 
-def _hash(*parts: str) -> str:
-    return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()[:16]
+def _load_previous(folder: Path | None) -> Previous:
+    """Read all five tables, so a damaged release never resets an ID."""
+    previous = Previous({}, {})
+    if folder is None:
+        return previous
+    with duckdb.connect(":memory:") as conn:
+        tables = {table: _read_table(conn, folder, table) for table in _ORDER}
+    for table in _OLD_COLUMNS:
+        needed = (0, 1, 2, 4)  # state, ID, title or owner, first_seen or sentence
+        rows = tables[table]
+        blank = any(row[i] is None for row in rows for i in needed)
+        if blank or len({row[1] for row in rows}) != len(rows):
+            raise BuildError("previous_invalid", f"{table}.parquet", str(folder))
+    for state_abb, *grant in tables["opportunities"]:
+        previous.grants.setdefault(state_abb, []).append(OldGrant(*grant))
+    for state_abb, key, owner, kind, text, quote in tables["requirements"]:
+        rule = OldRule(key, RuleKey(owner, kind, text), quote)
+        previous.rules.setdefault(state_abb, []).append(rule)
+    return previous
 
 
-def opportunity_id(state_abb: str, title: str) -> str:
-    """Provisional ID, replaced by #15."""
-    return _hash(state_abb, _normalize(title))
+# The attach rule
 
 
-def requirement_id(owner: str, kind: str, requirement: str) -> str:
-    """Provisional ID, replaced by #15. Owner: opportunity ID, else state code."""
-    return _hash(owner, kind, requirement)
-
-
-def attach(state_abb: str, page: dict, item: dict) -> list[str | None]:
+def attach(page: dict, item: dict, ids: dict[str, str]) -> list[str | None]:
     """IDs of the grants on the same page that an item names, or one null."""
     grants = page["extraction"]["opportunities"]
     # The schema accepts 0.0 as an integer.
     titles = [grants[int(index)]["title"] for index in item["opportunity_indexes"]]
-    return [opportunity_id(state_abb, title) for title in titles] or [None]
+    return [ids[title] for title in titles] or [None]
 
 
 # Rows
@@ -231,15 +265,14 @@ def _opportunity_rows(record: dict, file: str) -> list[Row]:
     rows: list[Row] = []
     seen: set[str] = set()
     for page, _, item, where in _items(record, "opportunities"):
-        if not _normalize(item["title"]):
+        title = normalize(item["title"])
+        if not title:
             raise BuildError("blank_title", file, f"{where}.title")
-        key = opportunity_id(record["state_abb"], item["title"])
-        if key in seen:
+        if title in seen:
             raise BuildError("duplicate_opportunity", file, f"{where}.title")
-        seen.add(key)
+        seen.add(title)
         stated = item["funding_max"] is not None
         values = item | {
-            "opportunity_id": key,
             "state_abb": record["state_abb"],
             "state_name": record["state_name"],
             "funding_source": "state_stated" if stated else None,
@@ -251,7 +284,22 @@ def _opportunity_rows(record: dict, file: str) -> list[Row]:
     return rows
 
 
-def _add_dates(record: dict, opportunities: list[Row], release: date) -> int:
+def _add_ids(
+    state_abb: str, rows: list[Row], old: list[OldGrant], release: date
+) -> dict[str, int]:
+    """Fill the ID columns. Returns how many grants are kept, new and flagged."""
+    grants = {row.values["title"]: row.values["source_url"] for row in rows}
+    found = match_grants(state_abb, grants, old, release)
+    for row in rows:
+        row.values.update(found[row.values["title"]]._asdict())
+    kept = {g.opportunity_id for g in found.values()} & {g.opportunity_id for g in old}
+    flagged = sum(grant.review_status == "flagged" for grant in found.values())
+    return {"kept": len(kept), "new": len(rows) - len(kept), "flagged": flagged}
+
+
+def _add_dates(
+    record: dict, opportunities: list[Row], ids: dict[str, str], release: date
+) -> int:
     """Fill the date columns and status. Returns how many date quotes went unused."""
     readings = {row.values["opportunity_id"]: [] for row in opportunities}
     quotes = []  # the columns each date quote speaks for
@@ -261,7 +309,7 @@ def _add_dates(record: dict, opportunities: list[Row], release: date) -> int:
         verified = _verified(page, "evidence", i)
         reading = read_quote(item["field"], item["quote"]) if verified else None
         columns = set()
-        for owner in filter(None, attach(record["state_abb"], page, item)):
+        for owner in filter(None, attach(page, item, ids)):
             if reading:
                 readings[owner].append(reading)
                 stated = zip(DATE_FIELDS, reading, strict=True)
@@ -281,14 +329,11 @@ def _columns(item: dict) -> dict:
     return {k: v for k, v in item.items() if k != "opportunity_indexes"}
 
 
-def _requirement_rows(record: dict, file: str) -> Iterator[Row]:
+def _requirement_rows(record: dict, file: str, ids: dict[str, str]) -> Iterator[Row]:
     state_abb = record["state_abb"]
     for page, i, item, where in _items(record, "requirements"):
-        for owner in attach(state_abb, page, item):
+        for owner in attach(page, item, ids):
             values = _columns(item) | {
-                "requirement_id": requirement_id(
-                    owner or state_abb, item["kind"], item["requirement"]
-                ),
                 "opportunity_id": owner,
                 "state_abb": state_abb,
                 "scope": "federal" if state_abb == "US" else "state",
@@ -298,9 +343,9 @@ def _requirement_rows(record: dict, file: str) -> Iterator[Row]:
             yield Row("requirements", file, where, values)
 
 
-def _evidence_rows(record: dict, file: str) -> Iterator[Row]:
+def _evidence_rows(record: dict, file: str, ids: dict[str, str]) -> Iterator[Row]:
     for page, i, item, where in _items(record, "evidence"):
-        for owner in attach(record["state_abb"], page, item):
+        for owner in attach(page, item, ids):
             values = _columns(item) | {
                 "opportunity_id": owner,
                 "quote_verified": _verified(page, "evidence", i),
@@ -322,11 +367,21 @@ def _state_row(record: dict, file: str, opportunities: list[Row]) -> Row:
     return Row("states", file, "$", values)
 
 
-def _drop_repeats(rows: Iterator[Row]) -> tuple[list[Row], int]:
-    kept: dict[str, Row] = {}
+def _rules(
+    record: dict, file: str, ids: dict[str, str], old: list[OldRule]
+) -> tuple[list[Row], int]:
+    """One row per rule with its ID, and how many repeats were dropped."""
+    kept: dict[RuleKey, Row] = {}
+    quotes = defaultdict(set)  # with those of repeats, so page order never matters
     total = 0
-    for total, row in enumerate(rows, 1):
-        kept.setdefault(row.values["requirement_id"], row)
+    for total, row in enumerate(_requirement_rows(record, file, ids), 1):
+        values = row.values
+        owner = values["opportunity_id"] or values["state_abb"]
+        key = RuleKey(owner, values["kind"], values["requirement"])
+        kept.setdefault(key, row)
+        quotes[key].add(values["evidence_quote"])
+    for key, requirement_id in match_rules(quotes, old).items():
+        kept[key].values["requirement_id"] = requirement_id
     return list(kept.values()), total - len(kept)
 
 
@@ -341,23 +396,29 @@ def _unattached(rows: list[Row]) -> int:
 def _record_rows(
     record: dict,
     release: date,
+    previous: Previous,
+    grant_ids: dict[str, dict[str, int]],
     unattached: Counter,
     repeated: Counter,
     unused_dates: Counter,
 ) -> list[Row]:
     state_abb = record["state_abb"]
     file = f"{state_abb}.json"
+    old_rules = previous.rules.get(state_abb, [])
     if state_abb == "US":
         rows = [
             Row("federal_caps", file, where, item | {"source_url": page["source_url"]})
             for page, _, item, where in _items(record, "federal_caps")
         ]
-        rules, repeated["US"] = _drop_repeats(_requirement_rows(record, file))
+        rules, repeated["US"] = _rules(record, file, {}, old_rules)
         return rows + rules
     opportunities = _opportunity_rows(record, file)
-    unused_dates[state_abb] = _add_dates(record, opportunities, release)
-    rules, repeated[state_abb] = _drop_repeats(_requirement_rows(record, file))
-    linked = rules + list(_evidence_rows(record, file))
+    old_grants = previous.grants.get(state_abb, [])
+    grant_ids[state_abb] = _add_ids(state_abb, opportunities, old_grants, release)
+    ids = {row.values["title"]: row.values["opportunity_id"] for row in opportunities}
+    unused_dates[state_abb] = _add_dates(record, opportunities, ids, release)
+    rules, repeated[state_abb] = _rules(record, file, ids, old_rules)
+    linked = rules + list(_evidence_rows(record, file, ids))
     unattached[state_abb] = _unattached(linked)
     return [_state_row(record, file, opportunities), *opportunities, *linked]
 
@@ -418,17 +479,24 @@ def _write_all(conn: duckdb.DuckDBPyConnection, output_dir: Path) -> None:
 
 
 def build(
-    input_dir: Path, output_dir: Path, release_date: date
-) -> dict[str, dict[str, int]]:
-    """Build the ten table files and return the counts to report."""
+    input_dir: Path, output_dir: Path, release_date: date, previous_dir: Path | None
+) -> dict[str, dict]:
+    """Build the ten table files and return the counts to report.
+
+    `previous_dir` holds the last release's Parquet files. None: first release.
+    """
+    grant_ids: dict[str, dict[str, int]] = {}
     unattached: Counter[str] = Counter()
     repeated: Counter[str] = Counter()
     unused_dates: Counter[str] = Counter()
     records = _load_all(input_dir)
+    previous = _load_previous(previous_dir)
     rows = [
         row
         for r in records
-        for row in _record_rows(r, release_date, unattached, repeated, unused_dates)
+        for row in _record_rows(
+            r, release_date, previous, grant_ids, unattached, repeated, unused_dates
+        )
     ]
     # One thread keeps the written bytes independent of the machine.
     with duckdb.connect(":memory:", config={"threads": 1}) as conn:
@@ -439,6 +507,7 @@ def build(
     counts = Counter(row.table for row in rows)
     return {
         "rows": {table: counts[table] for table in _ORDER},
+        "grant_ids": {k: v for k, v in grant_ids.items() if any(v.values())},
         "unattached": {k: v for k, v in unattached.items() if v},
         "repeated_requirements": {k: v for k, v in repeated.items() if v},
         "unused_date_quotes": {k: v for k, v in unused_dates.items() if v},

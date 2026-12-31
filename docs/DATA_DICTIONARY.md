@@ -52,7 +52,7 @@ All rules in one long table, so "every state that requires letters of support" i
 
 | Column | Type | Filled by | Plain-English meaning |
 |---|---|---|---|
-| `requirement_id` | text | pipeline | Hash of `opportunity_id` (or `state_abb` when empty) + `kind` + `requirement`. |
+| `requirement_id` | text | pipeline | Stable ID: hash of `opportunity_id` (or `state_abb` when empty) + `kind` + `requirement` when first seen, then reused while the rule's wording or quote stays the same. |
 | `opportunity_id` | text | pipeline | Opportunity the rule belongs to. Empty for federal rules, and for state rules not tied to one opportunity. |
 | `state_abb` | text | pipeline | State code, or `US` for federal rules. |
 | `scope` | text | pipeline | `federal` or `state`. |

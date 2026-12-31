@@ -40,10 +40,24 @@ def test_stub_not_implemented(name: str) -> None:
 def test_build_needs_a_valid_release_date(tmp_path: Path, value: str | None) -> None:
     output = tmp_path / "out"
     args = ["build", "--input", str(tmp_path), "--output", str(output)]
+    args += ["--first-release"]
     if value is not None:
         args += ["--release-date", value]
     result = run(*args)
     assert result.returncode == 2
     assert "--release-date" in result.stderr
+    assert result.stdout == ""
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("last", [[], ["--first-release", "--previous", "last"]])
+def test_build_needs_exactly_one_of_previous_and_first_release(
+    tmp_path: Path, last: list[str]
+) -> None:
+    output = tmp_path / "out"
+    args = ["build", "--input", str(tmp_path), "--output", str(output)]
+    result = run(*args, "--release-date", "2026-04-01", *last)
+    assert result.returncode == 2
+    assert "--previous" in result.stderr and "--first-release" in result.stderr
     assert result.stdout == ""
     assert not output.exists()
