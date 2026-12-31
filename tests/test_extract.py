@@ -316,6 +316,21 @@ def test_program_page_takes_over_once_it_loads(world: World) -> None:
     assert world.file() == good | {"fetch_status": "failed"}
 
 
+@pytest.mark.parametrize("found", [NONE, answer(TITLE)])
+def test_program_page_never_wipes_the_rules_of_a_stand_in(
+    world: World, found: dict
+) -> None:
+    with_stand_in(world)
+    world.run(NONE)
+    good = world.file()
+    assert good["pages"][0]["extraction"]["requirements"]
+    world.fetched("KY", KY, MAIN_TEXT)
+    empty = found | {"requirements": []}
+    _, lines, _, _ = world.run(empty)
+    assert (lines["KY"]["result"], lines["KY"]["reason"]) == ("kept", "no_rule")
+    assert world.file() == good | {"fetch_status": "failed"}
+
+
 def test_failed_stand_in_keeps_the_last_good_file(world: World) -> None:
     with_stand_in(world)
     world.run(GOOD)

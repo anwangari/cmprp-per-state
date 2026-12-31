@@ -140,8 +140,13 @@ def _contact_day(page: dict, state: str, store: Store) -> str | None:
     return store.records[(state, url)].last_ok if url else None
 
 
-def _grant_count(record: dict) -> int:
-    return sum(len(page["extraction"]["opportunities"]) for page in record["pages"])
+def _lost(good: dict | None, answer: dict) -> str | None:
+    """What the last good file has and the new answer has none of."""
+    for key, reason in (("opportunities", "no_grant"), ("requirements", "no_rule")):
+        had = good and any(page["extraction"][key] for page in good["pages"])
+        if had and not answer[key]:
+            return reason
+    return None
 
 
 def _good_pages(entry: Entry, store: Store) -> tuple[list[Page], dict[str, str]]:
@@ -206,8 +211,8 @@ def _extract_state(
         return keep(f"model:{exc.kind}", sent=_was_sent(exc, budget, spent))
     if checked.all_rejected:
         return keep("all_grants_rejected", **report)
-    if good and _grant_count(good) and not checked.extraction["opportunities"]:
-        return keep("no_grant", **report)
+    if reason := _lost(good, checked.extraction):
+        return keep(reason, **report)
     page = _page_entry(main_url, checked, report["extracted_by"])
     record = _registry_fields(entry) | checked_today
     record |= {"pages": [page], "extracted_from": source}
