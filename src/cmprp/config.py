@@ -111,6 +111,8 @@ def _base_url(value: Any) -> str | None:
         return "must be a URL"
     if url.userinfo or "?" in value or "#" in value:
         return "must have no user, password, query or fragment"
+    if url.port is not None and not 0 < url.port < 65536:
+        return "must have a port from 1 to 65535"  # port 0 would connect to 80
     if url.scheme == "https" or (url.scheme == "http" and _is_loopback(url.host)):
         return None
     return "must be https"

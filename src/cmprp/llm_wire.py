@@ -6,9 +6,9 @@ import logging
 import math
 import random
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from email.utils import parsedate_to_datetime
 from typing import Any
 
@@ -33,8 +33,8 @@ UNSENT_KEYWORDS = {"$schema", "$id", "minimum", "minLength"}
 class Reply:
     kind: str | None  # None: the provider answered
     status: int | None = None
-    headers: httpx.Headers | None = None
-    body: Any = None
+    headers: httpx.Headers | None = field(default=None, repr=False)
+    body: Any = field(default=None, repr=False)
     free: bool = False  # cannot have been billed
 
 
@@ -119,9 +119,15 @@ def send(
     url = f"{model.provider.base_url.rstrip('/')}/chat/completions"
     _calling.on = True
     try:
-        response = http.post(
-            url, content=content, headers=headers, timeout=model.timeout_seconds
-        )
+        with http.stream(
+            "POST",
+            url,
+            content=content,
+            headers=headers,
+            timeout=model.timeout_seconds,
+        ) as response:
+            status = response.status_code
+            broken, body = _read_body(response)
     except httpx.ConnectTimeout:
         return Reply("timeout", free=True)
     except httpx.ConnectError:
@@ -130,15 +136,27 @@ def send(
         return Reply("timeout")
     except httpx.HTTPError:
         return Reply("connection")
+    except Exception:  # noqa: BLE001  e.g. httpx parsing a malformed redirect
+        return Reply("bad_request")
     finally:
         _calling.on = False
-    status = response.status_code
-    try:
-        body = json.loads(response.content)
-    except (ValueError, RecursionError):
-        body = None
+    kind = _http_kind(status, body)
+    if kind is None and broken:
+        return Reply(broken)
     free = status in (401, 402, 403, 404, 429)
-    return Reply(_http_kind(status, body), status, response.headers, body, free)
+    return Reply(kind, status, response.headers, body, free)
+
+
+def _read_body(response: httpx.Response) -> tuple[str | None, Any]:
+    """Return (failure kind, None) or (None, JSON). Undecodable JSON is None."""
+    try:
+        return None, json.loads(response.read())
+    except httpx.TimeoutException:
+        return "timeout", None
+    except (httpx.DecodingError, ValueError, RecursionError):
+        return None, None
+    except httpx.HTTPError:
+        return "connection", None
 
 
 def retry_wait(headers: httpx.Headers | None, attempt: int) -> float | None:
@@ -190,9 +208,19 @@ def _unique_keys(pairs: list[tuple[str, Any]]) -> dict:
     return dict(pairs)
 
 
-def _finite(text: str) -> float:
-    if not math.isfinite(value := float(text)):  # NaN, Infinity, 1e999
-        raise ValueError("not a JSON number")
+def _reject_constant(name: str) -> None:
+    raise ValueError("not a JSON number")
+
+
+def _parse_float(text: str) -> float:
+    """Reject what the build stage rejects: infinite, or non-zero below one cent."""
+    value = float(text)
+    try:
+        exact = Decimal(text).copy_abs()  # abs() would round
+    except InvalidOperation:  # exponent beyond what Decimal can hold
+        exact = None
+    if exact is None or math.isinf(value) or 0 < exact < Decimal("0.01"):
+        raise ValueError("number out of range")
     return value
 
 
@@ -211,8 +239,8 @@ def read_answer(body: Any) -> tuple[str | None, Any]:
         answer = json.loads(
             message.get("content"),
             object_pairs_hook=_unique_keys,
-            parse_constant=_finite,
-            parse_float=_finite,
+            parse_constant=_reject_constant,
+            parse_float=_parse_float,
         )
         # A lone surrogate parses but cannot be stored.
         json.dumps(answer, ensure_ascii=False).encode()

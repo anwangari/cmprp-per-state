@@ -7,7 +7,7 @@ import re
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
@@ -80,7 +80,7 @@ class Budget:
 
 @dataclass(frozen=True)
 class LLMResult:
-    answer: dict
+    answer: dict = field(repr=False)
     extracted_by: str
     check_failures: list[str]
     fallback_error: LLMError | None
@@ -231,14 +231,27 @@ class LLMClient:
         for attempt in range(1, ATTEMPTS + 1):
             if not self._budget.reserve(reserved):
                 raise failed("budget_exceeded")
-            reply = llm_wire.send(http, model, headers, content)
-            usage = llm_wire.read_usage(reply.body) if reply.kind is None else None
-            if usage:
-                cost = llm_wire.cost(model, *usage)
-            else:
-                cost = Decimal(0) if reply.free else reserved
-            self._budget.settle(reserved, cost)
+            cost = reserved  # stands if anything below raises
+            try:
+                reply = llm_wire.send(http, model, headers, content)
+                usage = llm_wire.read_usage(reply.body) if reply.kind is None else None
+                if usage:
+                    cost = llm_wire.cost(model, *usage)
+                elif reply.free:
+                    cost = Decimal(0)
+            finally:
+                self._budget.settle(reserved, cost)
             prompt, cached, output = usage or (0, 0, 0)
+            if cost > reserved:
+                log.warning(
+                    "usage above the reservation: role=%s model=%s "
+                    "input=%d cached=%d output=%d",
+                    role,
+                    model.extracted_by,
+                    prompt,
+                    cached,
+                    output,
+                )
             tally.cost += cost
             tally.input += prompt
             tally.cached += cached

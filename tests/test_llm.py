@@ -393,7 +393,74 @@ def test_exception_in_check_is_not_caught(h, raised):
     assert h.models == [MODEL_A]
 
 
+def with_number(text: str) -> Reply:
+    return answered(GOOD_TEXT.replace(": 1,", f": {text},", 1))
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["0.009", "-0.009", "1e-400", "-1e-400", "0.00999999999999999999999999999999999"]
+    + [f"1e-{'9' * 30}", f"1e{'9' * 30}", "-1e999"],
+)
+def test_number_the_build_would_reject_is_invalid(h, text):
+    assert h.fail(with_number(text), edits=(NO_FALLBACK,)).kind == "invalid_json"
+
+
+@pytest.mark.parametrize("text", ["0", "0.00", "0.01", "5000.50"])
+def test_zero_and_one_cent_are_valid(h, text):
+    answer = h.run(with_number(text)).answer
+    assert answer == json.loads(GOOD_TEXT.replace(": 1,", f": {text},", 1))
+
+
 # Transport errors
+
+
+BROKEN_GZIP = {"Content-Encoding": "gzip"}
+
+
+@pytest.mark.parametrize(
+    ("status", "kind", "fatal", "tries", "charges"),
+    [
+        (401, "auth", True, 1, 0),
+        (402, "quota", True, 1, 0),
+        (400, "bad_request", False, 1, 1),
+        (503, "server_error", False, 3, 3),
+        (200, "bad_response", False, 1, 1),
+    ],
+)
+def test_undecodable_body_keeps_the_status(h, status, kind, fatal, tries, charges):
+    reply = Reply(b"not gzip", status, BROKEN_GZIP)
+    error = h.fail(*[reply] * 3, edits=(NO_FALLBACK,))
+    assert (error.kind, error.status, error.fatal) == (kind, status, fatal)
+    assert len(h.provider.requests) == tries
+    assert h.budget.spent == charges * reservation(h.provider.requests[0].raw)
+
+
+def test_cut_body_keeps_an_error_status(h):
+    error = h.fail(Reply({"a": "b" * 50}, 401, action="cut"))
+    assert (error.kind, error.status) == ("auth", 401)
+
+
+def test_unexpected_error_while_sending_is_not_retried(h):
+    """httpx parses the redirect target even when it does not follow it."""
+    reply = Reply(status=307, headers={"Location": "https://xn--abc.test"})
+    error = h.fail(*[reply] * 3)
+    assert (error.kind, error.fatal) == ("bad_request", False)
+    assert error.__cause__ is None and error.__context__ is None
+    assert h.models == [MODEL_A]
+    assert h.budget.spent == reservation(h.provider.requests[0].raw)
+    assert h.budget._reserved == 0
+
+
+def test_reservation_is_settled_whatever_is_raised(h, monkeypatch):
+    def stop(*args: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(llm_wire, "send", stop)
+    with pytest.raises(KeyboardInterrupt):
+        h.run()
+    assert h.budget._reserved == 0
+    assert h.budget.spent > 0
 
 
 def error_body(**error: str) -> dict:
@@ -619,6 +686,21 @@ def test_impossible_usage_is_charged_in_full(h, usage):
     assert (result.input_tokens, result.output_tokens) == (0, 0)
 
 
+def test_usage_above_the_reservation_is_recorded_and_stops_the_next_call(h, caplog):
+    usage = {"prompt_tokens": 1000, "completion_tokens": 100, "total_tokens": 5000}
+    h.budget = Budget(Decimal("0.03"))
+    result = h.run(answered(GOOD, usage=usage))
+    assert result.answer == GOOD
+    assert result.cost_usd == h.budget.spent == Decimal("0.042")
+    (warning,) = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert warning.getMessage() == (
+        f"usage above the reservation: role=extract model={FIRST} "
+        "input=1000 cached=0 output=4000"
+    )
+    assert h.fail(answered(GOOD)).kind == "budget_exceeded"
+    assert h.provider.requests == []
+
+
 def test_unusable_answer_is_paid_for(h):
     h.fail(answered(""), edits=(NO_FALLBACK,))
     assert h.budget.spent == FIRST_COST
@@ -655,10 +737,10 @@ def test_failed_connection_is_free(h):
 
 
 def test_connect_timeout_is_free(h, monkeypatch):
-    def post(*args: object, **kwargs: object) -> None:
+    def stream(*args: object, **kwargs: object) -> None:
         raise httpx.ConnectTimeout("no route")
 
-    monkeypatch.setattr(httpx.Client, "post", post)
+    monkeypatch.setattr(httpx.Client, "stream", stream)
     assert h.fail().kind == "timeout"
     assert h.budget.spent == 0
 
@@ -825,6 +907,9 @@ LEAKS = {
     "drop": Reply(action="drop"),
     "cut": Reply({"a": MARK * 9}, action="cut"),
     "hang": Reply(action="hang"),
+    "bad_redirect": Reply(
+        status=307, headers={"Location": f"https://xn--abc.test/{MARK}"}
+    ),
     "redirect": Reply(status=307, headers={"Location": f"http://127.0.0.1/{MARK}"}),
     "quota": marked(429, code="insufficient_quota"),
     "context": marked(400, code="context_length_exceeded"),
@@ -893,6 +978,14 @@ def test_failures_before_a_reply_leak_nothing(leaky, caplog, cause):
 def test_key_is_hidden_in_repr(leaky):
     client = leaky.client()
     assert MARK not in repr(client) + repr(vars(client)) + repr(leaky.budget)
+
+
+def test_content_is_hidden_in_result_and_reply_repr(leaky):
+    result = leaky.run(answered(MARKED_GOOD))
+    assert MARK in json.dumps(result.answer)
+    assert MARK not in repr(result)
+    reply = llm_wire.Reply(None, 200, httpx.Headers({"X-Echo": MARK}), {"a": MARK})
+    assert MARK not in repr(reply)
 
 
 def test_schema_error_log_names_path_and_keyword(leaky, caplog):
