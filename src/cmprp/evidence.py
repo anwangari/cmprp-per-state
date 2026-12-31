@@ -357,7 +357,7 @@ def _check_amounts(
 # Contacts and names
 
 
-def _loss(quote: str, value: str | None, offices: Offices) -> str | None:
+def contact_loss(quote: str, value: str | None, offices: Offices) -> str | None:
     """Why a contact quote that is on a page cannot be kept with this value."""
     # The value is checked elsewhere: "5 Elm Dr. Exampleville" is no doctor.
     lines = [one_line(reading) for reading in readings(quote)]
@@ -389,7 +389,7 @@ def _contacts_on(
     }
     for item in quotes:
         text, value = find_quote(item["quote"], page.text), values[item["field"]]
-        loss = _loss(text, value, offices) if text else "quote_not_found"
+        loss = contact_loss(text, value, offices) if text else "quote_not_found"
         if loss:
             drops.append(loss)
         else:
@@ -455,12 +455,19 @@ def _check_grant_names(grant: dict, offices: Offices, drops: list[str]) -> None:
 _LIKE = {"email": "contact_email", "mail": "mailing_address"}
 
 
+def fits_method(method: str | None, value: str, offices: Offices) -> bool:
+    """Does the contact have the form its application method asks for?"""
+    if method in _LIKE:
+        return offices.has_form(_LIKE[method], value)
+    return method == "online" and is_web_address(value)
+
+
 def _find_application_contact(grant: dict, page: Page, offices: Offices) -> str | None:
     """The grant's contact as this page writes it, when it fits the method."""
     value, method = grant[CONTACT], grant["application_method"]
     if method in _LIKE:
         return _find_value(_LIKE[method], value, page, offices)
-    is_portal = method == "online" and is_web_address(value)
+    is_portal = fits_method(method, value, offices)
     return value if is_portal and whole(value).search(one_line(page.text)) else None
 
 
@@ -485,7 +492,7 @@ def _check_application_contacts(
             value = grants[index][CONTACT] and _find_application_contact(
                 grants[index], by_url[url], offices
             )
-            if loss := _loss(item["quote"], value, offices):
+            if loss := contact_loss(item["quote"], value, offices):
                 drops.append(loss)
             else:
                 found[index] = value

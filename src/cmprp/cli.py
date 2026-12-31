@@ -95,6 +95,30 @@ def _build(
     return 0
 
 
+def _gate(args: argparse.Namespace) -> int:
+    """0: passed. 1: blocked. 2: could not run."""
+    from .gate import GateError, judge, load
+
+    try:
+        result = judge(
+            load(
+                args.release,
+                args.input,
+                args.store,
+                args.eval,
+                args.run_date,
+                args.previous,
+                args.previous_input,
+            )
+        )
+    except GateError as exc:
+        return _fail(exc.kind, 2, file=exc.file)
+    except Exception as exc:  # noqa: BLE001 - a traceback could repeat a value
+        return _fail("crashed", 2, problem=type(exc).__name__)
+    print(json.dumps(result))
+    return 0 if result["passed"] else 1
+
+
 def _fail(error: str, code: int = 1, **details: Any) -> int:
     print(json.dumps({"error": error, **details}), file=sys.stderr)
     return code
@@ -282,6 +306,13 @@ def main(argv: list[str] | None = None) -> int:
                 action="store_true",
                 help="there is no last release: every ID is new",
             )
+        elif name == "gate":
+            for option in ("--release", "--input", "--store"):
+                p.add_argument(option, type=Path, required=True, metavar="DIR")
+            p.add_argument("--eval", type=Path, required=True, metavar="REPORT")
+            p.add_argument("--run-date", type=_iso_date, required=True)
+            for option in ("--previous", "--previous-input"):
+                p.add_argument(option, type=Path, metavar="DIR")
         elif name == "fetch-all":
             p.add_argument("--store", type=Path, required=True)
             p.add_argument("--run-date", type=_iso_date, required=True)
@@ -307,6 +338,10 @@ def main(argv: list[str] | None = None) -> int:
         return _predict(args.output, args.states)
     if args.command == "build":
         return _build(args.input, args.output, args.release_date, args.previous)
+    if args.command == "gate":
+        if (args.previous is None) != (args.previous_input is None):
+            parser.error("--previous and --previous-input come together")
+        return _gate(args)
     if args.command == "eval":
         from .eval import DEFAULT_FIXTURES, run_eval
 

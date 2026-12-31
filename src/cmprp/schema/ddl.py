@@ -1,6 +1,7 @@
 """Generate DuckDB tables from the numbered sections of the data dictionary."""
 
 import re
+from typing import NamedTuple
 
 _TYPES = {
     "text": "VARCHAR",
@@ -10,7 +11,7 @@ _TYPES = {
     "integer": "INTEGER",
     "boolean": "BOOLEAN",
 }
-_KEYS = {
+KEYS = {
     "opportunities": "opportunity_id",
     "requirements": "requirement_id",
     "states": "state_abb",
@@ -32,6 +33,11 @@ _VOCAB = {
     "requirements": ("scope", "kind"),
     "states": ("fetch_status",),
 }
+
+
+class Column(NamedTuple):
+    kind: str  # DuckDB type
+    values: list[str] | None  # the fixed list, if it has one
 
 
 def _columns(body: str) -> dict[str, tuple[str, str]]:
@@ -92,7 +98,7 @@ def _check(name: str, kind: str, values: list[str] | None) -> str:
 
 
 def _table(table, columns, listed):
-    key = _KEYS[table]
+    key = KEYS[table]
     if not columns or (key and key not in columns):
         raise ValueError(f"Missing columns or primary key: {table}")
     vocab = _vocabulary(table, columns, listed)
@@ -104,8 +110,8 @@ def _table(table, columns, listed):
     return f"CREATE TABLE IF NOT EXISTS {table} (\n" + ",\n".join(definitions) + "\n);"
 
 
-def generate_ddl(dictionary: str) -> str:
-    """Render the current dictionary in source order, before executing any SQL."""
+def _parse(dictionary: str) -> tuple[dict, dict[str, list[str]]]:
+    """The columns of each table, and the listed vocabularies."""
     tables = {}
     listed = {}
     for section in re.split(r"^## ", dictionary, flags=re.MULTILINE):
@@ -120,6 +126,24 @@ def generate_ddl(dictionary: str) -> str:
                 if name in listed:
                     raise ValueError(f"Duplicate vocabulary: {name}")
                 listed[name] = _values(text)
-    if tables.keys() != _KEYS.keys():
+    if tables.keys() != KEYS.keys():
         raise ValueError("Dictionary tables do not match the primary key mapping")
+    return tables, listed
+
+
+def read_columns(dictionary: str) -> dict[str, dict[str, Column]]:
+    """Every column of every table, in source order."""
+    tables, listed = _parse(dictionary)
+    result = {}
+    for table, columns in tables.items():
+        vocab = _vocabulary(table, columns, listed)
+        result[table] = {
+            name: Column(kind, vocab.get(name)) for name, (kind, _) in columns.items()
+        }
+    return result
+
+
+def generate_ddl(dictionary: str) -> str:
+    """Render the current dictionary in source order, before executing any SQL."""
+    tables, listed = _parse(dictionary)
     return "\n\n".join(_table(name, cols, listed) for name, cols in tables.items())

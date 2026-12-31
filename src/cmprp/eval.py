@@ -406,7 +406,8 @@ def _reject_constant(value: str) -> None:
     raise ValueError(value)
 
 
-def _load_json(path: Path):
+def load_json(path: Path):
+    """Parsed JSON. NaN and Infinity raise ValueError."""
     return json.loads(path.read_text(encoding="utf-8"), parse_constant=_reject_constant)
 
 
@@ -420,7 +421,7 @@ def _pages(d: Path) -> list[str]:
     pages = []
     linked = sorted((d / "sources").glob("*/"))
     for source in [d, *linked]:
-        meta = _load_json(source / "meta.json")
+        meta = load_json(source / "meta.json")
         if not isinstance(meta, dict) or meta.get("fetch_error"):
             return []
         if (
@@ -479,7 +480,7 @@ def evaluate(predictions: Path, fixtures: Path) -> tuple[dict, dict[str, list[st
     for d in load_fixtures(fixtures):
         reasons = []
         try:
-            doc = _load_json(d / "expected.json")
+            doc = load_json(d / "expected.json")
             if isinstance(doc, dict) and doc.get("approved") is False:
                 reasons.append("unapproved")
             pages = _pages(d)
@@ -506,7 +507,7 @@ def evaluate(predictions: Path, fixtures: Path) -> tuple[dict, dict[str, list[st
             t = _zero_tally(doc["expected"])
         else:
             try:
-                pred = _load_json(pfile)
+                pred = load_json(pfile)
             except (ValueError, OSError):
                 pred = None
             if validator.is_valid(pred):
