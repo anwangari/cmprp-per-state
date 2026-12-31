@@ -134,6 +134,26 @@ def test_renderer_not_called_for_long_pages(srv, snap):
     assert r.method == "http" and calls == []
 
 
+def test_always_render_uses_the_browser_for_a_long_page(srv, snap):
+    rendered = (FIXTURES / "shell_rendered.html").read_text()
+    r = get(srv, "/basic", snap, always_render=True, renderer=fake_renderer(rendered))
+    assert r.method == "browser"
+    assert "Rendered Page" in r.text and "Basic Page" not in r.text
+
+
+def test_always_render_never_falls_back_to_the_plain_page(srv, snap):
+    def boom(url: str) -> str:
+        raise RuntimeError("no browser")
+
+    for renderer in (boom, fake_renderer("<p>Short</p>"), None):
+        e = err(srv, "/basic", snap, always_render=True, renderer=renderer)
+        assert e.kind == "empty"
+
+
+def test_always_render_reads_a_pdf_as_usual(srv, snap):
+    assert get(srv, "/sample.pdf", snap, always_render=True).method == "pdf"
+
+
 def test_still_thin_after_render_is_empty(srv, snap):
     srv.file("/thin", "thin.html", HTML)
     e = err(srv, "/thin", snap, renderer=fake_renderer("<p>Still short</p>"))

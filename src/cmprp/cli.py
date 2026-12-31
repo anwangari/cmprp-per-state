@@ -6,12 +6,28 @@ import logging
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import asdict
+from datetime import date, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .registry import Entry
 
 # Library log lines stay off stderr: on failure it must hold one JSON object.
 logging.getLogger("cmprp").addHandler(logging.NullHandler())
 
-COMMANDS = ("fetch", "extract", "build", "gate", "release", "eval", "check-sources")
+COMMANDS = (
+    "fetch",
+    "fetch-all",
+    "extract",
+    "build",
+    "gate",
+    "release",
+    "eval",
+    "check-sources",
+)
+EXIT_BUSY = 75  # as memrun: nothing ran, retry later
 
 
 @contextmanager
@@ -28,6 +44,7 @@ def quiet_pypdf() -> Iterator[None]:
 
 def _fetch(url: str, snapshot_dir: Path | None) -> int:
     from .fetch import FetchError, fetch_page
+    from .registry import public_final_url
 
     try:
         with quiet_pypdf():
@@ -39,7 +56,7 @@ def _fetch(url: str, snapshot_dir: Path | None) -> int:
         json.dumps(
             {
                 "url": page.url,
-                "final_url": page.final_url,
+                "final_url": public_final_url(page.url, page.final_url),
                 "content_type": page.content_type,
                 "method": page.method,
                 "sha256": page.sha256,
@@ -65,29 +82,67 @@ def _build(input_dir: Path, output_dir: Path) -> int:
     return 0
 
 
-def _check_sources(states: list[str]) -> int:
+def _fail(error: str, code: int = 1, **details: Any) -> int:
+    print(json.dumps({"error": error, **details}), file=sys.stderr)
+    return code
+
+
+def _load_states(states: list[str]) -> tuple[dict[str, "Entry"], list[str]] | None:
+    """The registry and the wanted states, or None after printing the error."""
     from .config import ConfigError
-    from .registry import check_sources, load_registry
+    from .registry import load_registry
 
     try:
         registry = load_registry()
     except ConfigError as exc:
-        print(
-            json.dumps({"error": "registry", "problems": exc.problems}), file=sys.stderr
-        )
-        return 1
-    wanted = [state.upper() for state in states] or list(registry)
+        _fail("registry", problems=exc.problems)
+        return None
+    wanted = list(dict.fromkeys(state.upper() for state in states)) or list(registry)
     if unknown := [state for state in wanted if state not in registry]:
-        print(
-            json.dumps({"error": "unknown_state", "states": unknown}), file=sys.stderr
-        )
+        _fail("unknown_state", states=unknown)
+        return None
+    return registry, wanted
+
+
+def _check_sources(states: list[str]) -> int:
+    from .registry import check_sources
+
+    if (loaded := _load_states(states)) is None:
         return 1
+    registry, wanted = loaded
     failed = False
     with quiet_pypdf():
-        for row in check_sources(registry[state] for state in dict.fromkeys(wanted)):
+        for row in check_sources(registry[state] for state in wanted):
             print(json.dumps(row), flush=True)
             failed |= row["result"] != "ok"
     return int(failed)
+
+
+def _fetch_all(store_dir: Path, run_date: date, states: list[str]) -> int:
+    from .fetch_all import Store, StoreError, fetch_all, summarize
+    from .locks import HighLockBusy, StateDirError, high_lock
+
+    if (loaded := _load_states(states)) is None:
+        return 1
+    registry, wanted = loaded
+    records = []
+    try:
+        with high_lock(), quiet_pypdf():
+            for record in fetch_all(registry, wanted, Store(store_dir), run_date):
+                print(json.dumps(asdict(record)), flush=True)
+                records.append(record)
+    except HighLockBusy:
+        return _fail("busy", EXIT_BUSY)
+    except StateDirError as exc:
+        return _fail("lock", problem=str(exc))
+    except StoreError as exc:
+        return _fail("store", problem=str(exc))
+    print(json.dumps(summarize(registry, wanted, records)))
+    return 0
+
+
+def _iso_date(value: str) -> date:
+    return datetime.strptime(value, "%Y-%m-%d").date()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -101,11 +156,17 @@ def main(argv: list[str] | None = None) -> int:
         elif name == "build":
             p.add_argument("--input", type=Path, required=True)
             p.add_argument("--output", type=Path, required=True)
+        elif name == "fetch-all":
+            p.add_argument("--store", type=Path, required=True)
+            p.add_argument("--run-date", type=_iso_date, required=True)
+            p.add_argument("states", nargs="*", metavar="ST")
         elif name == "check-sources":
             p.add_argument("states", nargs="*", metavar="ST")
     args = parser.parse_args(argv)
     if args.command == "fetch":
         return _fetch(args.url, args.snapshot_dir)
+    if args.command == "fetch-all":
+        return _fetch_all(args.store, args.run_date, args.states)
     if args.command == "build":
         return _build(args.input, args.output)
     if args.command == "check-sources":
