@@ -164,7 +164,7 @@ def _score_values(t: _Tally, rows: list[tuple], quotes: dict, references: dict) 
                 t.unverified.append(field)
 
 
-def _match_slots(candidates: list[list[int]]) -> set[int]:
+def _match_slots(candidates: list[list]) -> set:
     assigned = {}
 
     def assign(index: int, seen: set[int]) -> bool:
@@ -287,28 +287,48 @@ def _pair_requirements(
     return pairs, sum(map(len, pools.values()))
 
 
+def _same_passage(a: str, b: str, pages: list[str]) -> bool:
+    """True if two quotes share at least half of the shorter one, in one place."""
+
+    def starts(quote: str, page: str) -> list[int]:
+        # The lookahead also finds occurrences that overlap each other.
+        return [m.start() for m in re.finditer(f"(?={re.escape(quote)})", page)]
+
+    return any(
+        2 * (min(i + len(a), j + len(b)) - max(i, j)) >= min(len(a), len(b))
+        for page in pages
+        for i in starts(a, page)
+        for j in starts(b, page)
+    )
+
+
 def _score_links(
     t: _Tally, expected: dict, pred: dict, grants: dict, pages: list[str]
 ) -> None:
-    """Check the grants of every predicted quote that overlaps a reference.
+    """Check the grants of every predicted quote from a reference's passage.
 
     Other quotes are not judged: another passage may support the field as well.
     """
-    found = defaultdict(list)
+    references = defaultdict(list)
+    for e in expected["evidence"]:
+        links = frozenset(e["opportunity_indexes"])
+        references[e["field"]].append((links, collapse(e["quote"])))
+    candidates = defaultdict(list)
     for e in pred["evidence"]:
-        q = collapse(e["quote"])
-        if q and any(q in page for page in pages):
-            found[e["field"], q].append(_links(e, grants))
-    for (field, q), links in found.items():
-        wanted = [
-            frozenset(e["opportunity_indexes"])
-            for e in expected["evidence"]
-            if e["field"] == field
-            and (quote_in_text(q, e["quote"]) or quote_in_text(e["quote"], q))
-        ]
-        # A quote given several times can use each reference once.
-        right = (Counter(links) & Counter(wanted)).total()
-        for n in range(len(links) if wanted else 0):
+        q, refs = collapse(e["quote"]), references[e["field"]]
+        near = [i for i, (_, ref) in enumerate(refs) if _same_passage(q, ref, pages)]
+        if q and near:
+            # A reference counts once per quote, or once in all if it is repeated.
+            texts = Counter(ref for _, ref in refs)
+            slots = [
+                (i, None if texts[refs[i][1]] > 1 else q)
+                for i in near
+                if refs[i][0] == _links(e, grants)
+            ]
+            candidates[e["field"]].append(slots)
+    for field, judged in candidates.items():
+        right = len(_match_slots(judged))
+        for n in range(len(judged)):
             t.add("evidence_links", n < right, field)
 
 

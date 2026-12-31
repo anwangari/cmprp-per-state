@@ -4,6 +4,7 @@ import json
 import re
 from html import unescape
 from io import BytesIO
+from itertools import combinations
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -13,7 +14,7 @@ from pypdf import PdfReader, PdfWriter
 from pypdf.generic import NameObject, StreamObject
 
 from cmprp.cli import main
-from cmprp.eval import quote_in_text, score_state
+from cmprp.eval import _same_passage, quote_in_text, score_state
 from cmprp.fetch.text import decode_html, html_to_text, pdf_to_text
 from cmprp.schema import load_extraction_schema
 
@@ -713,6 +714,86 @@ def test_quote_from_another_passage_is_not_judged():
     assert any(quote_in_text(other, page) for page in saved_pages("TN"))
     pred["evidence"].append(quoted("eligible_applicants", other, 0))
     assert link_score("TN", pred) == (count, count)
+
+
+@pytest.mark.parametrize(
+    ("field", "quote"),
+    [
+        (
+            "funding_max",
+            "$3,000 per facility including shipping costs may be requested. Please see",
+        ),
+        (
+            "title",
+            "Fans and Portable Air Cleaners Application Through the In-Person",
+        ),
+    ],
+)
+def test_partly_overlapping_quote_is_judged(field, quote):
+    pred, _ = saved("TN")
+    count = len(pred["evidence"])
+    pred["evidence"].append(quoted(field, quote, 0))
+    assert link_score("TN", pred) == (count, count + 1)
+    pred["evidence"][-1]["opportunity_indexes"] = [1]
+    assert link_score("TN", pred) == (count + 1, count + 1)
+
+
+def test_neighbouring_quote_is_not_judged():
+    pred, _ = saved("TN")
+    count = len(pred["evidence"])
+    quote = "may be requested. Please see application for allowable and prohibited uses"
+    pred["evidence"].append(quoted("funding_max", quote, 0))
+    assert link_score("TN", pred) == (count, count)
+
+
+@pytest.mark.parametrize(
+    ("page", "a", "b", "same"),
+    [
+        ("abcdefgh", "abcd", "cdef", True),  # exactly half
+        ("abcdefgh", "abcd", "defg", False),
+        ("abcdefgh", "abcdefgh", "gh", True),
+        ("ab cd ab ef", "ab", "ab ef", True),  # second occurrence
+        ("ab cd", "ab", "cd", False),
+        ("aaab", "aa", "aab", True),  # occurrences overlap each other
+    ],
+)
+def test_same_passage(page, a, b, same):
+    assert _same_passage(a, b, ["other", page]) is same
+    assert _same_passage(b, a, ["other", page]) is same
+
+
+def shifted(quote: str, pages: list[str]) -> set[str]:
+    """The quote, and versions that lose a word at one end and gain some."""
+    found = {quote}
+    for page in pages:
+        before, hit, after = page.partition(quote)
+        if hit:
+            words, left, right = quote.split(), before.split()[-3:], after.split()[:3]
+            for cut in (0, 1):
+                found.add(" ".join(words[cut:] + right))
+                found.add(" ".join(left + words[: len(words) - cut]))
+    return {
+        q
+        for q in found
+        if any(q in page for page in pages) and _same_passage(q, quote, pages)
+    }
+
+
+@pytest.mark.parametrize("st", SELECTED)
+def test_every_wrong_link_loses_credit(st):
+    exp, _ = saved(st)
+    pages = [" ".join(page.split()) for page in saved_pages(st)]
+    count = range(len(exp["opportunities"]))
+    options = [list(c) for n in range(len(count) + 1) for c in combinations(count, n)]
+    for i, item in enumerate(exp["evidence"]):
+        for quote in shifted(" ".join(item["quote"].split()), pages):
+            for links in options:
+                pred = copy.deepcopy(exp)
+                pred["evidence"][i] |= {"quote": quote, "opportunity_indexes": links}
+                tally = score_state(exp, pred, pages)[0]
+                right = links == item["opportunity_indexes"]
+                lost = tally.total["evidence_links"] - tally.earned["evidence_links"]
+                assert lost == (0 if right else 1), (item["field"], quote, links)
 
 
 def test_no_public_page_is_incomplete(tmp_path, capsys):
