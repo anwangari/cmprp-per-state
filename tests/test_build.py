@@ -1188,6 +1188,15 @@ def test_each_row_gets_its_own_source_url(runner):
     assert runner.rows("states")[0]["contact_source_url"] == full["source_url"]
 
 
+def test_contacts_get_their_own_source_url(runner):
+    full = page(contact_email="cmp@example.gov")
+    url = "https://example.gov/contacts"
+    error = runner.fails(state(with_urls(full, state=[url])))
+    assert error["location"] == "$.pages[0].source_urls.state"
+    runner.ok(state(with_urls(full, state=url)))
+    assert runner.rows("states")[0]["contact_source_url"] == url
+
+
 def test_extracted_from_is_checked_and_ignored(runner):
     record = state(page(opps=[opportunity()]))
     runner.ok(record)
