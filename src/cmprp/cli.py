@@ -44,6 +44,7 @@ def quiet_pypdf() -> Iterator[None]:
 
 def _fetch(url: str, snapshot_dir: Path | None) -> int:
     from .fetch import FetchError, fetch_page
+    from .registry import public_final_url
 
     try:
         with quiet_pypdf():
@@ -55,7 +56,7 @@ def _fetch(url: str, snapshot_dir: Path | None) -> int:
         json.dumps(
             {
                 "url": page.url,
-                "final_url": page.final_url,
+                "final_url": public_final_url(page.url, page.final_url),
                 "content_type": page.content_type,
                 "method": page.method,
                 "sha256": page.sha256,

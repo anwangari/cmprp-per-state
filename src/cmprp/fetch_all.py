@@ -55,12 +55,29 @@ def _read_record(row: dict[str, Any]) -> Record:
             raise ValueError(field.name)
     if (record.last_ok is None) != (record.sha256 is None):
         raise ValueError("last_ok")
+    if (
+        record.last_ok
+        and date.fromisoformat(record.last_ok).isoformat() != record.last_ok
+    ):
+        raise ValueError("last_ok")
     return record
+
+
+def _describes(record: Record, text: bytes) -> bool:
+    """Whether what the record says of the text is true."""
+    if _digest(text) != record.sha256:
+        return False
+    mentions = bool(CMP_TERM.search(text.decode("utf-8")))
+    return record.mentions_cmp == mentions and (mentions or not record.full_text)
 
 
 class Store:
     """`fetch.json` and `pages/`. Open it before reading the files: that finishes
-    a save that was cut short."""
+    or undoes a change that was cut short.
+
+    `fetch.json` is the commit. Until it is saved, a new text waits as `.new` and a
+    text to delete as `.old`.
+    """
 
     def __init__(self, root: Path) -> None:
         self._index, self._pages = root / "fetch.json", root / "pages"
@@ -69,6 +86,8 @@ class Store:
             self._pages.mkdir(parents=True, exist_ok=True)
             if self._index.exists():
                 self._load()
+            elif any(self._pages.glob("*/*")):
+                raise StoreError("fetch.json is missing but there are saved pages")
             self._recover()
             self._save_index()
         except OSError as exc:
@@ -81,25 +100,28 @@ class Store:
         try:
             for row in json.loads(self._index.read_bytes())["sources"]:
                 record = _read_record(row)
+                if (record.state, record.url) in self.records:
+                    raise ValueError("repeated source")
                 self.records[record.state, record.url] = record
         except (ValueError, TypeError, KeyError, RecursionError) as exc:
             raise StoreError("fetch.json is damaged") from exc
 
     def _recover(self) -> None:
-        """Finish a text whose record was saved, drop one whose record was not."""
-        if not self.records and any(self._pages.glob("*/*.txt")):
-            raise StoreError("fetch.json has no records but there are saved pages")
-        for key, record in self.records.items():
-            if record.sha256 is None:
-                continue
-            path = self.path(*key)
-            new = path.with_suffix(".new")
+        """Finish or undo a cut-short change, then check every text and record."""
+        dated = {self.path(*key): r for key, r in self.records.items() if r.last_ok}
+        for path, record in dated.items():
+            new, old = path.with_suffix(".new"), path.with_suffix(".old")
             if new.exists() and _digest(new.read_bytes()) == record.sha256:
                 os.replace(new, path)
-            if not path.exists() or _digest(path.read_bytes()) != record.sha256:
-                raise StoreError(f"saved text does not match fetch.json: {key[1]}")
-        for new in self._pages.glob("*/*.new"):
-            new.unlink()
+            elif old.exists() and not path.exists():
+                os.replace(old, path)
+            if not path.exists() or not _describes(record, path.read_bytes()):
+                raise StoreError(f"saved text does not match fetch.json: {record.url}")
+        if set(self._pages.glob("*/*.txt")) - dated.keys():
+            raise StoreError("a saved text has no record in fetch.json")
+        for pattern in ("*/*.new", "*/*.old"):
+            for path in self._pages.glob(pattern):
+                path.unlink()
 
     def _save_index(self) -> None:
         rows = [asdict(self.records[key]) for key in sorted(self.records)]
@@ -124,18 +146,23 @@ class Store:
 
     def prune(self, entries: Iterable[Entry]) -> None:
         """Forget the sources these states no longer list."""
-        listed = {entry.state_abb: set(entry.sources) for entry in entries}
-        self.records = {
-            (state, url): record
-            for (state, url), record in self.records.items()
-            if state not in listed or url in listed[state]
-        }
+        listed = {entry.state_abb: entry.sources for entry in entries}
+        gone = [
+            self.records[state, url]
+            for state, url in self.records
+            if state in listed and url not in listed[state]
+        ]
+        if not gone:
+            return
+        paths = [self.path(r.state, r.url) for r in gone if r.last_ok]
         try:
+            for path in paths:
+                os.replace(path, path.with_suffix(".old"))
+            for record in gone:
+                del self.records[record.state, record.url]
             self._save_index()
-            for state, urls in listed.items():
-                keep = {self.path(state, url) for url in urls}
-                for path in set((self._pages / state).glob("*.txt")) - keep:
-                    path.unlink()
+            for path in paths:
+                path.with_suffix(".old").unlink()
         except OSError as exc:
             raise StoreError(f"cannot write the store: {type(exc).__name__}") from exc
 

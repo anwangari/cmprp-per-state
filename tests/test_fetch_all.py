@@ -257,6 +257,25 @@ def test_page_that_only_ever_had_the_link_stays_good(world: World) -> None:
     assert world.run(day=WEEK2)[KY].result == "ok"
 
 
+def test_thin_page_with_a_long_sidebar_keeps_the_good_text(world: World) -> None:
+    world.run()
+    before = world.files()
+    world.answers[KY] = (
+        f"<main>Civil money penalty page loading<aside>{WORDS}</aside></main>"
+    )
+    assert world.run(day=WEEK2)[KY].result == "empty"
+    assert world.files() == before
+
+
+def test_mention_that_moves_to_a_sidebar_is_not_lost(world: World) -> None:
+    world.run()
+    world.answers[KY] = f"<main>{WORDS}</main><aside>Civil money penalties</aside>"
+    record = world.run(day=WEEK2)[KY]
+    assert (record.result, record.full_text) == ("ok", False)
+    world.answers[KY] = f"<main>{WORDS}</main><nav>Civil money penalties</nav>"
+    assert world.run(day=WEEK2)[KY].result == "content_lost"
+
+
 def test_page_that_never_mentioned_penalties_may_change(world: World) -> None:
     world.answers[KY] = f"<main>{WORDS}</main>"
     world.run()
@@ -372,6 +391,61 @@ def test_stop_inside_a_save(
     assert not list((world.root / "pages").rglob("*.new"))
 
 
+def drop_first_record(text: str) -> str:
+    return json.dumps({"sources": json.loads(text)["sources"][1:]})
+
+
+def repeat_first_record(text: str) -> str:
+    rows = json.loads(text)["sources"]
+    return json.dumps({"sources": [rows[0], *rows]})
+
+
+@pytest.mark.parametrize("removed", [1, 2])
+def test_stop_at_every_step_of_pruning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, removed: int
+) -> None:
+    """The last case removes every record in the store."""
+    old, new = {("KY", KY), ("KY", KY_PDF)}, {("KY", KY)} if removed == 1 else set()
+    entries = [entry("KY", *(url for _, url in new))]
+    outcomes = []
+    for stop_at in range(1, 20):
+        world = World(tmp_path / str(stop_at))
+        world.run("KY")
+        store, steps = Store(world.root), 0
+
+        def step(real: Callable[..., Any], at: int = stop_at) -> Callable[..., Any]:
+            def call(*args: Any, **kwargs: Any) -> Any:
+                nonlocal steps
+                steps += 1
+                if steps == at:
+                    raise KeyboardInterrupt
+                return real(*args, **kwargs)
+
+            return call
+
+        with monkeypatch.context() as patch:
+            patch.setattr(os, "replace", step(os.replace))
+            patch.setattr(Path, "write_text", step(Path.write_text))
+            patch.setattr(Path, "unlink", step(Path.unlink))
+            try:
+                store.prune(entries)
+                stopped = False
+            except KeyboardInterrupt:
+                stopped = True
+        reopened = Store(world.root)
+        assert set(reopened.records) in (old, new)
+        saved = {path for path in world.root.glob("pages/*/*")}
+        assert saved == {reopened.path(*key) for key in reopened.records}
+        outcomes.append(set(reopened.records))
+        reopened.prune(entries)
+        assert set(Store(world.root).records) == new
+        if not stopped:
+            break
+    # Set aside, write and move the index, delete; then one run without a stop.
+    assert len(outcomes) == 2 * removed + 3
+    assert outcomes == [old] * (removed + 2) + [new] * (removed + 1)
+
+
 @pytest.mark.parametrize(
     "damage",
     [
@@ -381,9 +455,12 @@ def test_stop_inside_a_save(
         lambda text: '{"sources": []}',
         lambda text: text.replace('"attempts": 1', '"attempts": "1"'),
         lambda text: text.replace('"mentions_cmp"', '"mentions"'),
-        lambda text: text.replace("2027-01-04", "2027-01-04", 1).replace(
-            '"last_ok": "2027-01-04"', '"last_ok": null'
-        ),
+        lambda text: text.replace('"last_ok": "2027-01-04"', '"last_ok": null'),
+        lambda text: text.replace('"2027-01-04"', '"2027-02-30"', 1),
+        lambda text: text.replace('"2027-01-04"', '"20270104"', 1),
+        lambda text: text.replace('"mentions_cmp": true', '"mentions_cmp": false', 1),
+        lambda text: drop_first_record(text),
+        lambda text: repeat_first_record(text),
     ],
 )
 def test_damaged_index_is_an_error(world: World, damage: Callable[[str], str]) -> None:
@@ -469,8 +546,42 @@ def test_header_inside_the_content_is_kept(tag: str) -> None:
     assert main_text(html, 200) == (f"Opens May 1\n\n{CMP.strip()}", False)
 
 
-def test_footer_does_not_make_a_thin_page_good() -> None:
-    assert main_text(f"<p>Sorry</p><footer>{WORDS}</footer>", 200) == ("", False)
+@pytest.mark.parametrize(
+    "tag", ["footer", "aside", "address", "div role=complementary"]
+)
+@pytest.mark.parametrize("main", ["main", "article", "div"])
+def test_extras_do_not_make_a_thin_page_good(tag: str, main: str) -> None:
+    extra = f"<{tag}>{WORDS}</{tag.split()[0]}>"
+    thin = "Civil money penalty page loading"
+    assert main_text(f"<{main}>{thin}{extra}</{main}>", 200) == ("", False)
+    assert main_text(f"<{main}>{thin}</{main}>{extra}", 200) == ("", False)
+
+
+def test_menu_mention_does_not_make_a_thin_page_good() -> None:
+    html = f"<nav>Civil money penalties {WORDS}</nav><main>Loading</main>"
+    assert main_text(html, 200) == ("", False)
+
+
+def test_sidebar_inside_main_moves_to_the_end() -> None:
+    html = f"<main><aside>Call us</aside>{CMP}</main><footer>Foot</footer>"
+    assert main_text(html, 200) == (f"{CMP.strip()}\n\nCall us\n\nFoot", False)
+
+
+@pytest.mark.parametrize("tag", ["aside", "address", "div role=complementary"])
+def test_penalties_mentioned_in_a_sidebar_are_kept_content(tag: str) -> None:
+    side = f"<{tag}>Civil money penalties</{tag.split()[0]}>"
+    text = f"{WORDS.strip()}\n\nCivil money penalties"
+    assert main_text(f"<main>{WORDS}</main>{side}", 200) == (text, False)
+
+
+def test_article_in_a_sidebar_is_not_the_main_text() -> None:
+    html = f"<div>{CMP}</div><aside><article>News. {WORDS}</article></aside>"
+    text = f"{CMP.strip()}\n\nNews. {WORDS.strip()}"
+    assert main_text(html, 200) == (text, False)
+
+
+def test_unclosed_sidebar_does_not_swallow_main() -> None:
+    assert main_text(f"<aside>News<main>{CMP}</main>", 200) == (CMP.strip(), False)
 
 
 def test_penalties_mentioned_only_in_a_dropped_part() -> None:
@@ -645,6 +756,18 @@ def test_command_is_busy_when_the_lock_is_held(
     code, rows, err = run()
     assert (code, rows, json.loads(err)) == (75, [], {"error": "busy"})
     assert world.calls == []
+
+
+def test_fetch_command_hides_a_private_query(
+    server: FixtureServer, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    server.routes["/old"] = Route(status=302, headers={"Location": "/new?token=abc"})
+    server.file("/new?token=abc", "basic.html", "text/html")
+    assert cli.main(["fetch", server.url("/old"), "--snapshot-dir", str(tmp_path)]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["final_url"] == server.url("/new")
+    meta = json.loads((Path(out["snapshot_path"]) / "meta.json").read_text("utf-8"))
+    assert meta["final_url"] == server.url("/new?token=abc")
 
 
 def test_command_rejects_a_bad_date(run: Run) -> None:

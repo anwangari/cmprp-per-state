@@ -162,6 +162,14 @@ def load_registry(path: Path = DEFAULT_REGISTRY_PATH) -> dict[str, Entry]:
     }
 
 
+def public_final_url(url: str, final_url: str) -> str:
+    """The final URL without a query we did not ask for: it can hold our IP or a token."""
+    final = httpx.URL(final_url)
+    if final.query != httpx.URL(url).query:
+        final = final.copy_with(query=None)
+    return str(final)
+
+
 class HostPacer:
     """Keeps a delay between requests to one host."""
 
@@ -190,13 +198,10 @@ def fetch_source(
     pacer.wait(host)
     try:
         page = fetch(url, always_render=True) if entry.browser else fetch(url)
-        final = httpx.URL(page.final_url)
-        hosts.add(final.host)
+        hosts.add(httpx.URL(page.final_url).host)
     finally:
         pacer.done(*hosts)
-    if final.host != host:  # a bot wall puts our IP in the query
-        final = final.copy_with(query=None)
-    return page, str(final)
+    return page, public_final_url(url, page.final_url)
 
 
 def check_sources(

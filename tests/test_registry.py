@@ -255,20 +255,24 @@ def test_mentions_cmp(text: str, expected: bool) -> None:
     ]
 
 
-def test_final_url_drops_the_query_on_another_host() -> None:
-    finals = {
-        "https://a.gov/1": "https://a.gov/2?id=3",
-        "https://a.gov/4": "https://wall.example/?ip=1.2.3.4",
-    }
-    rows = check_sources(
-        [entry("KY", *finals)],
-        fetch=lambda u: page(u, final_url=finals[u]),
-        sleep=lambda seconds: None,
-    )
-    assert [row["final_url"] for row in rows] == [
-        "https://a.gov/2?id=3",
-        "https://wall.example/",
-    ]
+@pytest.mark.parametrize(
+    ("asked", "final", "shown"),
+    [
+        ("https://a.gov/1", "https://a.gov/2?token=3", "https://a.gov/2"),
+        ("https://a.gov/1?id=3", "https://a.gov/2?id=3", "https://a.gov/2?id=3"),
+        ("https://a.gov/1?id=3", "https://a.gov/1?id=3&s=4", "https://a.gov/1"),
+        (
+            "https://a.gov/1",
+            "https://wall.example/?ip=192.0.2.1",
+            "https://wall.example/",
+        ),
+    ],
+)
+def test_final_url_keeps_only_the_query_we_asked_for(
+    asked: str, final: str, shown: str
+) -> None:
+    rows = check_sources([entry("KY", asked)], fetch=lambda u: page(u, final_url=final))
+    assert [row["final_url"] for row in rows] == [shown]
 
 
 def test_browser_state_is_rendered() -> None:

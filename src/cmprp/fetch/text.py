@@ -105,7 +105,7 @@ def _is_main(tag: Tag) -> bool:
     return tag.name == "main" or "main" in _roles(tag)
 
 
-def _can_drop(tag: Tag, names: set[str], roles: set[str]) -> bool:
+def _can_take_out(tag: Tag, names: set[str], roles: set[str]) -> bool:
     if tag.name in ("html", "body") or _is_main(tag):
         return False
     if tag.name not in names and not _roles(tag) & roles:
@@ -117,15 +117,15 @@ def _is_menu(tag: Tag) -> bool:
     names = MENU_TAGS
     if tag.find_parent(lambda t: t.name == "article" or _is_main(t)):
         names = {"nav"}  # a header in the content holds its title and dates
-    return _can_drop(tag, names, MENU_ROLES)
+    return _can_take_out(tag, names, MENU_ROLES)
 
 
 def _is_footer(tag: Tag) -> bool:
-    return _can_drop(tag, FOOTER_TAGS, FOOTER_ROLES)
+    return _can_take_out(tag, FOOTER_TAGS, FOOTER_ROLES)
 
 
 def _is_side(tag: Tag) -> bool:
-    return tag.name in SIDE_TAGS or bool(_roles(tag) & SIDE_ROLES)
+    return _can_take_out(tag, SIDE_TAGS, SIDE_ROLES)
 
 
 def _outermost(tags: list[Tag]) -> list[Tag]:
@@ -142,15 +142,16 @@ def main_text(html: str, min_chars: int) -> tuple[str, bool]:
     contacts there.
 
     Empty when title and main text are shorter than `min_chars`. The flag is True
-    when only a menu or footer mentions civil money penalties: the text is then
-    the full text.
+    when only a menu, header or footer mentions civil money penalties: the text is
+    then the full text.
     """
     soup = _parse(html)
     title = soup.find("title")
     heading = _text_of([title.extract()]) if title else ""
     for tag in soup.find_all(_is_menu):
         tag.decompose()
-    extras = [tag.extract() for tag in _outermost(soup.find_all(_is_footer))]
+    footers = [tag.extract() for tag in _outermost(soup.find_all(_is_footer))]
+    sides = [tag.extract() for tag in _outermost(soup.find_all(_is_side))]
     articles = _outermost(soup.find_all("article"))
     body = _text_of([soup])
     for tags in (
@@ -159,17 +160,15 @@ def main_text(html: str, min_chars: int) -> tuple[str, bool]:
     ):
         if len(text := _text_of(tags)) >= min_chars:
             body = text
-            for tag in tags:
-                tag.extract()
-            extras = _outermost(soup.find_all(_is_side)) + extras
             break
     main = "\n\n".join(filter(None, (heading, body)))
+    if len(main) < min_chars:
+        return "", False
+    main = "\n\n".join(filter(None, (main, _text_of(sides))))
     full = html_to_text(html)
     if CMP_TERM.search(full) and not CMP_TERM.search(main):
         return full, True
-    if len(main) < min_chars:
-        return "", False
-    return "\n\n".join(filter(None, (main, _text_of(extras)))), False
+    return "\n\n".join(filter(None, (main, _text_of(footers)))), False
 
 
 def linked_pdfs(html: str, base_url: str) -> list[str]:
