@@ -261,7 +261,8 @@ def summarize(
         if entry.has_public_page is False:
             status["no_public_page"].append(state)
         elif entry.program_page_url:
-            page = by_source[state, entry.program_page_url]
+            loaded = {url for url in entry.sources if by_source[state, url].last_ok}
+            page = by_source[state, entry.main_page(loaded)]
             status["ok" if page.result == "ok" else "failed"].append(state)
     return {
         "results": dict(Counter(record.result for record in by_source.values())),

@@ -2,8 +2,8 @@ import json
 import os
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import fields
-from datetime import date
+from dataclasses import fields, replace
+from datetime import date, timedelta
 from hashlib import sha256
 from itertools import pairwise
 from pathlib import Path
@@ -393,6 +393,22 @@ def test_summary(world: World) -> None:
             {"state": "US", "url": CMS},
         ],
     }
+
+
+def test_stand_in_decides_until_the_program_page_loads(world: World) -> None:
+    def status(day: date) -> str:
+        records = world.run(day=day)
+        found = summarize(world.registry, world.registry, records.values())
+        return next(key for key, v in found["fetch_status"].items() if "KY" in v)
+
+    world.registry["KY"] = replace(entry("KY", KY, KY_PDF), stand_in=KY_PDF)
+    page = world.answers[KY]
+    world.answers[KY] = "http_404"
+    assert status(WEEK1) == "ok"
+    world.answers[KY] = page
+    assert status(WEEK2) == "ok"
+    world.answers[KY] = "http_404"
+    assert status(WEEK2 + timedelta(days=7)) == "failed"
 
 
 def test_waits_between_pages_on_one_host(world: World) -> None:

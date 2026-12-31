@@ -1,4 +1,5 @@
 # Official pages to fetch: 50 states, DC and CMS (US). Program page first.
+# stand_in: the source to rely on while the program page has never loaded.
 # Funded-project lists, news and state copies of federal documents are left out.
 # Loaded and checked by src/cmprp/registry.py. Check live with: cmprp check-sources
 
@@ -144,6 +145,7 @@ sources = [
     "https://hhs.iowa.gov/medicaid/provider-services/programs-grants/cmpqii",
     "https://www.legis.iowa.gov/docs/iac/chapter/441.166.pdf",
 ]
+stand_in = "https://www.legis.iowa.gov/docs/iac/chapter/441.166.pdf"
 checked = 2026-12-31
 note = "Program page refuses our fetcher (HTTP 403), so it was found by search and not read. The second source is the state's rule chapter for these grants."
 
@@ -317,6 +319,7 @@ sources = [
     "https://medicaid.ohio.gov/stakeholders-and-partners/cmprp/cmprp",
     "https://dam.assets.ohio.gov/image/upload/medicaid.ohio.gov/About%20Us/CMP/CMP.RP_application_process.pdf",
 ]
+stand_in = "https://dam.assets.ohio.gov/image/upload/medicaid.ohio.gov/About%20Us/CMP/CMP.RP_application_process.pdf"
 checked = 2026-12-31
 note = "Program page answers our fetcher with 404, as does every ohio.gov page tried, home pages included, so it was found by search and not read. dam.assets.ohio.gov is the state's file host."
 
