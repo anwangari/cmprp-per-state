@@ -1255,6 +1255,20 @@ def test_new_text_of_the_feed_blocks(second, monkeypatch, old, new):
 REGISTERED = "https://ky.example.gov/"
 
 
+@pytest.mark.parametrize("before", ["", "call", "call-", "tel_", "x/", "2-"])
+@pytest.mark.parametrize(
+    "gap", ["-", "--", ".", "_", "/", "%20", " - ", ")-(", "~~~~~"]
+)
+@pytest.mark.parametrize("after", ["", "x", ".pdf", "/a", "-2"])
+def test_every_separator_in_a_phone_number_is_seen(before, gap, after):
+    for groups in (["555", "0100"], ["217", "555", "0100"], ["217", "5550100"]):
+        assert code_shows_contact(f"{REGISTERED}{before}{gap.join(groups)}{after}")
+        if len(groups[1]) != 4:
+            groups = ["1", *groups]
+            assert code_shows_contact(f"{REGISTERED}{before}{gap.join(groups)}{after}")
+    assert code_shows_contact(f"{REGISTERED}{before}1{gap}2175550100{after}")
+
+
 @pytest.mark.parametrize(
     ("value", "shows"),
     [
@@ -1263,6 +1277,7 @@ REGISTERED = "https://ky.example.gov/"
             (f"{REGISTERED}a%40b.com", True),
         ),
         *((f"{REGISTERED}call555-0100", True), ("example/x555-0100", True)),
+        *((f"{REGISTERED}call1-2175550100", True), (f"{REGISTERED}a555--0100", True)),
         *((f"{REGISTERED}a%2540b.com", True), (f"{REGISTERED}217-555-0100", True)),
         *((f"{REGISTERED}(217)5550100", True), (f"{REGISTERED}%2B12175550100", True)),
         *((f"{REGISTERED}1-2175550100", True), (f"{REGISTERED}call-555-0100", True)),

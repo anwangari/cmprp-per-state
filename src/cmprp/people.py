@@ -334,12 +334,20 @@ def is_web_address(value: str) -> bool:
     return bool(whole and _parse(value)) and not may_hold_phone(value)
 
 
-_GAP = r"[\W_]{0,3}"
-_WRITTEN_PHONE = re.compile(  # with a separator, brackets or a leading +1
-    rf"(?<!\d)(?!\d{{10}})\d{{3}}{_GAP}\d{{3}}{_GAP}\d{{4}}(?!\d)"
-    rf"|(?:\+{_GAP}1|(?<![^\W_])1(?=[-. (])){_GAP}\d{{3}}{_GAP}\d{{3}}{_GAP}\d{{4}}(?!\d)"
-    r"|(?<!\d)\d{3}[-._ ]\d{4}(?!\d)"
-)
+# How many digits the groups of a phone number have, however they are separated.
+_PHONE_GROUPS = ((3, 4), (3, 7), (6, 4), (1, 10))
+_DIGIT_GROUPS = re.compile(r"\d+(?:[\W_]+\d+)*")
+
+
+def _has_written_phone(text: str) -> bool:
+    """Digit groups like those of a phone number, or ten digits after "+1"."""
+    for found in _DIGIT_GROUPS.finditer(text):
+        sizes = tuple(map(len, re.findall(r"\d+", found[0])))
+        for groups in _PHONE_GROUPS:
+            for start in range(len(sizes) - len(groups) + 1):
+                if sizes[start : start + len(groups)] == groups:
+                    return True
+    return bool(re.search(r"\+[\W_]*1\d{10}(?!\d)", text))
 
 
 def code_shows_contact(value: str) -> bool:
@@ -348,7 +356,7 @@ def code_shows_contact(value: str) -> bool:
     before = None
     while value != before:  # "%2540" is an "@" escaped twice
         before, value = value, plain(unquote(value))
-    return "@" in value or bool(_WRITTEN_PHONE.search(value))
+    return "@" in value or _has_written_phone(value)
 
 
 # Whole values
