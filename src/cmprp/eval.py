@@ -610,6 +610,9 @@ def is_complete(report: dict, fixtures: Path) -> bool:
         return False
     if report["states"].keys() != least["states"].keys():
         return False
+    counts = {state: entry["fields"] for state, entry in least["states"].items()}
+    if any(report["states"][state]["fields"] < n for state, n in counts.items()):
+        return False
     field = least["fields"]["federal_caps"]  # some fields are not in every report
     if not all(_has_shape(field, entry) for entry in report["fields"].values()):
         return False

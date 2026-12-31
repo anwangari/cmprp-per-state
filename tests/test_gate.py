@@ -1262,6 +1262,7 @@ REGISTERED = "https://ky.example.gov/"
             (f"{REGISTERED}{SECRET}@example.com", True),
             (f"{REGISTERED}a%40b.com", True),
         ),
+        *((f"{REGISTERED}call555-0100", True), ("example/x555-0100", True)),
         *((f"{REGISTERED}a%2540b.com", True), (f"{REGISTERED}217-555-0100", True)),
         *((f"{REGISTERED}(217)5550100", True), (f"{REGISTERED}%2B12175550100", True)),
         *((f"{REGISTERED}1-2175550100", True), (f"{REGISTERED}call-555-0100", True)),
@@ -1336,6 +1337,26 @@ def test_person_only_in_a_change_file_blocks(second, name):
 def test_bad_report_blocks(first, change, reason):
     first.edit_json(first.report, change)
     first.blocked("eval", reason)
+
+
+@pytest.mark.parametrize("kept", [0, 1])
+def test_state_that_was_not_scored_blocks(first, kept):
+    """The totals agree, so only the state's own count shows it."""
+
+    def unscore(report: dict) -> None:
+        parts = (*report["states"].values(), *report["fields"].values())
+        for part in (*parts, report["overall"]):
+            part["score"] = 1  # so every mean stays the same
+        entry = report["states"]["KY"]
+        gone = entry["fields"] - kept
+        entry["fields"] = kept
+        report["overall"]["fields"] -= gone
+        field = max(report["fields"].values(), key=lambda one: one["slots"])
+        assert field["slots"] > gone
+        field["slots"] -= gone
+
+    first.edit_json(first.report, unscore)
+    first.blocked("eval", "incomplete_report")
 
 
 @pytest.mark.parametrize(

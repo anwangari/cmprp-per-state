@@ -338,7 +338,7 @@ _GAP = r"[\W_]{0,3}"
 _WRITTEN_PHONE = re.compile(  # with a separator, brackets or a leading +1
     rf"(?<!\d)(?!\d{{10}})\d{{3}}{_GAP}\d{{3}}{_GAP}\d{{4}}(?!\d)"
     rf"|(?:\+{_GAP}1|(?<![^\W_])1(?=[-. (])){_GAP}\d{{3}}{_GAP}\d{{3}}{_GAP}\d{{4}}(?!\d)"
-    r"|(?<![^\W_])\d{3}[-._ ]\d{4}(?!\d)"
+    r"|(?<!\d)\d{3}[-._ ]\d{4}(?!\d)"
 )
 
 
