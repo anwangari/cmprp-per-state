@@ -11,7 +11,7 @@ from pathlib import Path
 # Library log lines stay off stderr: on failure it must hold one JSON object.
 logging.getLogger("cmprp").addHandler(logging.NullHandler())
 
-COMMANDS = ("fetch", "extract", "build", "gate", "release", "eval")
+COMMANDS = ("fetch", "extract", "build", "gate", "release", "eval", "check-sources")
 
 
 @contextmanager
@@ -65,6 +65,31 @@ def _build(input_dir: Path, output_dir: Path) -> int:
     return 0
 
 
+def _check_sources(states: list[str]) -> int:
+    from .config import ConfigError
+    from .registry import check_sources, load_registry
+
+    try:
+        registry = load_registry()
+    except ConfigError as exc:
+        print(
+            json.dumps({"error": "registry", "problems": exc.problems}), file=sys.stderr
+        )
+        return 1
+    wanted = [state.upper() for state in states] or list(registry)
+    if unknown := [state for state in wanted if state not in registry]:
+        print(
+            json.dumps({"error": "unknown_state", "states": unknown}), file=sys.stderr
+        )
+        return 1
+    failed = False
+    with quiet_pypdf():
+        for row in check_sources(registry[state] for state in dict.fromkeys(wanted)):
+            print(json.dumps(row), flush=True)
+            failed |= row["result"] != "ok"
+    return int(failed)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="cmprp")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -76,11 +101,15 @@ def main(argv: list[str] | None = None) -> int:
         elif name == "build":
             p.add_argument("--input", type=Path, required=True)
             p.add_argument("--output", type=Path, required=True)
+        elif name == "check-sources":
+            p.add_argument("states", nargs="*", metavar="ST")
     args = parser.parse_args(argv)
     if args.command == "fetch":
         return _fetch(args.url, args.snapshot_dir)
     if args.command == "build":
         return _build(args.input, args.output)
+    if args.command == "check-sources":
+        return _check_sources(args.states)
     print(f"{args.command}: not implemented", file=sys.stderr)
     return 1
 
