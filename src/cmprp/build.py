@@ -518,28 +518,74 @@ def _check_destination(path: Path) -> None:
         raise OSError("destination is not a regular file")
 
 
+def _put_back(files: list[str], work: Path, output: Path) -> None:
+    """Undo the moves. A file still in `work` was never moved."""
+    failed = []
+    for file in files:
+        try:
+            if (work / file).exists():
+                continue
+            earlier = work / "old" / file
+            if earlier.exists():
+                earlier.replace(output / file)
+            else:
+                (output / file).unlink(missing_ok=True)
+        except (OSError, KeyboardInterrupt):  # still put the other files back
+            failed.append(file)
+    if failed:
+        raise BuildError("output_incomplete", failed[0], work.name)
+
+
+def _remove_created(folders: list[Path]) -> None:
+    """Remove the folders this build made, innermost first, unless others use them."""
+    for folder in folders:
+        if folder.exists():
+            if any(folder.iterdir()):
+                return
+            folder.rmdir()
+
+
 def _write_all(
     conn: duckdb.DuckDBPyConnection, texts: dict[str, str], output_dir: Path
 ) -> None:
-    """Write everything to a temporary directory first, then move it into place."""
+    """Write everything to a temporary folder, then move it into place.
+
+    On any failure the output is put back as it was. If that fails too, the
+    temporary folder stays, with the earlier files in `old`.
+    A process killed outright during the moves can leave old and new files mixed.
+    """
     output = output_dir.resolve()
-    name = output.name
+    files = [f"{t}.{x}" for t in _ORDER for x in ("parquet", "csv")] + list(texts)
+    name, work, created = output.name, None, []
+    keep = done = False
     try:
-        output.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=output.parent, prefix=".build-") as tmp:
-            tables = [f"{t}.{x}" for t in _ORDER for x in ("parquet", "csv")]
-            paths = [Path(tmp, file) for file in (*tables, *texts)]
-            for path in paths:
-                name = path.name
-                _write_file(conn, texts, path)
+        try:
+            created = [f for f in (output, *output.parents) if not f.exists()]
+            output.parent.mkdir(parents=True, exist_ok=True)
+            work = Path(tempfile.mkdtemp(dir=output.parent, prefix=".build-"))
+            for name in files:
+                _write_file(conn, texts, work / name)
             name = output.name
             output.mkdir(exist_ok=True)
-            for path in paths:
-                name = path.name
+            (work / "old").mkdir()
+            for name in files:
                 _check_destination(output / name)
-            for path in paths:
-                name = path.name
-                path.replace(output / name)
+                if (output / name).exists():
+                    shutil.copy2(output / name, work / "old" / name)
+            try:
+                for name in files:
+                    (work / name).replace(output / name)
+            except BaseException:
+                keep = True
+                _put_back(files, work, output)
+                keep = False
+                raise
+            done = True
+        finally:
+            if work and not keep:
+                shutil.rmtree(work, ignore_errors=True)
+            if not done and not keep:
+                _remove_created(created)
     except (OSError, duckdb.Error):
         raise BuildError("write_failed", name, str(output)) from None
 

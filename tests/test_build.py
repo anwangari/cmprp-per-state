@@ -1364,6 +1364,92 @@ def test_failure_on_last_write_changes_nothing(runner, monkeypatch, error):
     assert list(runner.output.parent.iterdir()) == [runner.output]
 
 
+def break_moves(monkeypatch, first: int, last: int, error, after=False) -> None:
+    """Make the moves numbered `first` to `last` fail, before or after moving."""
+    real, calls = Path.replace, []
+
+    def replace(self, target):
+        calls.append(target)
+        broken = first <= len(calls) <= last
+        if after or not broken:
+            real(self, target)
+        if broken:
+            raise error
+
+    monkeypatch.setattr(Path, "replace", replace)
+
+
+def earlier_output(runner) -> dict[str, bytes]:
+    """A last build without a feed, next to a file of someone else."""
+    runner.ok(*full_input())
+    (runner.output / "feed.xml").unlink()
+    (runner.output / "manifest.json").write_text("keep")
+    return contents(runner.output)
+
+
+@pytest.mark.parametrize("move", range(1, len(FILES) + 1))
+@pytest.mark.parametrize("earlier", [True, False])
+@pytest.mark.parametrize(
+    ("error", "after"),
+    [
+        (OSError("full"), False),
+        (KeyboardInterrupt(), False),
+        (KeyboardInterrupt(), True),
+    ],
+)
+def test_failed_move_changes_nothing(runner, monkeypatch, move, earlier, error, after):
+    before = earlier_output(runner) if earlier else None
+    runner.write(state(page(opps=[opportunity("Changed")])))
+    break_moves(monkeypatch, move, move, error, after)
+    if isinstance(error, OSError):
+        code, out, err = runner.run()
+        assert (code, out) == (1, "")
+        assert json.loads(err)["error"] == "write_failed"
+    else:
+        with pytest.raises(KeyboardInterrupt):
+            runner.run()
+    if earlier:
+        assert contents(runner.output) == before
+        assert list(runner.output.parent.iterdir()) == [runner.output]
+    else:
+        assert not runner.output.parent.exists()  # the build made this one too
+
+
+@pytest.mark.parametrize("undo_error", [OSError("full"), KeyboardInterrupt()])
+def test_failed_undo_keeps_the_earlier_files(runner, monkeypatch, undo_error):
+    before = earlier_output(runner)
+    runner.write(state(page(opps=[opportunity("Changed")])))
+    # Move 4 fails, then putting back the first of the 3 moved files.
+    break_moves(monkeypatch, 4, 5, undo_error)
+    code, out, err = runner.run()
+    assert (code, out) == (1, "")
+    (kept,) = (p for p in runner.output.parent.iterdir() if p != runner.output)
+    assert json.loads(err) == {
+        "error": "output_incomplete",
+        "file": "opportunities.parquet",
+        "location": kept.name,
+    }
+    assert str(runner.output.parent) not in err
+    now = contents(runner.output)
+    assert [name for name in before if now[name] != before[name]] == [
+        "opportunities.parquet"
+    ]
+    saved = kept / "old" / "opportunities.parquet"
+    assert saved.read_bytes() == before["opportunities.parquet"]
+
+
+def test_failed_undo_on_a_first_build(runner, monkeypatch):
+    def unlink(self, missing_ok=False):
+        raise PermissionError
+
+    runner.write(state(page()))
+    break_moves(monkeypatch, 2, 2, OSError("full"))
+    monkeypatch.setattr(Path, "unlink", unlink)
+    code, _, err = runner.run()
+    assert (code, json.loads(err)["error"]) == (1, "output_incomplete")
+    assert [p.name for p in runner.output.iterdir()] == ["opportunities.parquet"]
+
+
 def test_bad_input_leaves_old_files(runner):
     runner.ok(*full_input())
     before = contents(runner.output)
