@@ -584,7 +584,7 @@ LOST_RULES = {
     "WV": ["Following notification that", "The application shall include"],
 }
 # Blank until a person confirms them (#58). No other contact is lost.
-PHONES = ("IL", "IN", "WV")
+PHONES = ("AZ", "IL", "IN", "WV")
 
 
 def without_lost_rules(state: str) -> dict:

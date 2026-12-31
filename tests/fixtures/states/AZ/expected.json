@@ -1,0 +1,136 @@
+{
+  "approved": false,
+  "expected": {
+    "opportunities": [
+      {
+        "title": "Civil Money Penalty Reinvestment Program",
+        "administering_agency": "Arizona Department of Health Services",
+        "eligible_applicants": [
+          "nursing_facility",
+          "other"
+        ],
+        "intake_type": "rolling",
+        "funding_min": null,
+        "funding_max": null,
+        "funding_basis": null,
+        "application_method": "email",
+        "application_contact": "ltc.licensing@azdhs.gov"
+      }
+    ],
+    "requirements": [
+      {
+        "kind": "allowable_use",
+        "requirement": "Support activities that benefit nursing facility residents and protect or improve their quality of care or life.",
+        "evidence_quote": "support activities that benefit nursing facility residents, and that protect or improve their quality of care or quality of life",
+        "opportunity_indexes": []
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Apply at any time of the year until the allotted funds run out.",
+        "evidence_quote": "Applications are accepted at any time during the year until the allotted funds are depleted.",
+        "opportunity_indexes": [
+          0
+        ]
+      },
+      {
+        "kind": "required_document",
+        "requirement": "Include a detailed budget and any other supporting documentation.",
+        "evidence_quote": "Applications, including detailed budgets and any other supporting documentation, should be submitted to ltc.licensing@azdhs.gov.",
+        "opportunity_indexes": [
+          0
+        ]
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Email the application to the long-term care licensing mailbox.",
+        "evidence_quote": "Applications, including detailed budgets and any other supporting documentation, should be submitted to ltc.licensing@azdhs.gov.",
+        "opportunity_indexes": [
+          0
+        ]
+      },
+      {
+        "kind": "other",
+        "requirement": "The state does not comment on a proposed project before it receives the application.",
+        "evidence_quote": "The Department is not able to comment on proposed projects until an application is received.",
+        "opportunity_indexes": [
+          0
+        ]
+      },
+      {
+        "kind": "other",
+        "requirement": "The state checks the application for completeness and forwards it to CMS for approval.",
+        "evidence_quote": "The Department will review the application for completeness and forward to CMS for approval.",
+        "opportunity_indexes": [
+          0
+        ]
+      }
+    ],
+    "state": {
+      "agency": "Arizona Department of Health Services",
+      "contact_email": "ltc.licensing@azdhs.gov",
+      "contact_phone": "602-542-1025",
+      "mailing_address": "150 North 18th Avenue Phoenix, Arizona 85007",
+      "contact_page_url": null
+    },
+    "evidence": [
+      {
+        "field": "administering_agency",
+        "quote": "Arizona Department of Health Services",
+        "opportunity_indexes": [
+          0
+        ]
+      },
+      {
+        "field": "title",
+        "quote": "Civil Money Penalty Reinvestment Program",
+        "opportunity_indexes": [
+          0
+        ]
+      },
+      {
+        "field": "eligible_applicants",
+        "quote": "A facility or organization can apply for these funds by completing an application.",
+        "opportunity_indexes": [
+          0
+        ]
+      },
+      {
+        "field": "intake_type",
+        "quote": "Applications are accepted at any time during the year until the allotted funds are depleted.",
+        "opportunity_indexes": [
+          0
+        ]
+      },
+      {
+        "field": "application_method",
+        "quote": "Applications, including detailed budgets and any other supporting documentation, should be submitted to ltc.licensing@azdhs.gov.",
+        "opportunity_indexes": [
+          0
+        ]
+      },
+      {
+        "field": "application_contact",
+        "quote": "ltc.licensing@azdhs.gov",
+        "opportunity_indexes": [
+          0
+        ]
+      },
+      {
+        "field": "contact_email",
+        "quote": "ltc.licensing@azdhs.gov",
+        "opportunity_indexes": []
+      },
+      {
+        "field": "contact_phone",
+        "quote": "General Public Information 602-542-1025",
+        "opportunity_indexes": []
+      },
+      {
+        "field": "mailing_address",
+        "quote": "150 North 18th Avenue Phoenix, Arizona 85007",
+        "opportunity_indexes": []
+      }
+    ],
+    "federal_caps": []
+  }
+}
