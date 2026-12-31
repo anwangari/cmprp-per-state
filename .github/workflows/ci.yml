@@ -18,3 +18,18 @@ jobs:
       - run: uv run pytest -q
       - run: uv run ruff check .
       - run: uv run ruff format --check .
+      - name: Installed wheel creates the schema
+        run: |
+          uv build --wheel --out-dir "$RUNNER_TEMP/dist"
+          cd "$RUNNER_TEMP"
+          uv run --no-project --isolated --python 3.12 --with dist/*.whl python - <<'EOF'
+          import cmprp, duckdb
+          from cmprp.schema import create_tables
+          assert "site-packages" in cmprp.__file__, cmprp.__file__
+          conn = duckdb.connect(":memory:")
+          create_tables(conn)
+          names = {r[0] for r in conn.execute("select table_name from information_schema.tables").fetchall()}
+          want = {"opportunities", "requirements", "states", "federal_caps", "evidence"}
+          assert want <= names, want - names
+          print(cmprp.__file__, sorted(names))
+          EOF
