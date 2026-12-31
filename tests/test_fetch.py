@@ -295,6 +295,26 @@ def test_redirect_loop(srv, snap):
     assert err(srv, "/loop", snap).kind == "redirect_loop"
 
 
+@pytest.mark.parametrize(
+    "location",
+    [
+        "https://[broken",
+        "https://xn--abc.test",
+        "https://a.test:port/",
+        "http://127.0.0.1:99999/",
+        "https://a..test/",
+        f"https://{'a' * 64}.test/",
+        "https:///x",
+        "mailto:a",
+    ],
+)
+def test_malformed_redirect_one_request(srv, snap, location):
+    srv.routes["/old"] = Route(status=302, headers={"Location": location})
+    e = err(srv, "/old", snap)
+    assert (e.kind, e.url) == ("bad_redirect", srv.url("/old"))
+    assert srv.hits["/old"] == 1
+
+
 def test_404_one_request(srv, snap):
     assert err(srv, "/nope", snap).kind == "http_404"
     assert srv.hits["/nope"] == 1

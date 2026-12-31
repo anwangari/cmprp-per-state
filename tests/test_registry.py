@@ -5,11 +5,13 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
+from conftest import FixtureServer, Route
 
 from cmprp import cli, registry
 from cmprp.config import ConfigError
-from cmprp.fetch import FetchError, PageResult
+from cmprp.fetch import FetchError, PageResult, fetch_page
 from cmprp.registry import STATE_NAMES, Entry, check_sources, load_registry
 
 PAGE = "https://ky.example.gov/cmp"
@@ -192,6 +194,16 @@ def test_real_file() -> None:
     assert not re.search(r"\(?\b\d{3}\)?[-. ]\d{3}[-. ]\d{4}\b", text)
 
 
+# Official state hosts outside .gov.
+OTHER_OFFICIAL_HOSTS = {"ahca.myflorida.com", "ohflac.wvdhhr.org"}
+
+
+def test_real_file_uses_official_hosts() -> None:
+    urls = [url for entry in load_registry().values() for url in entry.sources]
+    hosts = {httpx.URL(url).host for url in urls}
+    assert {h for h in hosts if not h.endswith(".gov")} == OTHER_OFFICIAL_HOSTS
+
+
 # check-sources
 
 
@@ -274,6 +286,19 @@ def test_waits_between_requests_to_one_host() -> None:
         ("https://c.gov/1", 102.75),  # b.gov redirected to c.gov
         ("https://A.gov/3", 103.0),
     ]
+
+
+def test_goes_on_after_a_malformed_redirect(
+    server: FixtureServer, tmp_path: Path
+) -> None:
+    server.routes["/old"] = Route(status=302, headers={"Location": "https://[broken"})
+    server.file("/ok", "basic.html", "text/html")
+    rows = check_sources(
+        [entry("KY", server.url("/old"), server.url("/ok"))],
+        fetch=lambda url: fetch_page(url, snapshot_dir=tmp_path),
+        sleep=lambda seconds: None,
+    )
+    assert [row["result"] for row in rows] == ["bad_redirect", "ok"]
 
 
 Run = Callable[..., tuple[int, list[dict[str, Any]], str]]
