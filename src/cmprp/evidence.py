@@ -352,7 +352,7 @@ def _loss(quote: str, value: str | None, offices: Offices) -> str | None:
     # The value is checked elsewhere: "5 Elm Dr. Exampleville" is no doctor.
     lines = [one_line(reading) for reading in readings(quote)]
     rest = [whole(value).sub(" ; ", line) if value else line for line in lines]
-    if any(offices.shows_person(text, bare=True) for text in rest):
+    if any(offices.shows_person(t) or offices.has_unknown_word(t) for t in rest):
         return "person_in_quote"
     held = value and whole(value).search(one_line(quote))
     return None if held else "quote_without_value"

@@ -11,6 +11,7 @@ from cmprp.people import (
     _HONORIFICS,
     _JOBS,
     _REACH,
+    _STREETS,
     PHONE,
     Offices,
     is_address,
@@ -88,7 +89,10 @@ def test_buildings_offices_programs_and_laws_are_no_person(text):
 def test_acronym_is_known_when_a_page_explains_it():
     text = "Contact OHFLAC with questions."
     assert offices().shows_person(text)
-    assert not offices("the Office of Licensure (OHFLAC)").shows_person(text)
+    full = "the Office of Health Facility Licensure and Certification (OHFLAC)"
+    assert not offices(full).shows_person(text)
+    for page in ("the director (OHFLAC)", "the Office of Licensure (OHFLAC)"):
+        assert offices(page).shows_person(text)
 
 
 @pytest.mark.parametrize(
@@ -96,7 +100,8 @@ def test_acronym_is_known_when_a_page_explains_it():
     [
         "Jane Doe",  # nothing next to the name
         "contact jane doe",  # no capitals
-        "Contact Virginia",  # a first name that is also a state
+        "Virginia, Director",  # a first name that is also a state
+        "Contact April 5 days before",  # or a month
         "Projects of Jane Doe and Maria Roe",
     ],
 )
@@ -231,6 +236,127 @@ def test_office_address(address):
 )
 def test_other_address(address):
     assert not is_address(address)
+
+
+@pytest.mark.parametrize("who", ["Virginia Grant", "Grant Page", "Virginia", "Grant"])
+def test_address_with_known_words_that_may_be_a_person_is_refused(who):
+    for address in (
+        f"{who}, 5 Elm Street, {CITY}",
+        f"{who} 5 Elm Street, {CITY}",
+        f"5 Elm Street, {who}, {CITY}",
+        f"Office of Care, {who}, 5 Elm Street, {CITY}",
+    ):
+        assert not is_address(address)
+
+
+# Exceptions that a person could hide behind
+
+
+@pytest.mark.parametrize("sign", ["Dr", "DR", "dr", "MD", "Rev", "RN", "Director"])
+@pytest.mark.parametrize("number", ["1. ", "5 ", "12 N. ", "(2) ", "3) ", "2026 "])
+def test_number_does_not_turn_a_sign_into_a_street(number, sign):
+    for text in (
+        f"{number}{sign}. Jane Doe must approve.",
+        f"{number}Jane Doe, {sign}. must approve.",
+        f"{number}Jane Doe {sign} 5 must approve.",
+        f"Jane Doe, {sign} {number}must approve.",
+    ):
+        assert offices().shows_person(text), text
+
+
+@pytest.mark.parametrize("street", sorted(_STREETS))
+def test_street_word_does_not_hide_a_name(street):
+    for word in (street, street.title(), street.upper()):
+        assert offices().shows_person(f"1. Director: Jane Doe. {word} the form")
+        assert offices().shows_person(f"5 Jane Doe {word}, Director")
+        page = f"1. Jane Doe {word}\n{NUMBER}"
+        assert not offices(page).is_office_phone(NUMBER)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("Contact April 217-555-0100", "Ask May 555", "Contact April 43 forms"),
+        *("Contact Virginia for help", "Ask Georgia.", "Director: Grant", "c/oDOE"),
+        "+44 12345-6789",
+    ],
+)
+def test_months_known_words_and_postcodes_hide_no_person(text):
+    assert offices().shows_person(text)
+
+
+def test_known_word_in_a_longer_name_is_no_person():
+    assert not offices().shows_person("Contact Virginia Medicaid or the Grant Office.")
+
+
+def test_acronym_must_fit_the_words_before_it():
+    page = "Ask the office (MARIA)."
+    assert offices(page).shows_person("Contact MARIA for help.")
+
+
+@pytest.mark.parametrize("name", ["jd.cmp", "ng.cmp", "jdcmp", "cmp-jd", "ng.health"])
+def test_two_initials_are_no_office(name):
+    assert not offices().is_mailbox(f"{name}@example.gov")
+
+
+FILLER = "for the program and the forms and the reports of the state agency on all of "
+FILLER = (FILLER + "the days of the week in the year").split()
+DIRECT = ["Direct line", "DIRECT", "Cell phone", "Mobile", "Personal line", "Desk"]
+DIRECT += ["Private line", "Extension 12", "Ext. 12", "Pager"]
+PEOPLE = ["Jane Doe", "Maria", "Director", "Ms. Doe", "JANE DOE", "Jane\nDoe"]
+
+
+@pytest.mark.parametrize("words", range(len(FILLER) + 1))
+@pytest.mark.parametrize("sign", DIRECT + PEOPLE)
+def test_sign_counts_anywhere_in_the_line_or_sentence(sign, words):
+    middle = " ".join(FILLER[:words])
+    wrapped = "\n".join(FILLER[:words])
+    for between in (middle, wrapped):
+        for page in (
+            f"{sign} {between}: {NUMBER}",
+            f"{sign} {between}\n{NUMBER}",
+            f"{NUMBER} {between} {sign}",
+            f"The form is due. {sign} {between} {NUMBER}. The budget is next.",
+            f"The form is due. {NUMBER} {between} {sign}. The budget is next.",
+        ):
+            assert not offices(page).is_office_phone(NUMBER), page
+            assert offices(page).shows_person(f"Use {NUMBER}.")
+
+
+def test_heading_with_a_direct_line_counts_for_the_number_below():
+    page = f"Direct line for the program and the budget\n\n{NUMBER}"
+    assert not offices(page).is_office_phone(NUMBER)
+
+
+def test_email_far_away_in_the_sentence_counts():
+    page = f"jane.doe@example.gov {' '.join(FILLER)} {NUMBER}"
+    assert not offices(page).is_office_phone(NUMBER)
+
+
+def test_fax_number_is_no_phone():
+    for label, kept in (("Fax", False), ("Fax number", False), ("Phone", True)):
+        text = f"{label}: {NUMBER}"
+        assert offices(text).is_on_page("contact_phone", NUMBER, text) == kept
+
+
+def test_direct_line_of_another_paragraph_does_not_count():
+    middle = " ".join(FILLER)
+    page = (
+        f"The direct costs are due.\n\n{middle}\n\nPhone: {NUMBER}\n\n{middle}\n\nCell"
+    )
+    assert offices(page).is_office_phone(NUMBER)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        *("C: {}", "M: {}", "D: {}", "H: {}", "(c) {}", "{} (c)", "{} (m)", "{} c"),
+        *("Home: {}", "{} home", "Jane, OH 43000 {}", "Doe, MD 21000 {}"),
+        *("5 Jane Doe Street\n{}", "1. Jane Doe Place\n{}", "Dr. Doe\n{}"),
+    ],
+)
+def test_short_forms_and_places_hide_no_direct_line(line):
+    assert not offices(line.format(NUMBER)).is_office_phone(NUMBER)
 
 
 # Every sign with every separator, on both sides, in every case

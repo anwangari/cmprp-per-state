@@ -857,7 +857,9 @@ DETAILS = {
 def office_page(*lines: str, url: str = OFFICE) -> Page:
     return Page(
         url,
-        "\n".join(["Example Grant", "Example Agency", *["Office of Care"] * 4, *lines]),
+        "\n\n".join(
+            ["Example Grant", "Example Agency", *["Office of Care"] * 4, *lines]
+        ),
     )
 
 
@@ -882,6 +884,18 @@ def test_office_details_are_kept_with_their_quotes_and_page():
     assert checked.source_urls["evidence"] == [MAIN] + [OFFICE] * 4
     quotes = [quote(field, value) for field, value in DETAILS.items()]
     assert checked.extraction["evidence"][1:] == quotes
+
+
+@pytest.mark.parametrize("beside", ["Maria {}", "{} (Maria)", "MARIA: {}", "Doe\n{}"])
+@pytest.mark.parametrize("field", ["contact_email", "contact_phone", "mailing_address"])
+def test_single_name_beside_a_contact_is_not_kept(field, beside):
+    text = beside.format(DETAILS[field])
+    state = {field: DETAILS[field]}
+    given = answer([grant()], quotes=[title(), quote(field, text)], **state)
+    checked = check_answer(given, [office_page(text)])
+    assert kept_contacts(checked) == {}
+    assert "person_in_quote" in checked.drops
+    assert "maria" not in str(checked).lower() and "Doe" not in str(checked)
 
 
 def test_no_contact_means_no_contact_page():
@@ -1025,8 +1039,7 @@ def test_every_contact_quote_left_out_is_counted():
     assert kept_contacts(checked) == {"contact_email": MAILBOX}
     assert checked.extraction["evidence"][1:] == quotes[:1]
     assert Counter(checked.drops) == {
-        "person_in_quote": 1,
-        "quote_without_value": 1,
+        "person_in_quote": 2,
         "quote_not_found": 1,
     }
 
