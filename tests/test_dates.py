@@ -15,7 +15,7 @@ def on(text: str) -> date:
 
 def dates(release: str, intake: str | None, *quotes: tuple[str, str]) -> tuple:
     """Opening, its basis, closing, its basis, status."""
-    readings = [read_quote(field, text) for field, text in quotes]
+    readings = [r for field, text in quotes if (r := read_quote(field, text))]
     row = grant_dates(readings, intake, on(release))
     assert list(row) == [OPEN, CLOSE, f"{OPEN}_basis", f"{CLOSE}_basis", "status"]
     return (
@@ -33,6 +33,10 @@ UNKNOWN = (None, "unknown", None, "unknown", "unknown")
 # Reading a quote
 
 
+APRIL_1 = (2026, 4, 1)
+MARCH_TO_APRIL = ((2026, 3, 1), (2026, 4, 30))
+
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -47,24 +51,19 @@ UNKNOWN = (None, "unknown", None, "unknown", "unknown")
         "4/1/2026",
         "04/01/2026",
         "2026-04-01",
-        "Applications may be sent by 5:00 p.m. on April 1, 2026.",
+        "Wednesday, April 1, 2026.",
         "April 1, 2026 - 5:00 p.m.",
-        "Round 1 April 1, 2026",
-        "Round 1 - April 1, 2026",
-        "FY 2027 applications are due April 1, 2026",
-        "Due April 1, 2026. The April 1 deadline is final.",
-        "Applications received after April 1, 2026 are not reviewed",
-        "on or before April 1, 2026",
-        "The deadline was extended to April 1, 2026",
+        "5:00 p.m. (Central Time) on April 1, 2026",
     ],
 )
-def test_accepted_full_dates(text):
-    assert read_quote(CLOSE, text) == [(CLOSE, (2026, 4, 1), "stated")]
+def test_quote_that_is_only_a_date(text):
+    assert read_quote(OPEN, text) == (APRIL_1, None)
+    assert read_quote(CLOSE, text) == (None, APRIL_1)
 
 
 @pytest.mark.parametrize("text", ["April 1", "Apr. 1st", "1 April", "April 1, 5:00 pm"])
 def test_month_and_day_without_a_year(text):
-    assert read_quote(OPEN, text) == [(OPEN, (None, 4, 1), "stated")]
+    assert read_quote(OPEN, text) == ((None, 4, 1), None)
 
 
 @pytest.mark.parametrize(
@@ -85,28 +84,94 @@ def test_month_and_day_without_a_year(text):
     ],
 )
 def test_month_names(text, month):
-    assert read_quote(OPEN, text) == [(OPEN, (None, month, 5), "stated")]
+    assert read_quote(OPEN, text) == ((None, month, 5), None)
 
 
 @pytest.mark.parametrize(
-    ("text", "first", "second", "bases"),
+    ("field", "text", "expected"),
     [
-        ("March 1 to April 30", (None, 3, 1), (None, 4, 30), "ss"),
-        ("March 1, 2026 – April 30, 2026", (2026, 3, 1), (2026, 4, 30), "ss"),
-        ("3/1/2026-4/30/2026", (2026, 3, 1), (2026, 4, 30), "ss"),
-        ("March 1 through April 30, 2026", (2026, 3, 1), (2026, 4, 30), "ds"),
-        ("November 1 to January 31, 2027", (2026, 11, 1), (2027, 1, 31), "ds"),
-        ("November 1, 2026 to January 31", (2026, 11, 1), (2027, 1, 31), "sd"),
-        ("Monday, March 1 to Friday, April 30", (None, 3, 1), (None, 4, 30), "ss"),
+        # Closing cues
+        (CLOSE, "Applications must be received by April 1, 2026", APRIL_1),
+        (CLOSE, "due by 5:00 p.m. on Friday, April 1, 2026", APRIL_1),
+        (CLOSE, "Application Deadline April 1, 2026", APRIL_1),
+        (CLOSE, "Deadline for Applications 2:00 p.m. April 1, 2026", APRIL_1),
+        (CLOSE, "The submission deadline is April 1, 2026 at noon", APRIL_1),
+        (CLOSE, "Due date: 4/1/2026", APRIL_1),
+        (CLOSE, "The deadline to apply is April 1, 2026", APRIL_1),
+        (CLOSE, "FY 2027 applications are due April 1, 2026", APRIL_1),
+        (CLOSE, "Submit on or before April 1, 2026", APRIL_1),
+        (CLOSE, "no later than close of business April 1, 2026", APRIL_1),
+        (CLOSE, "The application period closes on April 1, 2026", APRIL_1),
+        (CLOSE, "Applications are accepted through April 1, 2026", APRIL_1),
+        (CLOSE, "Open until April 1, 2026 or until funds run out", APRIL_1),
+        (CLOSE, "Due April 1, 2026. The April 1 deadline is final.", APRIL_1),
+        (CLOSE, "Due April 1, 2026. Late forms will not be read.", APRIL_1),
+        (CLOSE, "Applications are due April 1 each year", (None, 4, 1)),
+        # Opening cues
+        (OPEN, "The application portal opens April 1, 2026", APRIL_1),
+        (OPEN, "Opening date: April 1, 2026", APRIL_1),
+        (OPEN, "Applications will be accepted beginning April 1, 2026", APRIL_1),
+        (OPEN, "Applications are accepted from April 1, 2026", APRIL_1),
+        (OPEN, "Submit on or after April 1, 2026", APRIL_1),
+        (OPEN, "Forms are available on April 1, 2026", APRIL_1),
+        # A date with no cue for its field
+        (OPEN, "Applications are open until April 1, 2026", None),
+        (CLOSE, "The portal opens April 1, 2026", None),
+        (CLOSE, "The April 1, 2026 deadline", None),
+        (CLOSE, "Applications must arrive before April 1, 2026", None),
+        (CLOSE, "Submit before 11:00 a.m. on April 1, 2026", None),
+        (OPEN, "Applications are accepted after April 1, 2026", None),
+        (CLOSE, "Applications are due 30 days following April 1, 2026", None),
+        (CLOSE, "Due within 60 days of April 1, 2026", None),
+        (OPEN, "Opens 30 days from April 1, 2026", None),
+        (CLOSE, "Meeting held April 1, 2026", None),
+        # Refused whatever the cue
+        (CLOSE, "The deadline was extended to April 1, 2026", None),
+        (CLOSE, "Due April 1, 2026, extended until further notice", None),
+        (CLOSE, "The April 1, 2026 deadline has been extended", None),
+        (CLOSE, "Due April 1, 2026 (tentative)", None),
+        (OPEN, "Expected to open April 1, 2026", None),
+        (CLOSE, "must be submitted before 12:00 a.m. on April 1, 2026", None),
+        (CLOSE, "Due by 12:00 a.m. on April 1, 2026", None),
+        (CLOSE, "Due by midnight, April 1, 2026", None),
+        (CLOSE, "Applications will not be accepted until April 1, 2026", None),
+        (CLOSE, "2026 deadline: April 1", None),
+        (CLOSE, "FY26 applications are due April 1", None),
+        (CLOSE, "Due April 1 and 15", None),
+        (CLOSE, "Due April 1, second round due 10/1", None),
+    ],
+)
+def test_realistic_phrasings(field, text, expected):
+    got = read_quote(field, text)
+    if expected is None:
+        assert got is None
+    else:
+        assert got == ((expected, None) if field == OPEN else (None, expected))
+
+
+@pytest.mark.parametrize(
+    ("text", "start", "end"),
+    [
+        ("March 1 to April 30", (None, 3, 1), (None, 4, 30)),
+        ("March 1, 2026 – April 30, 2026", *MARCH_TO_APRIL),
+        ("3/1/2026-4/30/2026", *MARCH_TO_APRIL),
+        ("March 1 through April 30, 2026", (None, 3, 1), (2026, 4, 30)),
+        ("November 1, 2026 to January 31", (2026, 11, 1), (None, 1, 31)),
+        ("Monday, March 1 to Friday, April 30", (None, 3, 1), (None, 4, 30)),
+        ("Applications are accepted March 1, 2026 to April 30, 2026", *MARCH_TO_APRIL),
+        ("Open from March 1, 2026 until April 30, 2026 only", *MARCH_TO_APRIL),
+        ("Application window: 3/1/2026 - 4/30/2026", *MARCH_TO_APRIL),
+        ("Round 1: March 1, 2026 to April 30, 2026", *MARCH_TO_APRIL),
+        (
+            "Opens March 1, 2026 at 8:00 a.m. to April 30, 2026 at 5:00 p.m.",
+            *MARCH_TO_APRIL,
+        ),
+        ("April 1, 2026 to April 1, 2026", APRIL_1, APRIL_1),
     ],
 )
 @pytest.mark.parametrize("field", [OPEN, CLOSE])
-def test_range_gives_both_ends(field, text, first, second, bases):
-    names = {"s": "stated", "d": "derived"}
-    assert read_quote(field, text) == [
-        (OPEN, first, names[bases[0]]),
-        (CLOSE, second, names[bases[1]]),
-    ]
+def test_range_gives_both_ends(field, text, start, end):
+    assert read_quote(field, text) == (start, end)
 
 
 @pytest.mark.parametrize(
@@ -121,7 +186,6 @@ def test_range_gives_both_ends(field, text, first, second, bases):
         "March 1 to April 30 July 1 to August 31",
         "February 30, 2026",
         "February 29, 2027",
-        "February 29 to March 31, 2027",
         "April 31",
         "13/4/2026",
         "April 1-30, 2026",
@@ -132,22 +196,14 @@ def test_range_gives_both_ends(field, text, first, second, bases):
         "4/1",
         "4/1/26",
         "3/1 to 4/30/2026",
-        "2026 deadline: April 1",
-        "Opens in March and closes April 30, 2026",
         "June 1 through August 2026",
         "The deadline moved from April 1, 2026 to May 1, 2026",
+        "Projects run July 1, 2026 to June 30, 2027",
     ],
 )
 @pytest.mark.parametrize("field", [OPEN, CLOSE])
 def test_quotes_that_are_not_used(field, text):
-    assert read_quote(field, text) == []
-
-
-def test_strictly_before_or_after_is_not_the_boundary_day():
-    assert read_quote(CLOSE, "must arrive before April 1, 2026") == []
-    assert read_quote(CLOSE, "must arrive prior to April 1, 2026") == []
-    assert read_quote(OPEN, "accepted after April 1, 2026") == []
-    assert read_quote(OPEN, "accepted on or after April 1, 2026")
+    assert read_quote(field, text) is None
 
 
 # Boundary days
@@ -365,9 +421,106 @@ def test_full_and_yearless_dates_that_differ_are_unclear():
     assert dates("2026-01-01", "recurring_windows", *quotes) == UNKNOWN
 
 
-def test_windows_that_share_a_day_are_unclear():
-    quotes = ((OPEN, "March 1 to July 1"), (OPEN, "July 1 to October 1"))
+def test_separate_quotes_that_share_a_day_are_unclear():
+    quotes = [(OPEN, "March 1"), (OPEN, "July 1")]
+    quotes += [(CLOSE, "July 1"), (CLOSE, "October 1")]
     assert dates("2026-08-01", "recurring_windows", *quotes) == UNKNOWN
+
+
+# Ranges stay together
+
+
+@pytest.mark.parametrize("year", ["", ", 2026"])
+def test_back_to_back_ranges(year):
+    quotes = (
+        (OPEN, f"March 1{year} to July 1{year}"),
+        (OPEN, f"July 1{year} to October 1{year}"),
+    )
+    got = dates("2026-08-01", "recurring_windows", *quotes)
+    assert (got[0], got[2], got[4]) == ("2026-07-01", "2026-10-01", "open")
+
+
+@pytest.mark.parametrize("release", ["2026-03-15", "2026-07-10", "2026-12-31"])
+def test_reversed_range_is_kept_whatever_else_is_stated(release):
+    quotes = (
+        (OPEN, "March 1, 2026 to April 30, 2026"),
+        (OPEN, "July 1, 2026 to June 30, 2026"),
+    )
+    got = dates(release, None, *quotes)
+    assert got[:4] == ("2026-07-01", "stated", "2026-06-30", "stated")
+
+
+def test_two_ranges_that_open_together():
+    quotes = (
+        (OPEN, "April 1, 2026 to April 30, 2026"),
+        (OPEN, "April 1, 2026 to May 31, 2026"),
+    )
+    window = ("2026-04-01", "stated")
+    assert dates("2026-04-30", None, *quotes)[2] == "2026-04-30"
+    got = dates("2026-05-01", None, *quotes)
+    assert got == (*window, "2026-05-31", "stated", "open")
+
+
+@pytest.mark.parametrize("field", [OPEN, CLOSE])
+def test_one_day_range(field):
+    one = (field, "April 1, 2026 to April 1, 2026")
+    window = ("2026-04-01", "stated", "2026-04-01", "stated")
+    assert dates("2026-04-01", None, one) == (*window, "open")
+    assert dates("2026-04-02", None, one) == (*window, "closed")
+
+
+def test_range_takes_the_year_from_its_other_end():
+    one = (OPEN, "November 1 to January 31, 2027")
+    window = ("2026-11-01", "derived", "2027-01-31", "stated")
+    assert dates("2026-12-31", None, one) == (*window, "open")
+    two = (OPEN, "November 1, 2026 to January 31")
+    window = ("2026-11-01", "stated", "2027-01-31", "derived")
+    assert dates("2026-12-31", None, two) == (*window, "open")
+    # 2027 has no February 29: that end stays blank.
+    leap = (OPEN, "February 29 to March 31, 2027")
+    assert dates("2027-03-01", None, leap)[:4] == (
+        *(None, "unknown"),
+        *("2027-03-31", "stated"),
+    )
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        [(CLOSE, "March 1 to April 30, 2026")],  # filed under both fields
+        [(OPEN, "March 1"), (CLOSE, "April 30")],  # its parts quoted again
+        [(CLOSE, "April 30, 2026")],
+        [(OPEN, "March 1 to April 30")],
+    ],
+)
+def test_range_quoted_again_is_one_window(extra):
+    quotes = [(OPEN, "March 1 to April 30, 2026"), *extra]
+    for order in (quotes, quotes[::-1]):
+        got = dates("2026-12-31", "annual_cycle", *order)
+        assert got == ("2026-03-01", "derived", "2026-04-30", "stated", "closed")
+
+
+def test_yearless_range_takes_the_year_of_a_full_date():
+    quotes = ((OPEN, "March 1 to April 30"), (CLOSE, "April 30, 2026"))
+    got = dates("2026-12-31", "annual_cycle", *quotes)
+    assert got == ("2026-03-01", "derived", "2026-04-30", "stated", "closed")
+
+
+@pytest.mark.parametrize("year", ["", ", 2026"])
+def test_separate_opening_inside_a_range_is_unclear(year):
+    quotes = ((OPEN, f"March 1{year} to August 31{year}"), (OPEN, f"July 1{year}"))
+    assert dates("2026-07-15", "recurring_windows", *quotes) == UNKNOWN
+
+
+def test_range_beside_a_separate_window():
+    quotes = (
+        (OPEN, "March 1 to April 30"),
+        (OPEN, "July 1"),
+        (CLOSE, "August 31"),
+    )
+    for release, opens in (("2026-04-01", "2026-03-01"), ("2026-08-01", "2026-07-01")):
+        got = dates(release, "recurring_windows", *quotes)
+        assert (got[0], got[4]) == (opens, "open")
 
 
 def test_no_quote_is_unknown():

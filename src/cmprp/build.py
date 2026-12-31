@@ -254,24 +254,26 @@ def _opportunity_rows(record: dict, file: str) -> list[Row]:
 def _add_dates(record: dict, opportunities: list[Row], release: date) -> int:
     """Fill the date columns and status. Returns how many date quotes went unused."""
     readings = {row.values["opportunity_id"]: [] for row in opportunities}
-    quote_owners = []
+    quotes = []  # the columns each date quote speaks for
     for page, i, item, _ in _items(record, "evidence"):
         if item["field"] not in DATE_FIELDS:
             continue
         verified = _verified(page, "evidence", i)
-        reading = read_quote(item["field"], item["quote"]) if verified else []
-        owners = attach(record["state_abb"], page, item) if reading else []
-        quote_owners.append(owners)
-        for owner in filter(None, owners):
-            readings[owner].append(reading)
-    dated = set()
+        reading = read_quote(item["field"], item["quote"]) if verified else None
+        columns = set()
+        for owner in filter(None, attach(record["state_abb"], page, item)):
+            if reading:
+                readings[owner].append(reading)
+                stated = zip(DATE_FIELDS, reading, strict=True)
+                columns |= {(owner, field) for field, day in stated if day}
+        quotes.append(columns)
+    filled = set()
     for row in opportunities:
         key = row.values["opportunity_id"]
         dates = grant_dates(readings[key], row.values["intake_type"], release)
         row.values.update(dates)
-        if any(dates[field] for field in DATE_FIELDS):
-            dated.add(key)
-    return sum(dated.isdisjoint(owners) for owners in quote_owners)
+        filled |= {(key, field) for field in DATE_FIELDS if dates[field]}
+    return sum(filled.isdisjoint(columns) for columns in quotes)
 
 
 def _columns(item: dict) -> dict:

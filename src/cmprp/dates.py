@@ -9,8 +9,7 @@ from collections.abc import Iterable
 from datetime import date
 from typing import NamedTuple
 
-OPEN, CLOSE = "open_date", "close_date"
-DATE_FIELDS = (OPEN, CLOSE)
+DATE_FIELDS = OPEN, CLOSE = "open_date", "close_date"
 YEARLY = ("annual_cycle", "recurring_windows")
 
 
@@ -22,7 +21,7 @@ class Day(NamedTuple):
     day: int
 
 
-Reading = list[tuple[str, Day, str]]  # field, day, basis
+# An opening and a closing. A range quote gives both, any other quote one.
 Window = tuple[Day | None, Day | None]
 
 
@@ -49,26 +48,53 @@ _DATE = re.compile(
 )
 _ORDERS = ("ymd", "mdy", "mdy", "dmy")  # one per alternative above
 
-_WEEKDAY = r"(?:[A-Z][a-z]+day,?\s+)?"
-_RANGE = re.compile(rf",?\s*(?:to|through|thru|until|-|–|—)\s*{_WEEKDAY}")
-_MOVED = re.compile(r"(?i)extend|moved|chang|postpone|reschedul|delay")
-_OFFSET = re.compile(
-    r"(?i)\b(?:days?|weeks?|months?)\s+(?:before|after|from|prior|of)\b"
+# What may stand between a cue and its date.
+_TIME = (
+    r"(?>(?:12(?::00)?\s+)?noon\b|\d{1,2}(?::\d\d)?\s*[ap]\.?\s?m\b\.?|\d{1,2}:\d\d"
+    r"|(?:close of business|end of day|cob)\b)"
+    r"(?:\s*\(?(?:[ecmp][sd]?t|(?:eastern|central|mountain|pacific)"
+    r"(?:\s+(?:standard|daylight))?(?:\s+time)?)\b\)?)?"
 )
-# "Before April 1" does not close on April 1. "On or before April 1" does.
-_STRICT = {
-    OPEN: re.compile(rf"(?<!on or )(?i:after)\s+{_WEEKDAY}$"),
-    CLOSE: re.compile(rf"(?<!on or )(?i:before|prior to)\s+{_WEEKDAY}$"),
+_WEEKDAY = r"\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b"
+_FILL = rf"(?:[\s,:()–—-]|\b(?:date|is|are|of|on|at)\b|{_TIME}|{_WEEKDAY})*"
+
+_OPENING = (
+    r"(?:re)?open(?:s|ed|ing)?|begin(?:s|ning)?|began|start(?:s|ed|ing)?"
+    r"|on or after|not? earlier than|available|accepted"
+    r"|(?:open|available|accepted|submitted) from"
+)
+_CLOSING = (
+    r"due|deadline|deadline for (?:submitting )?(?:applications?|proposals?)"
+    r"|deadline to (?:apply|submit)|by|not? later than|on or before"
+    r"|clos(?:es?|ed|ing)|end(?:s|ed|ing)?|through|thru|until"
+)
+_RANGE_CUE = (
+    rf"{_OPENING}|from|accept(?:s|ing)?|applications?|(?:application|submission) period"
+    r"|(?:window|cycle|round)(?: \d+)?"
+)
+_CUES = {
+    name: re.compile(rf"(?i)\b(?:{words})(?!\w){_FILL}$")
+    for name, words in ((OPEN, _OPENING), (CLOSE, _CLOSING), ("range", _RANGE_CUE))
 }
-# Two days sharing one month: "April 1-30", "1 to 30 April".
-_JOIN = r"\s*(?:,|-|–|—|&|to|through|thru|and|or)\s*"
-_SHARED_MONTH = re.compile(
-    rf"{_MONTH}\s+{_DAY}{_JOIN}\d{{1,2}}(?![\d:/]|\s*[ap]\.?m)"
-    rf"|(?<!\d)\d{{1,2}}{_JOIN}{_DAY}\s+{_MONTH}(?!\s+{_DAY})"
+_ONLY_FILL = re.compile(rf"(?i){_FILL}\.?\s*")
+_BETWEEN = re.compile(rf"(?i){_FILL}(?:\b(?:to|through|thru|until)\b|[-–—]){_FILL}")
+
+# Refused wherever it stands in the quote.
+_REFUSED = re.compile(
+    r"(?i)\b(?:extend|moved|chang|postpon|reschedul|delay|cancel|tentativ|estimat"
+    r"|anticipat|expect)"
+    # Midnight can mean either end of the day.
+    r"|\bmidnight|\b12(?::00)?\s*a\.?\s?m\b|\b0?0:00"
+    # A date without its year in full: "4/1", "4/1/26".
+    r"|(?<![\d/])\d{1,2}/\d{1,2}(?:/\d\d)?(?![\d/])"
 )
-# Date-like text left once the dates are taken out: "4/1", "4/1/26", "August".
-_LEFTOVER = re.compile(rf"\d{{1,2}}/\d{{1,2}}|\d{{1,2}}-\d{{1,2}}-\d\d|{_MONTH}")
-_LEFTOVER_YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?!\d)")
+# Two days sharing one month: "April 1-30", "April 1 and 15".
+_SHARED_MONTH = re.compile(
+    rf"{_MONTH}\s+{_DAY}\s*(?:,|-|–|—|&|to|through|thru|and|or)\s*"
+    r"\d{1,2}(?![\d:/]|\s*(?i:[ap]\.?\s?m|noon))"
+)
+_NOT = re.compile(r"(?i)\b(?:not(?! (?:later|earlier) than)|cannot|no longer)\b")
+_OTHER_YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?!\d)|FY\s*'?\d\d")
 
 
 def _day(match: re.Match) -> Day:
@@ -101,6 +127,42 @@ def _drop_repeats(days: Iterable[Day]) -> set[Day]:
     return {day for day in days if day.year or day[1:] not in full}
 
 
+def read_quote(field: str, quote: str) -> Window | None:
+    """The one date or range a quote states, as written. None when unclear.
+
+    A date counts when a cue for its field stands directly before it, or when
+    the quote holds nothing else.
+    """
+    matches = list(_DATE.finditer(quote))
+    days = [_day(match) for match in matches]
+    if (
+        not days
+        or not all(_exists(day) for day in days)
+        or _REFUSED.search(_DATE.sub(" ", quote))
+        or _SHARED_MONTH.search(quote)
+        or _NOT.search(quote[: matches[0].start()])
+        or (_OTHER_YEAR.search(quote) and not any(day.year for day in days))
+    ):
+        return None
+    before = [" ".join(quote[: match.start()].split()) for match in matches]
+    alone = _ONLY_FILL.fullmatch(before[0]) and _ONLY_FILL.fullmatch(
+        quote[matches[-1].end() :]
+    )
+    if len(days) == 2 and _BETWEEN.fullmatch(
+        quote[matches[0].end() : matches[1].start()]
+    ):
+        return tuple(days) if alone or _CUES["range"].search(before[0]) else None
+    distinct = _drop_repeats(days)
+    if len(distinct) > 1:
+        return None
+    if not alone and not any(_CUES[field].search(text) for text in before):
+        return None
+    return (distinct.pop(), None) if field == OPEN else (None, distinct.pop())
+
+
+# Choosing the dates
+
+
 def _on_or_before(day: Day, end: Day) -> Day:
     same = day._replace(year=end.year)
     return same if same <= end else day._replace(year=end.year - 1)
@@ -111,52 +173,34 @@ def _on_or_after(day: Day, start: Day) -> Day:
     return same if same >= start else day._replace(year=start.year + 1)
 
 
-def _read_range(first: Day, second: Day) -> Reading:
-    bases = ["stated", "stated"]
-    if second.year and not first.year:
-        first, bases[0] = _on_or_before(first, second), "derived"
-    elif first.year and not second.year:
-        second, bases[1] = _on_or_after(second, first), "derived"
-    if not (_exists(first) and _exists(second)):
-        return []
-    return [(OPEN, first, bases[0]), (CLOSE, second, bases[1])]
+def _add_year(span: Window, stated: list[set[Day]]) -> list[Window]:
+    """Give a range the year of its other end, or of the same day stated in full."""
+    start, end = span
+    if start.year and end.year:
+        return [span]
+    starts, ends = (
+        [day] if day.year else [full for full in side if full[1:] == day[1:]]
+        for day, side in zip(span, stated, strict=True)
+    )
+    if ends and not start.year:
+        return [(_on_or_before(start, full), full) for full in ends]
+    return [(full, _on_or_after(end, full)) for full in starts] or [span]
 
 
-def read_quote(field: str, quote: str) -> Reading:
-    """The one date, or the two ends of the one range, that a quote states."""
-    matches = list(_DATE.finditer(quote))
-    days = [_day(match) for match in matches]
-    if not days or not all(_exists(day) for day in days):
-        return []
-    rest = _DATE.sub(" ", quote)
-    if (
-        _SHARED_MONTH.search(quote)
-        or _OFFSET.search(quote)
-        or _LEFTOVER.search(rest)
-        or (_LEFTOVER_YEAR.search(rest) and not any(day.year for day in days))
-        or _STRICT[field].search(quote[: matches[0].start()])
-    ):
-        return []
-    distinct = _drop_repeats(days)
-    if len(distinct) == 1:
-        return [(field, distinct.pop(), "stated")]
-    if len(days) == 2 and not _MOVED.search(quote):
-        between = quote[matches[0].end() : matches[1].start()]
-        if _RANGE.fullmatch(between):
-            return _read_range(*days)
-    return []
+def _separate(days: Iterable[Day], range_ends: set[Day]) -> set[Day]:
+    """Days from single-date quotes that do not repeat the end of a range."""
+    repeated = range_ends | {end._replace(year=None) for end in range_ends}
+    return _drop_repeats(days) - repeated
 
 
-# Choosing the dates
-
-
-def _pair(openings: set[Day], closings: set[Day]) -> list[Window]:
-    """Pair each opening with the first closing on or after it."""
-    if openings and closings and max(closings) < min(openings):
+def _pair(openings: set[Day], closings: set[Day], ranges: set[Window]) -> list[Window]:
+    """Pair each separate opening with the first closing on or after it."""
+    if openings and closings and not ranges and max(closings) < min(openings):
         # Contradictory: kept as stated, so the quality gate stops the release.
         return [(min(openings), max(closings))]
+    ends = closings | {end for _, end in ranges}
     windows: list[Window] = [
-        (start, min((end for end in closings if end >= start), default=None))
+        (start, min((end for end in ends if end >= start), default=None))
         for start in openings
     ]
     paired = {end for _, end in windows}
@@ -181,10 +225,18 @@ def _borrow_openings(openings: set[Day], closings: set[Day]) -> list[Window]:
 
 
 def _windows(
-    openings: set[Day], closings: set[Day], intake_type: str | None, release: date
+    ranges: set[Window],
+    openings: set[Day],
+    closings: set[Day],
+    intake_type: str | None,
+    release: date,
 ) -> list[Window]:
     """Every window the quotes support, with a year on each day."""
-    dated = [{bool(day.year) for day in side} for side in (openings, closings)]
+    reversed_ranges = [(o, end) for o, end in ranges if o.year and end < o]
+    if reversed_ranges:
+        return [min(reversed_ranges)]  # as stated, for the quality gate
+    sides = openings | {o for o, _ in ranges}, closings | {end for _, end in ranges}
+    dated = [{bool(day.year) for day in side} for side in sides]
     shared = {day[1:] for day in openings} & {day[1:] for day in closings}
     if max(map(len, dated)) > 1 or (shared and len(openings) > 1):
         return []  # unclear
@@ -193,18 +245,21 @@ def _windows(
     elif dated == [{True}, {False}]:
         windows = [(o, min(_on_or_after(end, o) for end in closings)) for o in openings]
     elif False not in dated[0] | dated[1]:
-        windows = _pair(openings, closings)
+        windows = _pair(openings, closings, ranges)
     else:
         # A yearly opening alone cannot tell this round from the next.
-        if intake_type not in YEARLY or not closings:
+        if intake_type not in YEARLY or not sides[1]:
             return []
         years = range(release.year - 1, release.year + 3)
         openings = {day._replace(year=y) for day in openings for y in years}
         closings = {day._replace(year=y) for day in closings for y in years}
-        windows = _pair(openings, closings)
+        starts = [(o._replace(year=y), end) for o, end in ranges for y in years]
+        ranges = {(start, _on_or_after(end, start)) for start, end in starts}
+        windows = _pair(openings, closings, ranges)
     # Two openings with one closing: the page's other closing was missed.
     ends = [end for start, end in windows if start and end]
-    return windows if len(ends) == len(set(ends)) else []
+    ends += {end for _, end in ranges}
+    return [*windows, *ranges] if len(ends) == len(set(ends)) else []
 
 
 def _choose(windows: list[Window], release: date) -> Window:
@@ -242,20 +297,26 @@ def status(
 
 
 def grant_dates(
-    readings: Iterable[Reading], intake_type: str | None, release: date
+    readings: list[Window], intake_type: str | None, release: date
 ) -> dict[str, date | str | None]:
     """The two dates, their bases and the status of one grant."""
-    found: dict[str, dict[Day, str]] = {OPEN: {}, CLOSE: {}}
-    for field, day, basis in (item for reading in readings for item in reading):
-        if found[field].get(day) != "stated":
-            found[field][day] = basis
-    sides = [_drop_repeats(found[field]) for field in DATE_FIELDS]
-    window = _choose(_windows(*sides, intake_type, release), release)
-    dates = {f: _to_date(day) for f, day in zip(DATE_FIELDS, window, strict=True)}
-    bases = {
-        f"{field}_basis": found[field].get(day, "derived")
-        if dates[field]
-        else "unknown"
-        for field, day in zip(DATE_FIELDS, window, strict=True)
+    stated = [{day for day in side if day and day.year} for side in zip(*readings)]
+    stated = stated or [set(), set()]
+    ranges = {w for r in readings if all(r) for w in _add_year(r, stated)}
+    single = [reading for reading in readings if not all(reading)]
+    openings, closings = (
+        _separate((r[i] for r in single if r[i]), {w[i] for w in ranges})
+        for i in (0, 1)
+    )
+    windows = _windows(ranges, openings, closings, intake_type, release)
+    window = _choose(windows, release)
+    dates = [_to_date(day) for day in window]
+    bases = [
+        "unknown" if value is None else "stated" if day in full else "derived"
+        for value, day, full in zip(dates, window, stated, strict=True)
+    ]
+    return {
+        **dict(zip(DATE_FIELDS, dates, strict=True)),
+        **{f"{f}_basis": basis for f, basis in zip(DATE_FIELDS, bases, strict=True)},
+        "status": status(*dates, intake_type, release),
     }
-    return dates | bases | {"status": status(*dates.values(), intake_type, release)}

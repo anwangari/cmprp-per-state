@@ -606,6 +606,21 @@ def test_unused_date_quotes_are_counted_without_their_text(runner):
     assert "secret" not in out
 
 
+def test_quote_is_unused_when_its_own_column_is_blank(runner):
+    # 2027 has no February 29: only the closing stays blank.
+    quotes = [
+        quote("open_date", "February 1", grants=[0]),
+        quote("close_date", "February 29", grants=[0]),
+    ]
+    runner.release = "2027-01-01"
+    opps = [opportunity(intake_type="annual_cycle")]
+    summary = runner.ok(state(dated_page(opps, quotes)))
+    assert summary["unused_date_quotes"] == {"KY": 1}
+    both_ends = [quote("close_date", "February 1 to February 29", grants=[0])]
+    summary = runner.ok(state(dated_page(opps, both_ends)))
+    assert summary["unused_date_quotes"] == {}
+
+
 def test_closing_before_opening_is_not_repaired(runner):
     quotes = [
         quote("open_date", "May 1, 2026", grants=[0]),
