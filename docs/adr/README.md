@@ -18,3 +18,4 @@ What was decided, why, what it costs and what was turned down. Don't rewrite an 
 | [ADR-012](0012-memory-manager-for-parallel-runs.md) | Memory manager for parallel agent runs | Accepted; partly superseded by ADR-014 |
 | [ADR-013](0013-autonomous-execution-loop.md) | Autonomous execution loop | Accepted |
 | [ADR-014](0014-memrun-guard-auto-resume.md) | memrun guard resumes on its own; halts only on failure | Accepted |
+| [ADR-015](0015-private-repo-for-working-data.md) | Keep weekly working data in a private companion repo | Proposed |
