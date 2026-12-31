@@ -1267,6 +1267,16 @@ def test_every_separator_in_a_phone_number_is_seen(before, gap, after):
             groups = ["1", *groups]
             assert code_shows_contact(f"{REGISTERED}{before}{gap.join(groups)}{after}")
     assert code_shows_contact(f"{REGISTERED}{before}1{gap}2175550100{after}")
+    for number in (
+        "1217{}5550100",
+        "1217555{}0100",
+        "1217{}555{}0100",
+        "1{}217555{}0100",
+    ):
+        for plus in ("", "+", "%2B", "+ "):
+            written = number.replace("{}", gap)
+            assert code_shows_contact(f"{REGISTERED}{before}{plus}{written}{after}")
+    assert code_shows_contact(f"{REGISTERED}{before}+12175550100{after}")
 
 
 @pytest.mark.parametrize(

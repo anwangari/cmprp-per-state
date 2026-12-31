@@ -335,19 +335,20 @@ def is_web_address(value: str) -> bool:
 
 
 # How many digits the groups of a phone number have, however they are separated.
-_PHONE_GROUPS = ((3, 4), (3, 7), (6, 4), (1, 10))
+_PHONE_GROUPS = ((3, 4), (3, 7), (6, 4), (1, 10), (4, 7), (7, 4))
 _DIGIT_GROUPS = re.compile(r"\d+(?:[\W_]+\d+)*")
 
 
 def _has_written_phone(text: str) -> bool:
     """Digit groups like those of a phone number, or ten digits after "+1"."""
+    text = re.sub(r"\+[\W_]*1", "1-", text)
     for found in _DIGIT_GROUPS.finditer(text):
         sizes = tuple(map(len, re.findall(r"\d+", found[0])))
         for groups in _PHONE_GROUPS:
             for start in range(len(sizes) - len(groups) + 1):
                 if sizes[start : start + len(groups)] == groups:
                     return True
-    return bool(re.search(r"\+[\W_]*1\d{10}(?!\d)", text))
+    return False
 
 
 def code_shows_contact(value: str) -> bool:
