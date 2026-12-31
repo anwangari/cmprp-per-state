@@ -80,11 +80,20 @@ _DATE = (
 # "62761 (217) 555-0100": a phone number and the postcode before it end where
 # their format ends.
 _ALONE = r"(?<![\w$\u00a3\u20ac\u00a5.,/+-])(?<![$\u00a3\u20ac\u00a5] )"
-_PHONE = (
+_NUMBER = (
     r"(?:(?:\+?1[-. ])?(?:\([2-9][0-9]{2}\) ?|[2-9][0-9]{2}(?:[-.] ?| ?))"
     r"[2-9][0-9]{2}(?:[-.] ?| ?)[0-9]{4}|[2-9][0-9]{2}- ?[0-9]{4})"
-    r"(?: ?(?i:x|ext\.?|extension) ?[0-9]{1,5})?(?![\w%$\u00a3\u20ac\u00a5]|[^\w\s]\d)"
+    r"(?: ?(?i:x|ext\.?|extension) ?[0-9]{1,5})?"
 )
+_ENDS = r"(?![\w%$\u00a3\u20ac\u00a5]|[^\w\s]\d)"
+# A bare number after a phone number belongs to it: "217-555-0100 #1234". Not a sum
+# with a sign, a second phone number, or a street: "217-555-0100 5 Elm Street".
+_MORE = (
+    rf"(?:(?!\W*{_NUMBER}{_ENDS})(?!,? [0-9]+[A-Za-z]?(?!\w) [A-Z])"
+    r"[^\w$\u00a3\u20ac\u00a5]+(?:(?i:x|ext|extension)[^\w$\u00a3\u20ac\u00a5]*)?"
+    r"[0-9]\w*(?:[.,][0-9]+)*)"
+)
+_PHONE = rf"{_NUMBER}{_MORE}*{_ENDS}"
 _POSTCODE = rf"[0-9]{{5}}(?:-[0-9]{{4}})?(?=,? {_PHONE})"
 # A postcode is no sum. A quote may not start with one: it would look like a sum.
 _IN_STATE = re.compile(

@@ -506,6 +506,27 @@ def test_phone_numbers_add_no_amounts(text, expected):
     assert amounts(text) == expected
 
 
+@pytest.mark.parametrize(
+    "phone", ["217 555 0100", "(217) 555-0100", "217-555-0100", "1-217-555-0100"]
+)
+@pytest.mark.parametrize(
+    "between", [" #", " # ", "#", " / ", ", ", " (", " - ", " ", "\n", ". ", " ext. #"]
+)
+@pytest.mark.parametrize("number", ["1234", "1,234", "12345"])
+def test_number_after_a_phone_is_no_amount(phone, between, number):
+    text = f"Phone: {phone}{between}{number}"
+    assert amounts(text) == set()
+    for end in ("", ")", " for help", ". Awards are up to $5,000."):
+        assert find_quote(number, text + end) is None
+
+
+@pytest.mark.parametrize("phone", ["217 555 0100", "(217) 555-0100"])
+def test_sum_street_and_second_phone_after_a_phone_are_kept(phone):
+    assert find_quote("$5,000", f"{phone} $5,000 a year") == "$5,000"
+    assert find_quote("5 Elm Street", f"{phone}\n5 Elm Street") == "5 Elm Street"
+    assert find_quote("(217) 555-0101", f"{phone} (217) 555-0101") == "(217) 555-0101"
+
+
 @pytest.mark.parametrize("state", ALL_STATES)
 def test_every_expected_quote_is_found_and_a_changed_one_is_not(state):
     texts = [page.text for page in _saved_pages(STATES / state)]
