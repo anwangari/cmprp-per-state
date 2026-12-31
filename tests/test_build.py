@@ -634,13 +634,23 @@ def linked_input() -> list[dict]:
     return [state(source), federal(page(caps=[cap()]))]
 
 
+# Columns that matching never uses: the whole file must still be read.
+UNUSED = {
+    "opportunities": "state_name",
+    "requirements": "scope",
+    "states": "state_name",
+    "federal_caps": "source_url",
+    "evidence": "field",
+}
+
+
 def flip_a_block(path: Path) -> None:
-    """Damage the first column's data. The footer stays intact."""
+    """Damage the data of one unused column. The footer stays intact."""
     with duckdb.connect() as conn:
-        (start, size), *_ = conn.execute(
+        ((start, size),) = conn.execute(
             "SELECT coalesce(dictionary_page_offset, data_page_offset), "
-            "total_compressed_size FROM parquet_metadata(?)",
-            [str(path)],
+            "total_compressed_size FROM parquet_metadata(?) WHERE path_in_schema = ?",
+            [str(path), UNUSED[path.stem]],
         ).fetchall()
     data = bytearray(path.read_bytes())
     data[start : start + size] = b"\xff" * size
