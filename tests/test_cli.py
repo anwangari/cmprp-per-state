@@ -32,3 +32,18 @@ def test_stub_not_implemented(name: str) -> None:
     result = run(name)
     assert result.returncode == 1
     assert f"{name}: not implemented" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "value", [None, "", "2026-02-30", "20260401", "2026-W01-1", "4/1/2026", "today"]
+)
+def test_build_needs_a_valid_release_date(tmp_path: Path, value: str | None) -> None:
+    output = tmp_path / "out"
+    args = ["build", "--input", str(tmp_path), "--output", str(output)]
+    if value is not None:
+        args += ["--release-date", value]
+    result = run(*args)
+    assert result.returncode == 2
+    assert "--release-date" in result.stderr
+    assert result.stdout == ""
+    assert not output.exists()
