@@ -16,5 +16,5 @@ What was decided, why, what it costs and what was turned down. Don't rewrite an 
 | [ADR-010](0010-mcp-server-over-parquet.md) | v1.1: add an MCP server that reads the released Parquet files | Proposed |
 | [ADR-011](0011-data-dictionary-is-source-of-truth.md) | The data dictionary is the source of truth | Accepted |
 | [ADR-012](0012-memory-manager-for-parallel-runs.md) | Memory manager for parallel agent runs | Accepted; partly superseded by ADR-014 |
-| [ADR-013](0013-autonomous-execution-loop.md) | Autonomous execution loop | Proposed |
+| [ADR-013](0013-autonomous-execution-loop.md) | Autonomous execution loop | Accepted |
 | [ADR-014](0014-memrun-guard-auto-resume.md) | memrun guard resumes on its own; halts only on failure | Accepted |
