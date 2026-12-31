@@ -1,6 +1,6 @@
 # ADR-013: Autonomous execution loop
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-21
 
 Phase 1 stalled with five items labelled `BLOCKED_HUMAN`. Only one needed the operator.
