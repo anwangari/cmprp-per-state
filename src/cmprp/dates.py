@@ -81,19 +81,24 @@ _BETWEEN = re.compile(rf"(?i){_FILL}(?:\b(?:to|through|thru|until)\b|[-–—]){
 
 # Refused wherever it stands in the quote.
 _REFUSED = re.compile(
-    r"(?i)\b(?:extend|moved|chang|postpon|reschedul|delay|cancel|tentativ|estimat"
-    r"|anticipat|expect)"
+    r"(?i)\b(?:extend|moved|chang|postpon|reschedul|delay|cancel|suspend|withdr|waiv"
+    r"|tentativ|estimat|anticipat|expect)"
     # Midnight can mean either end of the day.
     r"|\bmidnight|\b12(?::00)?\s*a\.?\s?m\b|\b0?0:00"
-    # A date without its year in full: "4/1", "4/1/26".
-    r"|(?<![\d/])\d{1,2}/\d{1,2}(?:/\d\d)?(?![\d/])"
+    # A date without its year in full: "4/1", "4/1/26", "4-1-26".
+    r"|(?<![\d/-])\d{1,2}(?:/\d{1,2}|-\d{1,2}-\d\d)"
+    # An alternative or a condition.
+    r"|(?<!\bon )\bor\b|\bor\b(?! (?:before|after)\b)"
+    r"|\b(?:whichever|unless|except|if|subject to|depending|no longer)\b"
+    r"|\b(?:until|while) (?:the )?fund"
 )
-# Two days sharing one month: "April 1-30", "April 1 and 15".
-_SHARED_MONTH = re.compile(
-    rf"{_MONTH}\s+{_DAY}\s*(?:,|-|–|—|&|to|through|thru|and|or)\s*"
-    r"\d{1,2}(?![\d:/]|\s*(?i:[ap]\.?\s?m|noon))"
+# After the first date, once dates, times and weekdays are out: a second
+# deadline, a period or a repeat, as in "and 15", "in October", "for two weeks".
+_AFTER = re.compile(
+    rf"\d|{_MONTH}|(?i:\b(?:days?|weeks?|months?|monthly|quarter(?:ly)?|thereafter)\b)"
 )
-_NOT = re.compile(r"(?i)\b(?:not(?! (?:later|earlier) than)|cannot|no longer)\b")
+_CLOCK = re.compile(rf"(?i){_TIME}|{_WEEKDAY}")
+_NOT = re.compile(r"(?i)\b(?:not(?! (?:later|earlier) than)|cannot)\b")
 _OTHER_YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?!\d)|FY\s*'?\d\d")
 
 
@@ -133,18 +138,20 @@ def read_quote(field: str, quote: str) -> Window | None:
     A date counts when a cue for its field stands directly before it, or when
     the quote holds nothing else.
     """
+    quote = " ".join(quote.split())
     matches = list(_DATE.finditer(quote))
     days = [_day(match) for match in matches]
+    if not days or not all(_exists(day) for day in days):
+        return None
+    after = _CLOCK.sub(" ", _DATE.sub(" ", quote[matches[0].end() :]))
     if (
-        not days
-        or not all(_exists(day) for day in days)
+        _AFTER.search(after)
         or _REFUSED.search(_DATE.sub(" ", quote))
-        or _SHARED_MONTH.search(quote)
         or _NOT.search(quote[: matches[0].start()])
         or (_OTHER_YEAR.search(quote) and not any(day.year for day in days))
     ):
         return None
-    before = [" ".join(quote[: match.start()].split()) for match in matches]
+    before = [quote[: match.start()] for match in matches]
     alone = _ONLY_FILL.fullmatch(before[0]) and _ONLY_FILL.fullmatch(
         quote[matches[-1].end() :]
     )
