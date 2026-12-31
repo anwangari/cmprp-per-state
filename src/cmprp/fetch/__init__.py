@@ -17,6 +17,7 @@ from .snapshot import (
     write_snapshot,
 )
 from .text import decode_html, html_to_text, linked_pdfs, pdf_to_text
+from .unzip import unzip_pdf
 
 __all__ = [
     "FetchError",
@@ -75,6 +76,7 @@ def fetch_page(
     """Fetch `url`; raise only FetchError. `renderer` and timings are injectable for tests.
 
     With `always_render`, HTML that the browser cannot render is `empty`.
+    For a ZIP, the part of `url` after `#` names the PDF to read in it.
     """
     dl = http.download(
         url,
@@ -83,6 +85,8 @@ def fetch_page(
         read_timeout=read_timeout,
         total_timeout=total_timeout,
     )
+    if dl.is_zip:
+        dl = unzip_pdf(dl, url)
     raw_name = "page.pdf" if dl.is_pdf else "page.html"
     files = {raw_name: dl.body}
     final_url, links = dl.final_url, []

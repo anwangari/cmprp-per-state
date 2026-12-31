@@ -29,7 +29,9 @@ BACKOFF = (1, 2)
 MAX_REDIRECTS = 10
 MAX_HTML_BYTES = 5 * 1024 * 1024
 MAX_PDF_BYTES = 25 * 1024 * 1024
+MAX_ZIP_BYTES = 25 * 1024 * 1024
 SNIFF_BYTES = 4
+ZIP_STARTS = (b"PK\x03\x04", b"PK\x05\x06")  # the second is an empty ZIP
 
 
 @dataclass
@@ -39,6 +41,7 @@ class Download:
     charset: str | None  # from the Content-Type header
     body: bytes
     is_pdf: bool
+    is_zip: bool = False
 
 
 def read_limited(
@@ -207,14 +210,14 @@ def _handle(
         raise error
     media, charset = _split_content_type(resp.headers.get("content-type", ""))
     head, chunks = split_head(resp.iter_bytes())
-    is_pdf = media == "application/pdf" or head.startswith(b"%PDF")
-    limit = MAX_PDF_BYTES if is_pdf else MAX_HTML_BYTES
+    is_zip = head.startswith(ZIP_STARTS)
+    is_pdf = not is_zip and (media == "application/pdf" or head.startswith(b"%PDF"))
+    limit = MAX_PDF_BYTES if is_pdf else MAX_ZIP_BYTES if is_zip else MAX_HTML_BYTES
     body = read_limited(chain([head], chunks), limit, url, deadline)
     if expired.is_set():
         raise FetchError("timeout", url)
-    return Download(
-        str(resp.url), "application/pdf" if is_pdf else media, charset, body, is_pdf
-    )
+    content_type = "application/pdf" if is_pdf else media
+    return Download(str(resp.url), content_type, charset, body, is_pdf, is_zip)
 
 
 def download(

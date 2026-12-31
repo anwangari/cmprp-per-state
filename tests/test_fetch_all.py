@@ -159,7 +159,8 @@ def test_changed_page_replaces_the_text(world: World) -> None:
 
 
 @pytest.mark.parametrize(
-    "kind", ["http_404", "redirect_loop", "bad_redirect", "too_large", "pdf_parse"]
+    "kind",
+    ["http_404", "redirect_loop", "bad_redirect", "too_large", "pdf_parse", "zip"],
 )
 def test_failure_is_final_and_keeps_the_good_text(world: World, kind: str) -> None:
     good = world.run()[KY]
