@@ -2,7 +2,7 @@
 
 import re
 import unicodedata
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Sequence
 from decimal import Decimal
 from functools import lru_cache
 from typing import NamedTuple
@@ -11,10 +11,8 @@ from .build import CONTACTS
 from .ids import normalize
 
 UNPUBLISHED = {*CONTACTS, "application_contact"}  # until #11 checks them
-AMOUNTS = (
-    "funding_max",
-    "funding_min",
-)  # in this order: the smallest can rest on the cap
+AMOUNTS = ("funding_max", "funding_min")  # the smallest can rest on the cap
+SMALLEST = 100  # below it: a percentage, a count or a piece of "$1 through $5 million"
 
 
 class Page(NamedTuple):
@@ -57,33 +55,41 @@ def _loose(pattern: str) -> str:
     return re.sub(rf"({_LETTER})(?={_LETTER})", rf"\1{_SPLIT}?", pattern)
 
 
-def _words(*words: str) -> str:
-    """Any of these words, whole or split. Every word looked for near a number is
-    built here."""
-    return rf"(?i:{'|'.join(map(_loose, words))})(?![A-Za-z0-9])"
-
-
-_SCALES = {"thousand": 1000, "k": 1000, "million": 10**6, "m": 10**6}
-_GAP = "(?: |- ?)?"  # before a scale word
-_LONG = r"(?:(?<=,\d\d\d)|(?<=\d\d\d\d))"  # just after "5,000" or "5000"
-_NOT_SCALE = rf"(?!{_LONG} (?i:[km])(?![A-Za-z0-9]))"  # "$5,000 M-F"
-_OPEN_ENDED = rf"(?!{_LONG})(?<!\.\d)(?<!\.\d\d)"  # nothing yet shows where it ends
-_SCALE = rf"{_NOT_SCALE}{_GAP}(?P<scale>{_words(*_SCALES)})"
-_UNREAD_SCALE = _words("hundred", "billion", "trillion", "mil", "mm", "bn")
-# A number cut short is another number: "$5" from "$5,000", "$5 000" or "$5 million".
-_GROUP = r"\d{3}(?!\d|,\d)"
-_NUMBER_ENDS = (
-    rf"(?!\w|[.,']\d|(?: |- ){_GROUP}| ?[.,'] ?000(?!\d)| ?%"
-    # "$5, 100", but not the next sentence in "$5,000. 100 homes".
-    rf"|{_OPEN_ENDED} ?[.,'] ?{_GROUP}"
-    rf"|{_NOT_SCALE}{_GAP}{_words(*_SCALES)}|{_GAP}{_UNREAD_SCALE}"
-    # Part of a fraction or a date, unlike "$5,000/2 years".
-    rf"|{_OPEN_ENDED}(?<!\d\d\d)(?:/\d| ?(?:\d/\d(?![\d/])|[\u00bc-\u00be])))"
+# A cluster is a number with everything around it that could change its value. When
+# in doubt it is longer: an amount is read only when it is the whole cluster.
+_SCALES = ("hundred", "thousand", "million", "billion", "trillion", "k", "m", "mm")
+_SCALES += ("mil", "bn", "bil", "grand")
+_SCALE = rf"(?i:{'|'.join(_loose(word) for word in _SCALES)})s?(?![A-Za-z])\w*"
+_PERCENT = rf"(?:[%\u00a2]|(?i:{_loose('percent|per[ -]cent')})(?![A-Za-z])\w*)"
+_SIGN = rf"(?:[$\u00a3\u20ac\u00a5]|(?<!\w)(?i:{_loose('usd')}))"
+_FRACTION = "[\u00bc-\u00be\u2150-\u215f\u2189]"
+# Ends a cluster early: "$5,000. 25 homes" and "$5,000, 2026", not "$5,000, 250".
+_SENTENCE_END = r"(?:(?<=,\d\d\d)|(?<=,\d\d\d\.\d\d))[.,)\]]+ (?=\d)(?!\d{3}(?!\d))"
+# "Sept. 2nd, 2026". Not "may 1, 2026", "$May 1, 2026" or "May 1, 2026/27".
+_MONTHS = "january february march april may june july august september october"
+_MONTHS += " november december jan feb mar apr jun jul aug sep sept oct nov dec"
+_DATE = (
+    rf"(?<![\w$\u00a3\u20ac\u00a5])(?<![$\u00a3\u20ac\u00a5] )(?=[A-Z])"
+    rf"(?i:{'|'.join(map(_loose, _MONTHS.split()))})(?:\.? |\.)"
+    r"(?:0?[1-9]|[12][0-9]|3[01])(?i:st|nd|rd|th)?(?:, ?| )(?:19|20)[0-9][0-9]"
+    r"(?![\w%$\u00a3\u20ac\u00a5]|[^\w\s]\d)"
 )
-_NUMBER_STARTS = (
-    r"(?<!\w)(?<!\d[.,'])(?<!(?<!\d\d)\d/)"
-    rf"(?!(?:(?<=\d )|(?<=\d[.,'] )|(?<=\d [.,'])|(?<=\d- )){_GROUP})"
+_CLUSTER = re.compile(
+    rf"{_DATE}|(?:{_SIGN} ?[.,]?|[.,]|(?<!\w)\w*?)\d\w*"
+    rf"(?:(?!{_SENTENCE_END})[^\w$\u00a3\u20ac\u00a5]*"
+    rf"(?:\d\w*|{_FRACTION}\w*|{_PERCENT}|{_SCALE}))*"
 )
+# "$1 to $5 million": the first number may be in millions too.
+_SMALL = re.compile(rf"{_SIGN}? ?\d{{1,3}}(?:\.\d+)?")
+_JOINED = re.compile(rf" ?(?:-+|,? ?(?i:{_loose('to|and|or')})) ?(?i:us)?")
+_SCALED = re.compile(rf"(?<![A-Za-z]){_SCALE}")
+_WHOLE = r"(?:0|[1-9][0-9]{0,2}(?:,[0-9]{3})+|[1-9][0-9]*)"
+_SUM = re.compile(
+    rf"(?:[$\u00a3\u20ac\u00a5]|(?i:usd))? ?(?:(?P<plain>{_WHOLE}(?:\.[0-9][0-9])?)"
+    rf"|(?P<scaled>{_WHOLE}(?:\.[0-9]+)?)[ -](?P<scale>(?i:thousand|million)))"
+)
+# Counts, years and dates next to a sum: "up to 2 awards of $5,000 in 2026".
+_NOT_A_SUM = re.compile(rf"[0-9][0-9]?|(?:19|20)[0-9][0-9]|{_DATE}")
 
 
 @lru_cache(maxsize=64)
@@ -122,26 +128,42 @@ def _pattern(quote: str) -> re.Pattern | None:
             pattern += f"[-{_SPLIT}]" + ("?" if part == _SPLIT else "")
         else:
             pattern += _loose(re.escape(part))
-    # Also with a sign around it: "$5," is a part of "$5, 000".
-    if re.match(r"[^\w%]*\d", wanted):
-        pattern = re.sub(r"\d", lambda m: _NUMBER_STARTS + m[0], pattern, count=1)
-    elif wanted[0].isalnum():
+    if wanted[0].isalnum():
         # A capital after the hyphen starts a new word: "function- This may include".
         cut = "" if wanted[0].isupper() else rf"(?<!{_LETTER}{_SPLIT})"
         pattern = rf"(?<!\w){cut}" + pattern
-    if re.search(r"\d[^\w%]*$", wanted):
-        last = max(m.end() for m in re.finditer(r"\d", pattern))
-        pattern = pattern[:last] + _NUMBER_ENDS + pattern[last:]
-    elif wanted[-1].isalnum():
+    if wanted[-1].isalnum():
         pattern += rf"(?!\w|{_SPLIT}[^A-Z])"
     return re.compile(pattern)
 
 
+@lru_cache(maxsize=64)
+def _clusters(comparable: str) -> list[tuple[int, int]]:
+    clusters: list[tuple[int, int]] = []
+    # The next cluster, seen from the end. "$1-" may be a cut of "$1-$5 million".
+    follows, scaled = len(comparable), True
+    for found in reversed(list(_CLUSTER.finditer(comparable))):
+        start, end = found.span()
+        joined = _JOINED.fullmatch(comparable, end, follows)
+        if scaled and joined and _SMALL.fullmatch(found[0]):
+            end = follows  # unreadable, and no quote can cut it off
+        else:
+            scaled = bool(_SCALED.search(found[0]))
+        clusters.append((start, end))
+        follows = start
+    return clusters[::-1]
+
+
 def find_quote(quote: str, text: str) -> str | None:
-    """The page's own wording of a quote, on one line. None when it is not there."""
+    """The page's own wording of a quote, on one line. None when it is not there, or
+    only as a cut through a cluster."""
     pattern = _pattern(quote)
     page, spans = _comparable(text)
     found = pattern.search(page) if pattern else None
+    while found and any(
+        start < edge < end for start, end in _clusters(page) for edge in found.span()
+    ):
+        found = pattern.search(page, found.start() + 1)
     if not found:
         return None
     start, end = spans[found.start()][0], spans[found.end() - 1][1]
@@ -150,54 +172,44 @@ def find_quote(quote: str, text: str) -> str | None:
 
 # Amounts
 
-_CURRENCY = rf"(?:[$\u20ac\u00a3]|\b{_words('usd')})"
-_AMOUNT = re.compile(
-    rf"(?P<sign>{_CURRENCY} ?)?{_NUMBER_STARTS}(?<![.,'])"
-    r"(?P<whole>\d{1,3}(?:,\d{3})+|\d+)(?P<decimals>\.\d+)?"
-    rf"(?:{_SCALE}|{_NUMBER_ENDS})"
-    # "1,000 to $5,000" and "5,000 dollars" are money too.
-    rf"(?P<money>(?= ?(?:-|{_words('to', 'and')}) ?{_CURRENCY})"
-    rf"| ?{_words('dollars', 'dollar', 'usd')})?"
-    rf"|(?P<unread>{_CURRENCY} ?[.,]?\d)"
-)
+
+def _read_clusters(quote: str) -> list[tuple[str, Decimal | None]]:
+    """Each cluster and its value. None when it cannot be read."""
+    text = _comparable(quote)[0]
+    clusters = [text[start:end].replace(_SPLIT, "") for start, end in _clusters(text)]
+    return [(cluster, _value(cluster)) for cluster in clusters]
 
 
-def _read_amounts(quote: str) -> Iterator[tuple[Decimal | None, bool]]:
-    """Each number a quote states, and whether it is clearly money. None for a number
-    that cannot be read."""
-    for found in _AMOUNT.finditer(_comparable(quote)[0]):
-        scale = (found["scale"] or "").replace(_SPLIT, "").lower()
-        decimals = found["decimals"] or ""
-        money = scale or found["sign"] or found["unread"] or found["money"] is not None
-        value = None
-        # Without a scale word, "5.000" may be 5,000 written another way.
-        if not found["unread"] and (scale or len(decimals) <= len(".00")):
-            value = Decimal(found["whole"].replace(",", "") + decimals)
-            value *= _SCALES.get(scale, 1)
-        yield value, bool(money)
+def _value(cluster: str) -> Decimal | None:
+    found = _SUM.fullmatch(cluster)
+    if not found:
+        return None
+    number = Decimal((found["plain"] or found["scaled"]).replace(",", ""))
+    scale = (found["scale"] or "").lower()
+    return number * {"": 1, "thousand": 1000, "million": 10**6}[scale]
 
 
 def amounts(quote: str) -> set[Decimal]:
-    """Every number a quote states, with "$1.5 million" read as 1,500,000."""
-    return {value for value, _ in _read_amounts(quote) if value is not None}
-
-
-def _has_smaller_sum(quote: str, cap: Decimal) -> bool:
-    """True for a sum between zero and the cap, and for one that cannot be read."""
-    return any(
-        money and (value is None or 0 < value < cap)
-        for value, money in _read_amounts(quote)
-    )
+    """Every number that can be read, with "$1.5 million" as 1,500,000."""
+    return {value for _, value in _read_clusters(quote) if value is not None}
 
 
 def _supports_zero(lowest: list[str], highest: list[str], cap: Decimal | None) -> bool:
-    """A minimum of 0 is stated, or only a cap is (the dictionary's rule)."""
-    limit = cap or Decimal(0)  # without a cap, no sum is known to be below it
-    if any(0 in amounts(q) and not _has_smaller_sum(q, limit) for q in lowest):
-        return True
-    return any(cap in amounts(quote) for quote in lowest) and not any(
-        _has_smaller_sum(quote, limit) for quote in lowest + highest
-    )
+    """A minimum of 0 is stated, or only a cap is (the dictionary's rule), and no
+    other sum could be the minimum."""
+
+    def clear(quote: str) -> bool:
+        return all(
+            value == 0
+            or _NOT_A_SUM.fullmatch(cluster)
+            or (value is not None and cap is not None and value >= cap)
+            for cluster, value in _read_clusters(quote)
+        )
+
+    if cap is None:
+        return any(0 in amounts(quote) and clear(quote) for quote in lowest)
+    stated = any(amounts(quote) & {0, cap} for quote in lowest)
+    return stated and all(map(clear, lowest + highest))
 
 
 # Checking an answer
@@ -272,10 +284,12 @@ def _check_amounts(
             continue
         value = Decimal(str(grant[field]))
         if field == "funding_min" and value == 0:
-            cap = grant["funding_max"] and Decimal(str(grant["funding_max"]))
+            cap = grant["funding_max"]
+            cap = None if cap is None else Decimal(str(cap))
             supported = _supports_zero(quotes[field], quotes["funding_max"], cap)
         else:
-            supported = any(value in amounts(quote) for quote in quotes[field])
+            stated = any(value in amounts(quote) for quote in quotes[field])
+            supported = stated and value >= SMALLEST
         if not supported:
             grant[field] = None
             drops.append(f"{field}_not_supported")
