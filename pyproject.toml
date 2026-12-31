@@ -17,7 +17,11 @@ cmprp = "cmprp.cli:main"
 memrun = "memrun.cli:main"
 
 [dependency-groups]
-dev = ["pytest", "ruff"]
+dev = [
+    "frictionless>=5.21.0",
+    "pytest",
+    "ruff",
+]
 
 [build-system]
 requires = ["hatchling"]

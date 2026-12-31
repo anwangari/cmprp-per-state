@@ -15,6 +15,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import date
 from functools import cached_property
+from hashlib import sha256
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -51,6 +52,7 @@ from .evidence import (
 from .fetch_all import Store, StoreError
 from .people import Offices, code_shows_contact
 from .registry import STATE_NAMES
+from .release import MANIFEST, PACKAGE, RELEASE_FILES, datapackage, digests, manifest
 from .schema import KEYS, Column, load_columns, load_extraction_schema
 
 MAX_AGE_DAYS = 7
@@ -155,8 +157,10 @@ class Release:
     columns: dict[str, list[tuple[str, str]]]
     tables: dict[str, list[dict[str, Any]]]
     files: dict[str, bytes]
+    digests: dict[str, dict[str, Any]]  # of every file but the manifest
     as_csv: dict[str, bytes | None]  # each Parquet table as the build writes it
     inputs: dict[str, dict]
+    input_hashes: dict[str, str]
     old: Tables | None
     old_inputs: dict[str, dict]
     pages: dict[str, list[Page]]
@@ -328,6 +332,13 @@ def load(
             files[name] = (release / name).read_bytes()
         except OSError:
             raise GateError("unreadable", name) from None
+    for name in RELEASE_FILES:  # a release that is not published yet has none
+        if (release / name).exists():
+            try:
+                load_json(release / name)
+                files[name] = (release / name).read_bytes()
+            except (OSError, ValueError, RecursionError):
+                raise GateError("unreadable", name) from None
     try:
         old = read_release(previous) if previous else None
     except BuildError as exc:
@@ -344,8 +355,13 @@ def load(
         columns=columns,
         tables=tables,
         files=files,
+        digests=digests(release),
         as_csv=as_csv,
         inputs=_read_inputs(inputs),
+        input_hashes={
+            path.stem: sha256(path.read_bytes()).hexdigest()
+            for path in sorted(inputs.glob("*.json"))
+        },
         old=old,
         old_inputs=_read_inputs(previous_inputs) if previous_inputs else {},
         pages=pages,
@@ -426,6 +442,8 @@ def _schema(r: Release) -> Iterator[Problem]:
                     yield _at("repeated_id", table, {key: value}, key)
         if r.files[f"{table}.csv"] != r.as_csv[table]:
             yield Problem("csv_differs", table)
+    if r.names & {*RELEASE_FILES}:  # both or none
+        expected_files |= {*RELEASE_FILES}
     if r.names != expected_files:
         yield Problem("unexpected_file")
     yield from _links(r)
@@ -433,6 +451,21 @@ def _schema(r: Release) -> Iterator[Problem]:
         yield Problem("differs_from_tables", "changes.csv")
     if r.files["feed.xml"] != r.feed.encode():
         yield Problem("differs_from_tables", "feed.xml")
+    yield from _release_files(r)
+
+
+def _release_files(r: Release) -> Iterator[Problem]:
+    """Both files must be what this release and the dictionary give."""
+    if PACKAGE in r.files and r.files[PACKAGE] != datapackage(r.schema):
+        yield Problem("differs_from_dictionary", PACKAGE)
+    if MANIFEST in r.files:
+        wanted = manifest(r, r.digests)
+        if r.files[MANIFEST] != wanted:
+            found, wanted = json.loads(r.files[MANIFEST]), json.loads(wanted)
+            found = found if isinstance(found, dict) else {}
+            wrong = [key for key in wanted if found.get(key) != wanted[key]]
+            for key in wrong or [None]:
+                yield Problem("differs_from_release", MANIFEST, column=key)
 
 
 def _links(r: Release) -> Iterator[Problem]:
@@ -833,6 +866,29 @@ def _feed_people(r: Release) -> Iterator[Problem]:
                 yield Problem("person_or_unknown_text", "feed.xml", column=name)
 
 
+def _json_texts(value: Any) -> set[str]:
+    if isinstance(value, str):
+        return {value}
+    if isinstance(value, dict):
+        value = [*value, *value.values()]
+    return set().union(*map(_json_texts, value)) if isinstance(value, list) else set()
+
+
+def _release_people(r: Release) -> Iterator[Problem]:
+    """Every text of the two files but the release date and the dictionary's."""
+    known = {*r.schema, r.day.isoformat()}
+    for columns in r.schema.values():
+        for name, column in columns.items():
+            known |= {name, column.meaning, *(column.values or [])}
+    for file in RELEASE_FILES:
+        for text in _json_texts(json.loads(r.files.get(file, b"{}"))) - known:
+            if re.fullmatch("[0-9a-f]{64}", text):
+                continue
+            is_model = _MODEL.fullmatch(text) and not code_shows_contact(text)
+            if not is_model and Offices([], []).shows_person(text, bare=True):
+                yield Problem("person", file)
+
+
 def _xml_texts(data: bytes) -> set[str]:
     found = set()
     for element in ET.fromstring(data).iter():
@@ -861,6 +917,7 @@ def _people(r: Release) -> Iterator[Problem]:
     yield from _evidence_people(r)
     yield from _changes_people(r)
     yield from _feed_people(r)
+    yield from _release_people(r)
 
 
 # Eval

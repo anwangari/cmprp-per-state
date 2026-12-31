@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from .config import LLMConfig
     from .extract import Outcome
+    from .gate import Release
     from .llm import Budget, LLMClient
     from .registry import Entry
 
@@ -95,28 +96,51 @@ def _build(
     return 0
 
 
+def _load_release(args: argparse.Namespace, folder: Path) -> "Release":
+    from .gate import load
+
+    return load(
+        folder,
+        args.input,
+        args.store,
+        args.eval,
+        args.run_date,
+        args.previous,
+        args.previous_input,
+    )
+
+
 def _gate(args: argparse.Namespace) -> int:
     """0: passed. 1: blocked. 2: could not run."""
-    from .gate import GateError, judge, load
+    from .gate import GateError, judge
 
     try:
-        result = judge(
-            load(
-                args.release,
-                args.input,
-                args.store,
-                args.eval,
-                args.run_date,
-                args.previous,
-                args.previous_input,
-            )
-        )
+        result = judge(_load_release(args, args.release))
     except GateError as exc:
         return _fail(exc.kind, 2, file=exc.file)
     except Exception as exc:  # noqa: BLE001 - a traceback could repeat a value
         return _fail("crashed", 2, problem=type(exc).__name__)
     print(json.dumps(result))
     return 0 if result["passed"] else 1
+
+
+def _release(args: argparse.Namespace) -> int:
+    """0: published. 1: blocked. 2: could not run. 75: another release runs."""
+    from .gate import GateError
+    from .release import ReleaseBusy, ReleaseError, release
+
+    try:
+        result = release(
+            args.release, args.output, lambda folder: _load_release(args, folder)
+        )
+    except ReleaseBusy:
+        return _fail("busy", EXIT_BUSY)
+    except (GateError, ReleaseError) as exc:
+        return _fail(exc.kind, 2, file=exc.file)
+    except Exception as exc:  # noqa: BLE001 - a traceback could repeat a value
+        return _fail("crashed", 2, problem=type(exc).__name__)
+    print(json.dumps(result))
+    return 0 if result["published"] else 1
 
 
 def _fail(error: str, code: int = 1, **details: Any) -> int:
@@ -306,13 +330,15 @@ def main(argv: list[str] | None = None) -> int:
                 action="store_true",
                 help="there is no last release: every ID is new",
             )
-        elif name == "gate":
+        elif name in ("gate", "release"):
             for option in ("--release", "--input", "--store"):
                 p.add_argument(option, type=Path, required=True, metavar="DIR")
             p.add_argument("--eval", type=Path, required=True, metavar="REPORT")
             p.add_argument("--run-date", type=_iso_date, required=True)
             for option in ("--previous", "--previous-input"):
                 p.add_argument(option, type=Path, metavar="DIR")
+            if name == "release":
+                p.add_argument("--output", type=Path, required=True, metavar="DIR")
         elif name == "fetch-all":
             p.add_argument("--store", type=Path, required=True)
             p.add_argument("--run-date", type=_iso_date, required=True)
@@ -338,10 +364,10 @@ def main(argv: list[str] | None = None) -> int:
         return _predict(args.output, args.states)
     if args.command == "build":
         return _build(args.input, args.output, args.release_date, args.previous)
-    if args.command == "gate":
+    if args.command in ("gate", "release"):
         if (args.previous is None) != (args.previous_input is None):
             parser.error("--previous and --previous-input come together")
-        return _gate(args)
+        return _gate(args) if args.command == "gate" else _release(args)
     if args.command == "eval":
         from .eval import DEFAULT_FIXTURES, run_eval
 
@@ -351,10 +377,7 @@ def main(argv: list[str] | None = None) -> int:
             args.report,
             args.write_baseline,
         )
-    if args.command == "check-sources":
-        return _check_sources(args.states)
-    print(f"{args.command}: not implemented", file=sys.stderr)
-    return 1
+    return _check_sources(args.states)
 
 
 if __name__ == "__main__":
