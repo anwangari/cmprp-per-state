@@ -562,6 +562,8 @@ LOST_RULES = {
     "TN": ["Each letter of support must include", "Taking exception to state"],
     "WV": ["Following notification that", "The application shall include"],
 }
+# Blank until a person confirms them (#58). No other contact is lost.
+PHONES = ("IL", "IN", "WV")
 
 
 def without_lost_rules(state: str) -> dict:
@@ -575,14 +577,23 @@ def without_lost_rules(state: str) -> dict:
         )
     ]
     assert len(known["requirements"]) - len(left) == len(starts)
-    return known | {"requirements": left}
+    assert bool(known["state"]["contact_phone"]) == (state in PHONES)
+    return known | {
+        "requirements": left,
+        "state": known["state"] | {"contact_phone": None},
+        "evidence": [e for e in known["evidence"] if e["field"] != "contact_phone"],
+    }
 
 
 @pytest.mark.parametrize("state", ALL_STATES)
 def test_expected_answers_lose_only_the_listed_rules(state):
     given = expected_answer(state)
     checked = check_answer(given, _saved_pages(STATES / state))
-    assert len(checked.drops) == len(LOST_RULES.get(state, ()))
+    phone = ["contact_phone_not_confirmed", "contact_phone_quote"]
+    phone = phone if state in PHONES else []
+    lost = [drop for drop in checked.drops if drop not in phone]
+    assert len(lost) == len(LOST_RULES.get(state, ()))
+    assert len(checked.drops) == len(lost) + len(phone)
     known = without_lost_rules(state)
 
     def in_order(answer: dict) -> dict:
@@ -848,7 +859,6 @@ CONTACT_PAGE = "https://health.example.gov/contact-us"
 PORTAL = "https://forms.example.com/cmp/apply"
 DETAILS = {
     "contact_email": MAILBOX,
-    "contact_phone": PHONE,
     "mailing_address": ADDRESS,
     "contact_page_url": CONTACT_PAGE,
 }
@@ -881,13 +891,13 @@ def test_office_details_are_kept_with_their_quotes_and_page():
     assert checked.drops == []
     assert kept_contacts(checked) == DETAILS
     assert checked.source_urls["state"] == OFFICE
-    assert checked.source_urls["evidence"] == [MAIN] + [OFFICE] * 4
+    assert checked.source_urls["evidence"] == [MAIN] + [OFFICE] * 3
     quotes = [quote(field, value) for field, value in DETAILS.items()]
     assert checked.extraction["evidence"][1:] == quotes
 
 
 @pytest.mark.parametrize("beside", ["Maria {}", "{} (Maria)", "MARIA: {}", "Doe\n{}"])
-@pytest.mark.parametrize("field", ["contact_email", "contact_phone", "mailing_address"])
+@pytest.mark.parametrize("field", ["contact_email", "mailing_address"])
 def test_single_name_beside_a_contact_is_not_kept(field, beside):
     text = beside.format(DETAILS[field])
     state = {field: DETAILS[field]}
@@ -896,6 +906,56 @@ def test_single_name_beside_a_contact_is_not_kept(field, beside):
     assert kept_contacts(checked) == {}
     assert "person_in_quote" in checked.drops
     assert "maria" not in str(checked).lower() and "Doe" not in str(checked)
+
+
+NUMBERS = [PHONE, "217-555-0100", "217.555.0100", "217 555 0100", "2175550100"]
+NUMBERS += ["1-217-555-0100", "555-0100", "217-555-\n0100", "(217) 555-0100 x12"]
+
+
+@pytest.mark.parametrize("number", NUMBERS)
+def test_no_phone_number_is_published(number):
+    """In no field, whatever stands around it, and each loss is counted."""
+    line = f"Office of Care {number}"
+    page = office_page(line, "Resources", number, "A budget is required.")
+    given = answer(
+        [grant(line), grant(administering_agency=line)],
+        [rule(line, quote="A budget is required."), rule("Budget.", quote=line)],
+        [title(line, 0), title("Example Grant", 1), quote("intake_type", line, [1])]
+        + [quote("contact_phone", number)],
+        agency=line,
+        contact_phone=number,
+    )
+    checked = check_answer(given, [page])
+    assert "555" not in str(checked) and "0100" not in str(checked)
+    assert checked.extraction["state"]["contact_phone"] is None
+    assert Counter(checked.drops) == {
+        "contact_phone_not_confirmed": 1,
+        "contact_phone_quote": 1,
+        "person_in_rule": 1,
+        "person_in_evidence_quote": 1,
+        "person_in_quote": 2,
+        "person_in_agency": 1,
+        "person_in_administering_agency": 1,
+        "intake_type_not_supported": 1,
+        "title_not_supported": 1,
+        "grant_without_title": 1,
+    }
+
+
+@pytest.mark.parametrize("number", NUMBERS)
+@pytest.mark.parametrize("field", DETAILS)
+def test_phone_beside_a_contact_costs_only_a_quote_that_holds_it(field, number):
+    value = DETAILS[field]
+    for line in (f"{value} {number}", f"{number} {value}", f"{value}\n{number}"):
+        page = office_page(line)
+        assert kept_contacts(check_contacts({field: value}, page)) == {field: value}
+        given = answer(
+            [grant()], quotes=[title(), quote(field, line)], **{field: value}
+        )
+        checked = check_answer(given, [page])
+        assert kept_contacts(checked) == {}
+        assert "person_in_quote" in checked.drops
+        assert "0100" not in str(checked)
 
 
 def test_no_contact_means_no_contact_page():
@@ -913,12 +973,6 @@ def test_no_contact_means_no_contact_page():
         ("contact_email", MAILBOX, f"office-\n{MAILBOX}", "supported"),
         ("contact_email", "jane.doe@example.gov", None, "office"),
         ("contact_email", "cmp@example.com", None, "office"),
-        ("contact_phone", PHONE, "(217) 555-0199", "supported"),
-        ("contact_phone", PHONE, f"{PHONE}5", "supported"),
-        ("contact_phone", PHONE, f"Jane Doe\n{PHONE}", "supported"),
-        ("contact_phone", PHONE, f"Direct line: {PHONE}", "supported"),
-        ("contact_phone", PHONE, f"Fax: {PHONE}", "supported"),
-        ("contact_phone", "555-0100", None, "office"),
         ("mailing_address", ADDRESS, "5 Elm Street, Exampleville", "supported"),
         ("mailing_address", ADDRESS, f"{ADDRESS}-1234", "supported"),
         ("mailing_address", ADDRESS, f"Attn: Jane Doe, {ADDRESS}", None),
@@ -945,7 +999,7 @@ def test_other_details_are_blank_with_a_reason(field, value, line, reason):
     [
         [],
         [quote("contact_email", "Example Agency")],
-        [quote("contact_phone", MAILBOX)],
+        [quote("mailing_address", MAILBOX)],
         [quote("contact_email", f"Jane Doe {MAILBOX}")],
     ],
 )
@@ -958,19 +1012,18 @@ def test_contact_needs_a_quote_that_holds_it_and_no_person(quotes):
 
 def test_contacts_of_two_pages_are_never_mixed():
     first = office_page(MAILBOX, url=OFFICE)
-    second = office_page(ADDRESS, PHONE, url=f"{OFFICE}/2")
-    three = {k: v for k, v in DETAILS.items() if k != "contact_page_url"}
-    checked = check_contacts(three, first, second)
+    second = office_page(ADDRESS, CONTACT_PAGE, PHONE, url=f"{OFFICE}/2")
+    checked = check_contacts(DETAILS, first, second)
     assert kept_contacts(checked) == {
-        "contact_phone": PHONE,
         "mailing_address": ADDRESS,
+        "contact_page_url": CONTACT_PAGE,
     }
     assert checked.drops == ["quote_not_found", "contact_email_on_another_page"]
     assert checked.source_urls["state"] == second.url
     assert MAILBOX not in str(checked.extraction)
 
     # The first page wins a tie.
-    two = {"contact_email": MAILBOX, "contact_phone": PHONE}
+    two = {"contact_email": MAILBOX, "mailing_address": ADDRESS}
     checked = check_contacts(two, first, second)
     assert kept_contacts(checked) == {"contact_email": MAILBOX}
     assert checked.source_urls["state"] == first.url

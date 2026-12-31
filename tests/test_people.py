@@ -12,10 +12,12 @@ from cmprp.people import (
     _JOBS,
     _REACH,
     _STREETS,
-    PHONE,
     Offices,
     is_address,
-    plain,
+    is_web_address,
+    may_hold_phone,
+    one_line,
+    whole,
 )
 
 SITE = "https://health.example.org/cmp"
@@ -101,7 +103,6 @@ def test_acronym_is_known_when_a_page_explains_it():
         "Jane Doe",  # nothing next to the name
         "contact jane doe",  # no capitals
         "Virginia, Director",  # a first name that is also a state
-        "Contact April 5 days before",  # or a month
         "Projects of Jane Doe and Maria Roe",
     ],
 )
@@ -152,48 +153,6 @@ def test_other_mailbox(name):
 )
 def test_official_host(host, official):
     assert offices().is_mailbox(f"cmp@{host}") == official
-
-
-# Phone numbers
-
-FORMATS = [NUMBER, "217-555-0100", "217.555.0100", "217 555 0100", "2175550100"]
-FORMATS += ["1-217-555-0100", "+1 (217) 555-0100", "(217)555-0100"]
-
-
-@pytest.mark.parametrize("number", FORMATS)
-@pytest.mark.parametrize(
-    ("line", "kept"),
-    [
-        ("Phone: {}", True),
-        ("Commission Switchboard\n{}\nLast Updated: May 1, 2027", True),
-        ("5 Elm Street\nExampleville, Ohio 43000\n{}\ncmp@example.gov", True),
-        ("Jane Doe {}", False),
-        ("Jane Doe\nProgram Office\n{}", False),
-        ("Jane Grant\n{}", False),
-        ("Maria: {}", False),
-        ("MARIA {}", False),
-        ("{} (Jane)", False),
-        ("{}\nJane Doe", False),
-        ("Ms. Doe can be reached at {}", False),
-        ("Program Coordinator: {}", False),
-        ("jane.doe@example.gov {}", False),
-        ("{} jane.doe@example.gov", False),
-        ("Direct: {}", False),
-        ("Cell {}", False),
-        ("{} ext. 12", False),
-        ("{} x12", False),
-        ("12{}", False),
-        ("{}5", False),
-        ("{}-55", False),
-        ("Phone: {0}\n\nOffice of Care\nJane Doe\n{0}", False),  # any place counts
-    ],
-)
-def test_office_phone(number, line, kept):
-    assert offices(line.format(number)).is_office_phone(number) == kept
-
-
-def test_phone_must_be_on_a_page():
-    assert not offices("Phone: (217) 555-0199").is_office_phone(NUMBER)
 
 
 # Addresses
@@ -269,8 +228,6 @@ def test_street_word_does_not_hide_a_name(street):
     for word in (street, street.title(), street.upper()):
         assert offices().shows_person(f"1. Director: Jane Doe. {word} the form")
         assert offices().shows_person(f"5 Jane Doe {word}, Director")
-        page = f"1. Jane Doe {word}\n{NUMBER}"
-        assert not offices(page).is_office_phone(NUMBER)
 
 
 @pytest.mark.parametrize(
@@ -278,11 +235,34 @@ def test_street_word_does_not_hide_a_name(street):
     [
         *("Contact April 217-555-0100", "Ask May 555", "Contact April 43 forms"),
         *("Contact Virginia for help", "Ask Georgia.", "Director: Grant", "c/oDOE"),
-        "+44 12345-6789",
+        *("Contact April 5 days before", "+44 12345-6789", "Jane Doe cmp@example.gov"),
+        *("https://example.gov/contact Jane Doe", "https://example.gov/director.Jane"),
     ],
 )
 def test_months_known_words_and_postcodes_hide_no_person(text):
-    assert offices().shows_person(text)
+    assert offices("Email cmp@example.gov").shows_person(text)
+
+
+# What `may_hold_phone` leaves out. Each may stand anywhere around a name.
+NO_PHONES = ["MD 12345-6789", "Maryland 12345-6789", "$5,000", "$1,000 - $5,000,000"]
+NO_PHONES += ["$5000000", "1/13/2026", "2026-2027", "May 1, 2027", "Sept. 2nd, 2026"]
+NO_PHONES += ["8:00-10:30", "10:30"]
+
+
+@pytest.mark.parametrize("number", NO_PHONES)
+def test_number_that_is_no_phone_hides_no_word(number):
+    assert not may_hold_phone(number)
+    for text in (
+        f"Jane Doe, {number} must approve. Call us.",
+        f"Director {number} Jane Doe must approve.",
+        f"Jane {number} Doe, RN must approve.",
+        f"{number} Dr. Doe must approve.",
+        f"Contact {number}, Jane",
+        f"Send it to {number} Jane by mail.",
+    ):
+        assert offices().shows_person(text), text
+    if number[0] == "M" and "-" in number:
+        assert offices().shows_person(f"Jane Doe, MD {number[-10:]} must approve.")
 
 
 def test_known_word_in_a_longer_name_is_no_person():
@@ -297,66 +277,6 @@ def test_acronym_must_fit_the_words_before_it():
 @pytest.mark.parametrize("name", ["jd.cmp", "ng.cmp", "jdcmp", "cmp-jd", "ng.health"])
 def test_two_initials_are_no_office(name):
     assert not offices().is_mailbox(f"{name}@example.gov")
-
-
-FILLER = "for the program and the forms and the reports of the state agency on all of "
-FILLER = (FILLER + "the days of the week in the year").split()
-DIRECT = ["Direct line", "DIRECT", "Cell phone", "Mobile", "Personal line", "Desk"]
-DIRECT += ["Private line", "Extension 12", "Ext. 12", "Pager"]
-PEOPLE = ["Jane Doe", "Maria", "Director", "Ms. Doe", "JANE DOE", "Jane\nDoe"]
-
-
-@pytest.mark.parametrize("words", range(len(FILLER) + 1))
-@pytest.mark.parametrize("sign", DIRECT + PEOPLE)
-def test_sign_counts_anywhere_in_the_line_or_sentence(sign, words):
-    middle = " ".join(FILLER[:words])
-    wrapped = "\n".join(FILLER[:words])
-    for between in (middle, wrapped):
-        for page in (
-            f"{sign} {between}: {NUMBER}",
-            f"{sign} {between}\n{NUMBER}",
-            f"{NUMBER} {between} {sign}",
-            f"The form is due. {sign} {between} {NUMBER}. The budget is next.",
-            f"The form is due. {NUMBER} {between} {sign}. The budget is next.",
-        ):
-            assert not offices(page).is_office_phone(NUMBER), page
-            assert offices(page).shows_person(f"Use {NUMBER}.")
-
-
-def test_heading_with_a_direct_line_counts_for_the_number_below():
-    page = f"Direct line for the program and the budget\n\n{NUMBER}"
-    assert not offices(page).is_office_phone(NUMBER)
-
-
-def test_email_far_away_in_the_sentence_counts():
-    page = f"jane.doe@example.gov {' '.join(FILLER)} {NUMBER}"
-    assert not offices(page).is_office_phone(NUMBER)
-
-
-def test_fax_number_is_no_phone():
-    for label, kept in (("Fax", False), ("Fax number", False), ("Phone", True)):
-        text = f"{label}: {NUMBER}"
-        assert offices(text).is_on_page("contact_phone", NUMBER, text) == kept
-
-
-def test_direct_line_of_another_paragraph_does_not_count():
-    middle = " ".join(FILLER)
-    page = (
-        f"The direct costs are due.\n\n{middle}\n\nPhone: {NUMBER}\n\n{middle}\n\nCell"
-    )
-    assert offices(page).is_office_phone(NUMBER)
-
-
-@pytest.mark.parametrize(
-    "line",
-    [
-        *("C: {}", "M: {}", "D: {}", "H: {}", "(c) {}", "{} (c)", "{} (m)", "{} c"),
-        *("Home: {}", "{} home", "Jane, OH 43000 {}", "Doe, MD 21000 {}"),
-        *("5 Jane Doe Street\n{}", "1. Jane Doe Place\n{}", "Dr. Doe\n{}"),
-    ],
-)
-def test_short_forms_and_places_hide_no_direct_line(line):
-    assert not offices(line.format(NUMBER)).is_office_phone(NUMBER)
 
 
 # Every sign with every separator, on both sides, in every case
@@ -412,15 +332,10 @@ def test_lost_space_between_words(text):
     assert offices().shows_person(text)
 
 
-@pytest.mark.parametrize("separator", [s for s in SEPARATORS if len(s) < 4])
-def test_every_job_or_name_next_to_a_number_makes_it_personal(separator):
-    for text in [*sorted(_JOBS), "(Program Coordinator)", *NAMES]:
-        for written in (text, text.upper(), text.title()):
-            for page in (written + separator + NUMBER, NUMBER + separator + written):
-                assert not offices(page).is_office_phone(NUMBER), page
+# Phone numbers, and emails that only look like an office's
 
-
-# Numbers and emails that only look like an office's
+FORMATS = [NUMBER, "217-555-0100", "217.555.0100", "217 555 0100", "2175550100"]
+FORMATS += ["1-217-555-0100", "+1 (217) 555-0100", "(217)555-0100"]
 
 EXTENSIONS = ["x123", " x123", " x 123", "ext123", " ext123", " ext. 123", ", ext 123"]
 EXTENSIONS += [" extension 123", " (ext. 123)", " EXT 123", "X123", " #123", ";123"]
@@ -429,11 +344,18 @@ EXTENSIONS += ["-123", " 123", "\nx123", "\next. 123", "/123", ".123", "abc", " 
 
 @pytest.mark.parametrize("extension", EXTENSIONS)
 @pytest.mark.parametrize("number", FORMATS)
-def test_extension_makes_a_number_personal(number, extension):
-    text = f"Phone: {number}{extension}"
-    assert not offices(text).is_office_phone(number)
-    for page in (text, f"Phone: {number}"):
-        assert offices(page).shows_person(text)
+def test_no_phone_number_is_kept_with_or_without_an_extension(number, extension):
+    for text in (f"Phone: {number}{extension}", f"Office: {number}", number):
+        assert offices(text).shows_person(text)
+
+
+@pytest.mark.parametrize("number", FORMATS)
+def test_no_accepted_value_holds_a_phone_number(number):
+    assert not is_address(f"Office of Care, {number} Elm Street, {CITY}")
+    assert not is_address(f"5 Elm Street, Suite {number}, {CITY}")
+    digits = "".join(filter(str.isdigit, number))
+    for part in (digits, f"{digits[-10:-7]}-{digits[-7:]}"):
+        assert not is_web_address(f"https://example.gov/contact/{part}")
 
 
 @pytest.mark.parametrize(
@@ -445,7 +367,7 @@ def test_extension_makes_a_number_personal(number, extension):
         *("2 1 7 5 5 5 0 1 0 0", "217,555,0100", "217.555.0100x5", "1.217.555.0100"),
     ],
 )
-def test_any_long_number_may_be_personal(number):
+def test_any_long_number_may_be_a_phone(number):
     assert offices().shows_person(f"Use {number} for the form.")
 
 
@@ -487,7 +409,7 @@ def test_only_a_whole_office_mailbox_is_harmless(text):
     pages = ["Email cmp@example.gov", text]
     office = Offices([SITE, SITE], pages)
     assert office.shows_person(text)
-    assert not office.is_on_page("contact_email", "cmp@example.gov", text)
+    assert not whole("cmp@example.gov").search(one_line(text))
     assert not office.shows_person("Email cmp@example.gov by May 1, 2027.")
 
 
@@ -538,10 +460,3 @@ def test_no_expected_rule_quote_or_title_shows_a_person(state):
     for item in known["requirements"]:
         texts += [item["requirement"], item["evidence_quote"]]
     assert [text for text in texts if office.shows_person(text)] == []
-
-
-def test_office_numbers_of_the_saved_pages_are_kept():
-    for state, number in (("IL", "(217) 782-5180"), ("IN", "(317) 233-7442")):
-        texts = [page.text for page in _saved_pages(STATES / state)]
-        assert any(number in PHONE.findall(plain(text)) for text in texts)
-        assert offices("\n".join(texts)).is_office_phone(number)

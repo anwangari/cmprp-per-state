@@ -83,13 +83,7 @@ _JOBS = _set(
 )
 _REACH = _set("contact attn attention email call ask")
 _BEFORE_NAME = _set("to by")  # only the word right after it: "send it to Maria"
-_ALSO_NAMES = _set("virginia georgia carolina dakota grant page")
-_DIRECT = _set(
-    "direct dir cell cellular cellphone mobile mob personal private desk pager ext extn "
-    "extension"
-)
-_CLOSE = 4  # words around a phone number that must be ordinary, over any border
-_AROUND = 12  # words around a phone number that are searched for signs, the same
+_ALSO_NAMES = _set("virginia georgia carolina dakota grant page") | _MONTHS
 _STREETS = _set(
     "street st avenue ave road rd boulevard blvd drive dr lane ln way parkway pkwy "
     "highway hwy place pl court ct circle square"
@@ -129,6 +123,7 @@ _SPELLINGS = [
     ),
 ]
 _SPLIT_WORD = re.compile(r"(?<=[^\W\d_])-\s+(?=[a-z])")
+
 _WEB = re.compile(r"https?://[a-z0-9./_?=&%#~+-]*")  # up to a capital letter
 
 
@@ -236,42 +231,28 @@ def _has_bare_name(words: Sequence[Word]) -> bool:
     )
 
 
-# Any run of 7 digits or more may be a phone number, with what is stuck to it.
-_LONG_NUMBER = re.compile(
-    r"[^\W\d_]{0,20}[+(]*[0-9](?:[\W_]{0,4}[0-9]){6,}"
-    r"(?:[\W_]{0,3}(?:extension|extn|ext|x)[\W_]{0,3}[0-9]+|\w+)?",
-    re.IGNORECASE,
-)
+_LONG_NUMBER = re.compile(r"\d(?:[\W_]{0,4}\d){6,}")
 _SUM = r"\$? ?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{2})?"
 _NO_PHONE = re.compile(  # sums, dates, years, times and postcodes with nine digits
     rf"(?<![\w$.,/-])(?:{_SUM}(?: ?- ?{_SUM})?|\$ ?[0-9]{{1,9}}(?:\.[0-9]{{2}})?"
-    r"|[0-9]{1,2}/[0-9]{1,2}/(?:20)?[0-9]{2}|20[0-9]{2} ?- ?20[0-9]{2}"
+    r"|[0-9]{1,2}/[0-9]{1,2}/(?:20)?[0-9]{2}|(?<![0-9)] )20[0-9]{2} ?- ?20[0-9]{2}"
     r"|[0-9]{1,2}:[0-9]{2}(?: ?- ?[0-9]{1,2}:[0-9]{2})?"
     rf"|(?:{_STATES})[.,]?\s+[0-9]{{5}}-[0-9]{{4}}"
     rf"|(?i:{'|'.join(month[:3] for month in sorted(_MONTHS))})[a-z]*\.? [0-9]{{1,2}}"
     r"(?:st|nd|rd|th)?,? 20[0-9]{2})(?![\w%]|[-./,][0-9])"
 )
+
+
+def may_hold_phone(text: str) -> bool:
+    """Any run of 7 digits or more, other than sums, dates, years, times and postcodes.
+    Those are taken out only here: the check for names always sees every word."""
+    return bool(_LONG_NUMBER.search(_NO_PHONE.sub(" ; ", plain(text))))
+
+
 _SPELLED_AT = re.compile(
     r"\w\s*[\[({]\s*at\s*[\])}]\s*\w|\w[._]\w+\s+at\s+\w+(?:\.\w|\s+dot\s)",
     re.IGNORECASE,
 )
-# "5 N. Elm Street, Suite 5, Exampleville, OH 43000". The street is needed: without it
-# "Doe, MD 43000" would pass.
-_PLACE = re.compile(
-    r"(?:(?<![\w.])[0-9]{1,5} (?:[NSEW]{1,2}\.? )?(?:[^\W\d_]+ ){1,3}"
-    rf"(?i:{'|'.join(sorted(_STREETS - _HONORIFICS))})\b\.?"
-    r"|(?i:\bp\.? ?o\.? box) [0-9]+)"
-    r"(?:,?\s(?i:suite|ste|room|rm|floor|fl|unit)\.? [0-9]+)?[\s,]+"
-    rf"[^\W\d_]+,? (?:{_STATES})[.,]? [0-9]{{5}}(?:-[0-9]{{4}})?"
-)
-# The end of a sentence. After a short word a full stop may be an abbreviation.
-_SENTENCE_END = re.compile(
-    r"(?:(?<=[a-z]{4}[.!?])|(?<=[0-9)][.!?]))\s+(?=[^\Wa-z])|\n\s*\n"
-)
-_PRIVATE_BEFORE = re.compile(r"(?<!nursing )\b(?:[cdhm]|home)\W{0,3}$", re.IGNORECASE)
-_PRIVATE_AFTER = re.compile(r"^[ ,(/-]{0,3}(?:[cdhm]|home)\b", re.IGNORECASE)
-
-
 # Accepting a mailbox
 
 _LEFT = r"(?<![\w.%+'@/-])(?<![.%+'@_-]\s)(?<![.%+'@_-]\s\s)"
@@ -287,18 +268,6 @@ _PART = (
     rf"|(?![a-z]*cmp){_INITIALS})"  # "jdcmp" is no acronym
 )
 _MAILBOX = re.compile(rf"{_PART}(?:[._-]{_PART})*")
-
-# Accepting a phone number
-
-_AREA = r"[2-9][0-9]{2}"
-PHONE = re.compile(
-    rf"(?<![0-9])(?:\+?1[-. ])?(?:\({_AREA}\)[-. ]?|{_AREA}[-./ ]?)"
-    rf"{_AREA}[-. ]?[0-9]{{4}}(?![0-9])"
-)
-_POSTCODE_BEFORE = re.compile(
-    r"^[0-9]{5}(?:-[0-9]{4})?[\s,]+(?=(?:\+?1[-. ])?\(?[2-9])"
-)
-_NOT_VOICE = _set("fax facsimile fx text tty tdd")
 
 # Accepting an address
 
@@ -318,7 +287,7 @@ def is_address(value: str) -> bool:
     a street or building, or the city right before the state."""
     text = one_line(value)
     end = _ADDRESS_END.search(text)
-    if not end or "@" in text or "://" in text:
+    if not end or "@" in text or "://" in text or may_hold_phone(text):
         return False
     # "Virginia Grant, 5 Elm Street": known words alone may be a person.
     for part in re.split(r",|(?<!\w)(?=[0-9])", text[: end.start()])[:-1]:
@@ -362,7 +331,7 @@ def _parse(url: str) -> SplitResult | None:
 def is_web_address(value: str) -> bool:
     """A complete https address. One that ends in "-" or "=" may have been cut."""
     whole = re.fullmatch(r"https://[\w./?#=&%~+:,;-]*[^\W_]/?", value, re.ASCII)
-    return bool(whole and _parse(value))
+    return bool(whole and _parse(value)) and not may_hold_phone(value)
 
 
 # Whole values
@@ -389,12 +358,11 @@ class Offices:
             for found in EMAIL.findall(text)
             if self.is_mailbox(found)
         }
-        self._texts = [_NO_PHONE.sub(" ; ", text) for text in texts]
         found = {name for text in texts for name in _acronyms(text)}
         self._acronym = re.compile(rf"\b(?:{'|'.join(sorted(found)) or '(?!)'})\b")
 
     def _words(self, text: str) -> list[Word]:
-        text = _WEB.sub(" ; ", text)
+        """An explained acronym stays, in lower case: it is no name."""
         return _words(self._acronym.sub(lambda m: m[0].lower(), text))
 
     def _is_official(self, host: str) -> bool:
@@ -426,57 +394,12 @@ class Offices:
             and all(_is_in(w, _ORDINARY) or re.fullmatch(_INITIALS, w) for w in words)
         )
 
-    def is_office_phone(self, value: str) -> bool:
-        """Is the number on a page, always whole and never close to a sign of a
-        person?"""
-        if not PHONE.fullmatch(value):
-            return False
-        digits = re.sub(r"\D", "", value)[-10:]  # without the 1 in front
-        places = [
-            bool(PHONE.fullmatch(_POSTCODE_BEFORE.sub("", found[0])))
-            and not self._is_personal(
-                text[: found.end()], text[found.end() :], found[0]
-            )
-            for text in self._texts
-            for found in _LONG_NUMBER.finditer(text)
-            if digits in re.sub(r"\D", "", found[0])
-        ]
-        return bool(places) and all(places)
-
-    def _is_personal(self, before: str, after: str, number: str) -> bool:
-        """What stands around a phone number, the same on both sides: in its line, its
-        sentence, and the words next to it."""
-        before = before.removesuffix(_POSTCODE_BEFORE.sub("", number))
-        if _PRIVATE_BEFORE.search(before[-20:]) or _PRIVATE_AFTER.search(after):
-            return True
-        ends = [end.end() for end in _SENTENCE_END.finditer(before)]
-        start = min(before.rfind("\n") + 1, ends[-1] if ends else 0)
-        end = _SENTENCE_END.search(after)
-        stop = max(
-            end.start() if end else len(after),
-            after.find("\n") if "\n" in after else len(after),
-        )
-        near = self._side(before[start:]), self._side(after[:stop])
-        left = self._side(before[-_AROUND * 20 :])[-_AROUND:]
-        right = self._side(after[: _AROUND * 20])[:_AROUND]
-        close = left[-_CLOSE:], right[:_CLOSE]
-        return (
-            any(_has_sign(s) or _has_bare_name(s) for s in (left, right, *near))
-            or any("@" in w.gap for s in (left, right, *near) for w in s)
-            or any(any(_unknown(words)) for words in (*close, *near))
-            or any(_is_in(w.key, _JOBS) for s in (*close, *near) for w in s)
-            or any(_is_in(w.key, _DIRECT) for s in (left, right, *near) for w in s)
-        )
-
-    def _side(self, text: str) -> list[Word]:
-        return self._words(_PLACE.sub(" ; ", self._without_mailboxes(text)))
-
     def _without_mailboxes(self, text: str) -> str:
-        """Without the mailboxes of offices that a page shows whole."""
-        return EMAIL.sub(lambda m: " ; " if m[0] in self._mailboxes else m[0], text)
+        """With only the word "email" for each office mailbox that a page shows whole."""
+        return EMAIL.sub(lambda m: " email " if m[0] in self._mailboxes else m[0], text)
 
     def shows_person(self, text: str, bare: bool = False) -> bool:
-        """A name with a sign, or an email or long number that is not an office's.
+        """A name with a sign, an email that is not an office's, or a phone number.
         `bare` also refuses two unknown capitalized words in a row."""
         return any(self._shows_person(version, bare) for version in readings(text))
 
@@ -488,16 +411,12 @@ class Offices:
         text = self._without_mailboxes(text)
         if "@" in text or _SPELLED_AT.search(text):
             return True
-        text = _NO_PHONE.sub(" ; ", text)
         words = self._words(text)
-        return (
-            _has_sign(words)
-            or (bare and _has_bare_name(words))
-            or not all(
-                self.is_office_phone(_POSTCODE_BEFORE.sub("", found[0]))
-                for found in _LONG_NUMBER.finditer(text)
-            )
-        )
+        # Also "send $5,000 to https://... Jane": what stands between is no word. This
+        # second look can only find more.
+        closer = self._words(_NO_PHONE.sub(" ; ", _WEB.sub(" ; ", text)))
+        has_name = _has_sign(words) or _has_sign(closer)
+        return has_name or (bare and _has_bare_name(words)) or may_hold_phone(text)
 
     # Contact fields
 
@@ -506,16 +425,6 @@ class Offices:
         value = one_line(value)
         if field == "contact_email":
             return self.is_mailbox(value)
-        if field == "contact_phone":
-            return bool(PHONE.fullmatch(value))
         if field == "mailing_address":
             return is_address(value)
-        return self.is_contact_page(value)
-
-    def is_on_page(self, field: str, value: str, text: str) -> bool:
-        """Is a value of the right form whole on this page?"""
-        found = whole(value).search(one_line(text))
-        if not found or field != "contact_phone":
-            return bool(found)
-        label = [word.key for word in _words(found.string[: found.start()])[-2:]]
-        return self.is_office_phone(one_line(value)) and not _NOT_VOICE & {*label}
+        return field == "contact_page_url" and self.is_contact_page(value)

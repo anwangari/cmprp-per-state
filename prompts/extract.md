@@ -13,6 +13,7 @@ You extract facts about one US state's Civil Money Penalty Reinvestment Program 
 - Copy each quote exactly, character for character, from one page. Never join text from two places, shorten it with "..." or correct it.
 - Keep a quote as short as it can be while it still proves the value or the rule.
 - Never quote a marker line.
+- Leave phone and fax numbers out of every quote, title and rule. One that holds a number is thrown away.
 - A quote that is not on a page is thrown away together with the value it supports.
 
 # `opportunities`
@@ -55,10 +56,10 @@ One item per rule the state sets for applicants, projects, budgets or the use of
 # `state` and `federal_caps`
 
 - `agency`: the agency that runs the program, as the page names it.
-- The four contact fields are public details of the office that runs the program. Copy each one exactly as a page writes it. Never give the email, direct line, mobile number or address of a person, also when the page shows nothing else: write `null`.
-- Take all four from the same page: the one that shows most of them.
+- The contact fields are public details of the office that runs the program. Copy each one exactly as a page writes it. Never give the email or address of a person, also when the page shows nothing else: write `null`.
+- Take them all from the same page: the one that shows most of them.
 - `contact_email`: the mailbox of the program or office.
-- `contact_phone`: the main number of the office. Never a fax number.
+- `contact_phone`: always `null`, and never quoted.
 - `mailing_address`: the office's full postal address, up to and including the postcode.
 - `contact_page_url`: the full `https://` address of the agency's contact page, only when the page writes it out.
 - `federal_caps`: always an empty list.

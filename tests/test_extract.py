@@ -444,8 +444,8 @@ def test_drops_of_people_are_counted_without_their_text(world: World) -> None:
     assert "Doe" not in str(result) and "555-0100" not in str(result)
     assert result[1]["KY"]["drops"] == {
         "person_in_evidence_quote": 1,
-        "person_in_quote": 1,
-        "contact_phone_not_supported": 1,
+        "contact_phone_not_confirmed": 1,
+        "contact_phone_quote": 1,
     }
     text = (world.output / "KY.json").read_text("utf-8")
     assert "Doe" not in text and "555-0100" not in text

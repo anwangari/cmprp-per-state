@@ -12,7 +12,7 @@ from .ids import normalize
 from .people import Offices, is_web_address, one_line, readings, whole
 from .registry import STATE_NAMES
 
-CONTACT = "application_contact"
+CONTACT, PHONE = "application_contact", "contact_phone"
 AMOUNTS = ("funding_max", "funding_min")  # the smallest can rest on the cap
 SMALLEST = 100  # below it: a percentage, a count or a piece of "$1 through $5 million"
 
@@ -81,8 +81,9 @@ _DATE = (
 # their format ends.
 _ALONE = r"(?<![\w$\u00a3\u20ac\u00a5.,/+-])(?<![$\u00a3\u20ac\u00a5] )"
 _PHONE = (
-    r"(?:\+?1[-. ])?(?:\([2-9][0-9]{2}\) ?|[2-9][0-9]{2}[-.])"
-    r"[2-9][0-9]{2}[-.][0-9]{4}(?![\w%$\u00a3\u20ac\u00a5]|[^\w\s]\d)"
+    r"(?:(?:\+?1[-. ])?(?:\([2-9][0-9]{2}\) ?|[2-9][0-9]{2}(?:[-.] ?| ?))"
+    r"[2-9][0-9]{2}(?:[-.] ?| ?)[0-9]{4}|[2-9][0-9]{2}- ?[0-9]{4})"
+    r"(?: ?(?i:x|ext\.?|extension) ?[0-9]{1,5})?(?![\w%$\u00a3\u20ac\u00a5]|[^\w\s]\d)"
 )
 _POSTCODE = rf"[0-9]{{5}}(?:-[0-9]{{4}})?(?=,? {_PHONE})"
 # A postcode is no sum. A quote may not start with one: it would look like a sum.
@@ -91,7 +92,7 @@ _IN_STATE = re.compile(
     r"[.,]? (?=[0-9]{5}(?:-[0-9]{4})?(?!\w))"
 )
 _BEFORE_PHONE = re.compile(_POSTCODE)
-_NO_AMOUNT = re.compile(rf"{_PHONE}|{_POSTCODE}|[2-9][0-9]{{2}}[2-9][0-9]{{6}}")
+_NO_AMOUNT = re.compile(rf"{_PHONE}|{_POSTCODE}")
 _CLUSTER = re.compile(
     rf"{_DATE}|{_ALONE}(?:{_PHONE}|{_POSTCODE})|(?:{_SIGN} ?[.,]?|[.,]|(?<!\w)\w*?)\d\w*"
     rf"(?:(?!{_SENTENCE_END})[^\w$\u00a3\u20ac\u00a5]*"
@@ -364,11 +365,8 @@ def _find_value(field: str, value: str, page: Page, offices: Offices) -> str | N
         return None
     if field == "mailing_address":
         value = find_quote(value, page.text) or ""
-    return (
-        one_line(value)
-        if value and offices.is_on_page(field, value, page.text)
-        else None
-    )
+    on_page = value and whole(value).search(one_line(page.text))
+    return one_line(value) if on_page else None
 
 
 def _contacts_on(
@@ -399,6 +397,12 @@ def _check_contacts(
     drops: list[str],
 ) -> tuple[dict, list[tuple[str, dict]], str | None]:
     """The contacts of the one page that supports most, their evidence, its URL."""
+    # A person has to confirm a phone number first (#58).
+    if (state[PHONE] or "").strip():
+        drops.append(f"{PHONE}_not_confirmed")
+    drops += [f"{PHONE}_quote" for item in quotes if item["field"] == PHONE]
+    quotes = [item for item in quotes if item["field"] != PHONE]
+    state = state | {PHONE: None}
     per_page = [_contacts_on(page, state, quotes, offices) for page in pages]
     best = max(range(len(pages)), key=lambda index: len(per_page[index][0]))
     found, kept, lost = per_page[best]
