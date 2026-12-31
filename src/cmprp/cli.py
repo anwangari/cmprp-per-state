@@ -218,6 +218,7 @@ def _extract(store_dir: Path, output: Path, run_date: date, states: list[str]) -
                 output,
                 run_date,
                 client,
+                budget,
                 prompt,
                 setting_sha256(config, prompt),
             )
@@ -241,7 +242,7 @@ def _predict(output: Path, states: list[str]) -> int:
     if (model := _load_model()) is None:
         return 1
     _, budget, client, prompt = model
-    run = predict_all(DEFAULT_FIXTURES, wanted, output, client, prompt)
+    run = predict_all(DEFAULT_FIXTURES, wanted, output, client, budget, prompt)
     code = _report(run, wanted, budget)
     # Without every answer the eval would score a missing file as a wrong one.
     return code or int(any(not (output / f"{s}.json").exists() for s in wanted))

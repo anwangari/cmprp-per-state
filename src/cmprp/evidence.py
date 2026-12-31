@@ -2,7 +2,7 @@
 
 import re
 import unicodedata
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from decimal import Decimal
 from functools import lru_cache
 from typing import NamedTuple
@@ -26,19 +26,21 @@ class Checked(NamedTuple):
     extraction: dict
     source_urls: dict[str, list[str]]  # one per grant, rule and evidence item
     drops: list[str]  # one reason per loss, never the value
+    all_rejected: bool  # grants were proposed and none is left
 
 
 # Finding a quote
 
-_SPLIT = "\n"  # stands for a hyphen at a line end; other whitespace becomes a space
+_SPLIT = "\n"  # a hyphen and whitespace inside a word; other whitespace is a space
 _LETTER = r"[^\W\d_]"
 _HIDDEN = "\u00ad\u200b\u200c\u200d\u2060\ufeff"  # soft hyphen, zero-width characters
 _PIECE = re.compile(
-    rf"(?P<split>(?<={_LETTER})[-\u2010\u00ad][^\S\n]*\n\s*(?={_LETTER}))"
+    rf"(?P<soft>\u00ad(?=[{_HIDDEN}]*\s))"  # may be a word split at a line end
     rf"|(?P<space>[{_HIDDEN}]*\s[\s{_HIDDEN}]*)"
     rf"|(?P<hidden>[{_HIDDEN}])"
     r"|.[\u0300-\u036f]*"
 )
+_JOIN = re.compile(rf"(?P<split>(?<={_LETTER})[-\u00ad] (?={_LETTER}))|\u00ad|.")
 _LIGATURES = [chr(code) for code in range(0xFB00, 0xFB07)]
 _SAME = str.maketrans(
     {
@@ -48,8 +50,28 @@ _SAME = str.maketrans(
         **{char: unicodedata.normalize("NFKC", char) for char in _LIGATURES},
     }
 )
-# A number cut short is another number: "$5" from "$5,000" or "$5 million".
-_NUMBER_ENDS = r"(?!\w|[.,]\d|\s?%|\s?(?i:thousand|million|billion)\b)"
+
+
+def _loose(pattern: str) -> str:
+    """Lets each word of a pattern be split."""
+    return re.sub(rf"({_LETTER})(?={_LETTER})", rf"\1{_SPLIT}?", pattern)
+
+
+_SCALES = {"thousand": 1000, "k": 1000, "million": 10**6, "m": 10**6}
+_SCALE = "|".join(map(_loose, _SCALES))
+_UNREAD_SCALE = "|".join(
+    map(_loose, ("hundred", "billion", "trillion", "mil", "mm", "bn"))
+)
+# A number cut short is another number: "$5" from "$5,000", "$5 000" or "$5 million".
+_GROUP = r"\d{3}(?!\d|,\d)"
+_NUMBER_ENDS = (
+    rf"(?!\w|[.,'/]\d|(?: ?[.,'] ?| |- ){_GROUP}| ?%| ?(?:\d/\d(?![\d/])|[\u00bc-\u00be])"
+    rf"|(?: |- ?)?(?i:{_SCALE}|{_UNREAD_SCALE})\b)"
+)
+_NUMBER_STARTS = (
+    r"(?<!\w)(?<!\d[.,'/])"
+    rf"(?!(?:(?<=\d )|(?<=\d[.,'] )|(?<=\d [.,'])|(?<=\d- )){_GROUP})"
+)
 
 
 @lru_cache(maxsize=64)
@@ -60,43 +82,46 @@ def _comparable(text: str) -> tuple[str, list[tuple[int, int]]]:
     for piece in _PIECE.finditer(text):
         if piece.lastgroup == "hidden":
             continue
-        if piece.lastgroup:
-            same = _SPLIT if piece.lastgroup == "split" else " "
-        else:
-            same = unicodedata.normalize("NFC", piece[0]).translate(_SAME)
+        same = {"soft": "\u00ad", "space": " "}.get(piece.lastgroup or "")
+        same = same or unicodedata.normalize("NFC", piece[0]).translate(_SAME)
         chars += same
         spans += [piece.span()] * len(same)
-    return "".join(chars), spans
+    joined: list[str] = []
+    places: list[tuple[int, int]] = []
+    for piece in _JOIN.finditer("".join(chars)):
+        if piece[0] != "\u00ad":
+            joined.append(_SPLIT if piece["split"] else piece[0])
+            places.append((spans[piece.start()][0], spans[piece.end() - 1][1]))
+    return "".join(joined), places
 
 
 @lru_cache(maxsize=1024)
 def _pattern(quote: str) -> re.Pattern | None:
-    """Matches the quote as whole words and numbers, also across a line-end hyphen."""
+    """Matches the quote as whole words and numbers. A split word also matches the
+    joined and the hyphenated word, whichever side it is on."""
     wanted = _comparable(quote)[0].strip()
     if not re.search(r"\w", wanted):
         return None
     pattern = ""
-    # Every second part is a hyphen inside a word, maybe with the space of a line end.
-    parts = re.split(rf"(?<={_LETTER})(- ?|{_SPLIT})(?={_LETTER})", wanted)
+    # Every second part is a hyphen inside a word.
+    parts = re.split(rf"(?<={_LETTER})([-{_SPLIT}])(?={_LETTER})", wanted)
     for i, part in enumerate(parts):
         if i % 2:
-            pattern += f"(?:{re.escape(part)}|{_SPLIT})"
+            pattern += f"[-{_SPLIT}]" + ("?" if part == _SPLIT else "")
         else:
-            between = rf"({_LETTER})(?={_LETTER})"
-            pattern += re.sub(between, rf"\1{_SPLIT}?", re.escape(part))
-    first, last = wanted[0], wanted[-1]
-    if first.isdigit():
-        pattern = r"(?<!\w)(?<!\d[.,])" + pattern
-    elif first.isalnum():
-        pattern = rf"(?<!\w)(?<!{_LETTER}{_SPLIT})" + pattern
-    elif first in ".,":
-        pattern = r"(?<!\d)" + pattern
-    if last.isdigit():
-        pattern += _NUMBER_ENDS
-    elif last.isalnum():
-        pattern += rf"(?!\w|{_SPLIT})"
-    elif last in ".,":
-        pattern += r"(?!\d)"
+            pattern += _loose(re.escape(part))
+    # Also with a sign around it: "$5," is a part of "$5, 000".
+    if re.match(r"[^\w%]*\d", wanted):
+        pattern = re.sub(r"\d", lambda m: _NUMBER_STARTS + m[0], pattern, count=1)
+    elif wanted[0].isalnum():
+        # A capital after the hyphen starts a new word: "function- This may include".
+        cut = "" if wanted[0].isupper() else rf"(?<!{_LETTER}{_SPLIT})"
+        pattern = rf"(?<!\w){cut}" + pattern
+    if re.search(r"\d[^\w%]*$", wanted):
+        last = max(m.end() for m in re.finditer(r"\d", pattern))
+        pattern = pattern[:last] + _NUMBER_ENDS + pattern[last:]
+    elif wanted[-1].isalnum():
+        pattern += rf"(?!\w|{_SPLIT}[^A-Z])"
     return re.compile(pattern)
 
 
@@ -113,19 +138,36 @@ def find_quote(quote: str, text: str) -> str | None:
 
 # Amounts
 
+_CURRENCY = r"(?:[$\u20ac\u00a3]|\b(?i:usd))"
 _AMOUNT = re.compile(
-    r"(?<![\w.,])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?"
-    rf"(?:\s?(?i:(thousand|million))\b|(?i:([km]))\b|{_NUMBER_ENDS})"
+    rf"(?P<sign>{_CURRENCY} ?)?{_NUMBER_STARTS}(?<![.,'])"
+    r"(?P<number>(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d\d?(?!\d))?)"
+    rf"(?:(?: |- ?)?(?P<scale>(?i:{_SCALE}))\b|{_NUMBER_ENDS})"
+    # "1,000 to $5,000" and "5,000 dollars" are money too.
+    rf"(?P<money>(?= ?(?:-|to|and) ?{_CURRENCY})| ?(?i:dollars|usd)\b)?"
 )
-_SCALES = {"": 1, "thousand": 1000, "k": 1000, "million": 10**6, "m": 10**6}
+
+
+def _read_amounts(quote: str) -> Iterator[tuple[Decimal, bool]]:
+    """Each number a quote states, and whether it is clearly money."""
+    for found in _AMOUNT.finditer(_comparable(quote)[0]):
+        scale = (found["scale"] or "").replace(_SPLIT, "").lower()
+        value = Decimal(found["number"].replace(",", "")) * _SCALES.get(scale, 1)
+        yield value, bool(scale or found["sign"] or found["money"] is not None)
 
 
 def amounts(quote: str) -> set[Decimal]:
     """Every number a quote states, with "$1.5 million" read as 1,500,000."""
-    return {
-        Decimal(whole.replace(",", "") + cents) * _SCALES[(word or letter).lower()]
-        for whole, cents, word, letter in _AMOUNT.findall(quote)
-    }
+    return {value for value, _ in _read_amounts(quote)}
+
+
+def _states_only_the_cap(quote: str, cap: Decimal) -> bool:
+    """False when the quote has a smaller sum, or a sum that cannot be read."""
+    text = _comparable(quote)[0]
+    signs = len(re.findall(rf"{_CURRENCY} ?[.,]?\d", text))
+    read = sum(bool(found["sign"]) for found in _AMOUNT.finditer(text))
+    smaller = (money and 0 < value < cap for value, money in _read_amounts(quote))
+    return signs == read and not any(smaller)
 
 
 # Checking an answer
@@ -187,19 +229,26 @@ def _check_amounts(
     index: int, grant: dict, evidence: list[dict], drops: list[str]
 ) -> None:
     """Blank each amount that no quote linked to this grant states."""
-    for field in AMOUNTS:
-        if grant[field] is None:
-            continue
-        accepted = {Decimal(str(grant[field]))}
-        # The dictionary: 0 when only a cap is given.
-        if field == "funding_min" and accepted == {0} and grant["funding_max"]:
-            accepted.add(Decimal(str(grant["funding_max"])))
-        quotes = [
+    quotes = {
+        field: [
             item["quote"]
             for item in evidence
             if item["field"] == field and index in item["opportunity_indexes"]
         ]
-        if not any(accepted & amounts(quote) for quote in quotes):
+        for field in AMOUNTS
+    }
+    for field in AMOUNTS:
+        if grant[field] is None:
+            continue
+        value = Decimal(str(grant[field]))
+        if field == "funding_min" and value == 0 and grant["funding_max"]:
+            # The dictionary: 0 when only a cap is given.
+            value = Decimal(str(grant["funding_max"]))
+            both = quotes["funding_min"] + quotes["funding_max"]
+            clear = all(_states_only_the_cap(quote, value) for quote in both)
+        else:
+            clear = True
+        if not clear or not any(value in amounts(q) for q in quotes[field]):
             grant[field] = None
             drops.append(f"{field}_not_supported")
 
@@ -286,4 +335,4 @@ def check_answer(answer: dict, pages: Sequence[Page]) -> Checked:
         "requirements": [url for url, _ in rules],
         "evidence": [url for url, _ in evidence],
     }
-    return Checked(extraction, urls, drops)
+    return Checked(extraction, urls, drops, bool(grants) and not kept)

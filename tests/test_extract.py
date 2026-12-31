@@ -221,13 +221,18 @@ def test_unchanged_state_is_not_sent(world: World) -> None:
     assert world.file() == before | {"last_checked": WEEK2}
 
 
-@pytest.mark.parametrize("what", ["page", "prompt", "model", "new source"])
+@pytest.mark.parametrize(
+    "what", ["page", "prompt", "model", "output limit", "new source"]
+)
 def test_any_change_sends_the_state_again(world: World, what: str) -> None:
     world.run(GOOD)
     if what == "page":
         world.fetched("KY", KY_FORM, f"{FORM_TEXT} New.")
     elif what == "prompt":
         extract.PROMPT_PATH.write_text("New prompt.", encoding="utf-8")
+    elif what == "output limit":
+        text = config_text(world.provider.url, ("tokens = 1000\n", "tokens = 1001\n"))
+        (world.root / "llm.toml").write_text(text, encoding="utf-8")
     elif what == "model":
         text = config_text(world.provider.url, ("acme-large-1", "acme-large-2"))
         (world.root / "llm.toml").write_text(text, encoding="utf-8")
@@ -289,7 +294,7 @@ def test_source_that_never_worked_is_left_out(world: World) -> None:
         ([NONE], "no_grant", {}),
         (
             [answer("Made Up"), answer("Made Up")],
-            "no_grant",
+            "all_grants_rejected",
             {"quote_not_found": 1, "grant_without_title": 1},
         ),
     ],
@@ -324,6 +329,15 @@ def test_no_last_good_file_gives_a_failed_file_without_pages(
     assert record["last_checked"] is None
 
 
+def test_state_whose_grants_were_all_rejected_is_sent_again(world: World) -> None:
+    made_up = answer("Made Up")
+    code, _, summary, _ = world.run(made_up, made_up)
+    assert (code, summary["failed"]) == (0, {"KY": "all_grants_rejected"})
+    assert (world.file()["fetch_status"], world.file()["pages"]) == ("failed", [])
+    world.run(GOOD)
+    assert (world.sent, world.file()["fetch_status"]) == (1, "ok")
+
+
 def test_page_without_a_grant_is_a_good_answer(world: World) -> None:
     world.run(NONE)
     record = world.file()
@@ -348,8 +362,9 @@ def test_fatal_error_stops_the_run_and_keeps_written_states(
 ) -> None:
     code, lines, summary, err = world.run(GOOD, *replies, states=[])
     assert (code, err["error"]) == (1, "auth")
-    assert list(lines) == ["KY"]
-    assert (summary["extracted"], summary["not_reached"]) == (["KY"], ["OH", "VT"])
+    assert list(lines) == ["KY", "OH"]
+    assert (summary["extracted"], summary["not_reached"]) == (["KY"], ["VT"])
+    assert (summary["sent"], summary["failed"]) == (["KY", "OH"], {"OH": "model:auth"})
     assert sorted(p.name for p in world.output.iterdir()) == ["KY.json"]
 
 
@@ -360,6 +375,28 @@ def test_cap_reached_stops_the_run(world: World) -> None:
     code, _, summary, err = world.run(GOOD, GOOD, states=["KY", "OH"])
     assert (code, err["error"], world.sent) == (1, "budget_exceeded", 1)
     assert summary["not_reached"] == ["OH"]
+    assert (summary["sent"], summary["failed"]) == (["KY"], {})
+
+
+def test_cap_reached_after_the_first_model_counts_as_sent(world: World) -> None:
+    world.run(GOOD)
+    before = (world.output / "KY.json").read_bytes()
+    world.fetched("KY", KY, f"{MAIN_TEXT} New.")
+    cap = ("= 100\n", "= 0.05\n")  # enough for the first model only
+    text = config_text(world.provider.url, cap)
+    (world.root / "llm.toml").write_text(text, encoding="utf-8")
+    code, _, summary, err = world.run(WRONG_RULE)
+    assert (code, err["error"], world.sent) == (1, "budget_exceeded", 1)
+    assert summary["failed"] == {"KY": "model:budget_exceeded"}
+    assert (summary["sent"], summary["not_reached"]) == (["KY"], [])
+    assert (world.output / "KY.json").read_bytes() == before
+
+
+def test_page_too_long_to_send_is_not_listed_as_sent(world: World) -> None:
+    world.fetched("KY", KY, "x" * 1_000_000)
+    _, _, summary, _ = world.run()
+    assert (world.sent, summary["sent"]) == (0, [])
+    assert summary["failed"] == {"KY": "model:page_too_long"}
 
 
 @pytest.mark.parametrize("moment", ["write", "replace"])
@@ -538,8 +575,10 @@ def test_predict_writes_what_eval_reads(world: World) -> None:
     assert saved["state"]["contact_email"] is None
 
     # An old prediction is never scored as a new one.
-    code, _, summary, _ = world.call(command, REFUSED)
-    assert (code, summary["failed"]) == (1, {"MO": "model:bad_request"})
+    for reply, kind in ((REFUSED, "bad_request"), (AUTH, "auth")):
+        code, _, summary, _ = world.call(command, reply)
+        assert (code, summary["failed"]) == (1, {"MO": f"model:{kind}"})
+        assert summary["sent"] == ["MO"]
     assert list(out.iterdir()) == []
 
 

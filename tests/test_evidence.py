@@ -5,6 +5,7 @@ import json
 import re
 from collections import Counter
 from decimal import Decimal
+from itertools import combinations
 from pathlib import Path
 
 import pytest
@@ -112,6 +113,82 @@ def test_amounts(text, expected):
     assert amounts(text) == expected
 
 
+# Near misses: every cut of a page must give the full number or none
+
+
+SPACES = (" ", "\u00a0", "\u2009", "\u202f", "\n", " \u200b")
+FULL = {
+    5000: ["5,000", "5,\u200b000", "5.0K", "5 thousand", "5 thou-\nsand", "5,000.00"],
+    5_000_000: ["5 million", "5 mil-\nlion", "5 mil- lion", "5\u00a0million", "5M"]
+    + ["5 mil\u00ad\nlion", "5-million", "5-\nmillion", "5,000,000", "5 M"],
+}
+# Not read as an amount at all, but never as the wrong one either.
+UNREAD = [f"5{space}000" for space in SPACES]
+UNREAD += [f"5{space}000{space}000" for space in SPACES]
+UNREAD += ["5, 000", "5 ,000", "5'000", "5’000", "5.000", "5- 000", "5 billion"]
+UNREAD += [
+    "5 hundred",
+    "5 bil-\nlion",
+    "5 1/2 million",
+    "5½",
+    "5 1/2",
+    "5 mil",
+    "5%",
+    "5 %",
+]
+
+
+@pytest.mark.parametrize(
+    ("written", "value"),
+    [(form, value) for value, forms in FULL.items() for form in forms]
+    + [(form, None) for form in UNREAD],
+)
+@pytest.mark.parametrize("sign", ["$", ""])
+def test_no_cut_of_a_page_gives_another_amount(sign, written, value):
+    text = f"Awards of up to {sign}{written} per home."
+    read = set()
+    for start, end in combinations(range(len(text) + 1), 2):
+        if found := find_quote(text[start:end], text):
+            read |= amounts(found) | amounts(text[start:end])
+    assert read == (set() if value is None else {value})
+
+
+def test_space_before_other_digits_does_not_cut_a_number():
+    assert find_quote("due April 1", "due April 1 2027") == "due April 1"
+    assert find_quote("up to $5", "up to $5 1000 times") == "up to $5"
+    assert amounts("5,000 100,000 25") == {5000, 100_000, 25}
+
+
+JOINED, HYPHENATED = "the application form", "the appli-cation form"
+SPLITS = [
+    f"the appli{hyphen}{space}cation form"
+    for hyphen in ("-", "\u2010", "\u00ad")
+    for space in (" ", "\n", "\u00a0", " \n ", "\u200b\n")
+]
+
+
+@pytest.mark.parametrize("split", SPLITS)
+@pytest.mark.parametrize("other", [JOINED, HYPHENATED, "the appli- cation form"])
+def test_split_word_matches_both_ways(split, other):
+    assert find_quote(split, other) == other
+    assert find_quote(other, split) == " ".join(split.split())
+    assert find_quote("cation form", split) is None
+    assert find_quote("the appli", split) is None
+
+
+def test_hyphen_used_as_a_dash_does_not_hide_a_sentence():
+    text = "movement and function- This may include"
+    assert find_quote("This may include", text) == "This may include"
+    assert find_quote("movement and function", text) == "movement and function"
+
+
+def test_joined_and_hyphenated_words_stay_different():
+    assert find_quote(JOINED, HYPHENATED) is None
+    assert find_quote(HYPHENATED, JOINED) is None
+    text = "all pre- and post-award costs"
+    assert find_quote(text, text) == text
+
+
 # The saved test states
 
 
@@ -140,6 +217,41 @@ def test_every_expected_quote_is_found_and_a_changed_one_is_not(state):
         assert changed
         for other in changed:
             assert not any(find_quote(other, text) for text in texts)
+
+
+def respaced(text: str, step: int) -> str:
+    """The text with line-end hyphens, hidden characters and other spaces."""
+    count = 0
+
+    def split(match: re.Match) -> str:
+        nonlocal count
+        count += 1
+        if count % step:
+            return match[0]
+        return match[0] + ("-\n", "- ", "\u00ad", "\u00ad\n", "\u200b")[count % 5]
+
+    text = re.sub(r"[A-Za-z](?=[A-Za-z])", split, text)
+    return re.sub(r" (?=\w)", lambda m: "\u00a0" if m.start() % 3 else " \n", text)
+
+
+@pytest.mark.parametrize("state", ALL_STATES)
+@pytest.mark.parametrize("step", [3, 7])
+def test_expected_quotes_survive_a_badly_broken_page(state, step):
+    texts = [page.text for page in _saved_pages(STATES / state)]
+    broken = [respaced(text, step) for text in texts]
+    for wanted in expected_quotes(state):
+        assert any(find_quote(wanted, text) for text in broken)
+        assert any(find_quote(respaced(wanted, step), text) for text in texts)
+
+
+@pytest.mark.parametrize("state", ALL_STATES)
+def test_expected_quotes_with_any_digit_changed_are_not_found(state):
+    texts = [page.text for page in _saved_pages(STATES / state)]
+    for wanted in set(expected_quotes(state)):
+        for match in re.finditer(r"\d", wanted):
+            digit = str((int(match[0]) + 5) % 10)
+            changed = wanted[: match.start()] + digit + wanted[match.end() :]
+            assert not any(find_quote(changed, text) for text in texts)
 
 
 @pytest.mark.parametrize("state", ALL_STATES)
@@ -208,6 +320,34 @@ def test_zero_minimum_rests_on_a_supported_cap(cap, expected):
     given = answer([grant(funding_min=0, funding_max=cap)], quotes=[title(), *quotes])
     found = check_answer(given, PAGES).extraction["opportunities"][0]
     assert found["funding_min"] == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "cap", "expected"),
+    [
+        ("up to $5,000 per home", 5000, 0),
+        ("$0 to $5,000", 5000, 0),
+        ("up to 2 awards of $5,000 in 2026", 5000, 0),  # not money
+        ("a maximum of $5,000, or $15,000 for groups", 5000, 0),  # above the cap
+        ("up to $1.5 mil-\nlion", 1_500_000, 0),
+        ("from $1,000 to $5,000", 5000, None),
+        ("from 1,000 to $5,000", 5000, None),
+        ("from USD 1,000, at most USD 5,000", 5000, None),
+        ("from 1,000 dollars to $5,000", 5000, None),
+        ("from 1 thou-\nsand to $5,000", 5000, None),
+        ("from $1 000 to $5,000", 5000, None),  # cannot be read
+        ("from $2 hundred to $5,000", 5000, None),
+    ],
+)
+@pytest.mark.parametrize("field", ["funding_min", "funding_max"])
+def test_zero_minimum_needs_quotes_without_a_smaller_sum(text, cap, expected, field):
+    texts = {"funding_min": "the cap applies", "funding_max": "the cap applies"}
+    texts = dict.fromkeys(texts, f"up to ${cap:,} each") | {field: text}
+    quotes = [quote(name, words, [0]) for name, words in texts.items()]
+    given = answer([grant(funding_min=0, funding_max=cap)], quotes=[title(), *quotes])
+    pages = [*PAGES, Page(FORM, "\n".join(texts.values()))]
+    found = check_answer(given, pages).extraction["opportunities"][0]
+    assert (found["funding_min"], found["funding_max"]) == (expected, cap)
 
 
 @pytest.mark.parametrize(

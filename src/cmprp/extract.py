@@ -15,7 +15,7 @@ from .build import load_state_file
 from .config import LLMConfig
 from .evidence import Checked, Page, check_answer
 from .fetch_all import Store
-from .llm import LLMClient, LLMError
+from .llm import Budget, LLMClient, LLMError
 from .registry import Entry
 from .schema import load_extraction_schema
 
@@ -45,7 +45,7 @@ def setting_sha256(config: LLMConfig, prompt: str) -> str:
     """Fingerprint of everything but the pages that shapes an answer."""
     roles = [config.roles[r] for r in ("extract", "fallback") if r in config.roles]
     models = [config.models[alias] for alias in roles]
-    used = [[model.extracted_by, model.output_mode] for model in models]
+    used = [[m.extracted_by, m.output_mode, m.max_output_tokens] for m in models]
     parts = json.dumps([prompt, load_extraction_schema(), used], sort_keys=True)
     return sha256(parts.encode()).hexdigest()
 
@@ -83,6 +83,11 @@ def _ask(
         "cached_tokens": result.cached_tokens,
         "output_tokens": result.output_tokens,
     }
+
+
+def _was_sent(error: LLMError, budget: Budget, spent_before: Decimal) -> bool:
+    """True when a request of this state reached the provider."""
+    return error.status is not None or budget.spent > spent_before
 
 
 # State files
@@ -150,6 +155,7 @@ def _extract_state(
     store: Store,
     run_date: date,
     client: LLMClient,
+    budget: Budget,
     prompt: str,
     setting: str,
 ) -> tuple[dict, Outcome]:
@@ -178,12 +184,15 @@ def _extract_state(
     if good and good.get("extracted_from") == source:
         record = good | _registry_fields(entry) | checked_today
         return record, Outcome(state, "unchanged")
+    spent = budget.spent
     try:
         checked, report = _ask(client, prompt, pages)
     except LLMError as exc:
         if exc.fatal:
             raise
-        return keep(f"model:{exc.kind}", sent=True)
+        return keep(f"model:{exc.kind}", sent=_was_sent(exc, budget, spent))
+    if checked.all_rejected:
+        return keep("all_grants_rejected", **report)
     if good and _grant_count(good) and not checked.extraction["opportunities"]:
         return keep("no_grant", **report)
     page = _page_entry(entry, checked, report["extracted_by"])
@@ -199,19 +208,27 @@ def extract_all(
     output: Path,
     run_date: date,
     client: LLMClient,
+    budget: Budget,
     prompt: str,
     setting: str,
 ) -> Iterator[Outcome]:
     """Write each state's file and yield what happened. A damaged file stops the run
-    before anything is sent."""
+    before anything is sent. A fatal LLMError is raised after the state's outcome,
+    and its file stays as it is."""
     states = list(states)
     paths = {state: output / f"{state}.json" for state in states}
     last = {s: load_state_file(p) for s, p in paths.items() if p.exists()}
     output.mkdir(parents=True, exist_ok=True)
     for state in states:
-        record, outcome = _extract_state(
-            registry[state], last.get(state), store, run_date, client, prompt, setting
-        )
+        entry, old, spent = registry[state], last.get(state), budget.spent
+        try:
+            record, outcome = _extract_state(
+                entry, old, store, run_date, client, budget, prompt, setting
+            )
+        except LLMError as exc:
+            if _was_sent(exc, budget, spent):
+                yield Outcome(state, "failed", f"model:{exc.kind}", sent=True)
+            raise
         _write(paths[state], record)
         yield outcome
 
@@ -228,7 +245,12 @@ def _saved_pages(folder: Path) -> list[Page]:
 
 
 def predict_all(
-    fixtures: Path, states: Iterable[str], output: Path, client: LLMClient, prompt: str
+    fixtures: Path,
+    states: Iterable[str],
+    output: Path,
+    client: LLMClient,
+    budget: Budget,
+    prompt: str,
 ) -> Iterator[Outcome]:
     """Write the checked answer for each saved test state, for `cmprp eval`."""
     states = list(states)
@@ -236,12 +258,15 @@ def predict_all(
     for state in states:  # an old answer must not be scored as a new one
         (output / f"{state}.json").unlink(missing_ok=True)
     for state in states:
+        spent = budget.spent
         try:
             checked, report = _ask(client, prompt, _saved_pages(fixtures / state))
         except LLMError as exc:
+            sent = _was_sent(exc, budget, spent)
+            if sent or not exc.fatal:
+                yield Outcome(state, "failed", f"model:{exc.kind}", sent=sent)
             if exc.fatal:
                 raise
-            yield Outcome(state, "failed", f"model:{exc.kind}", sent=True)
             continue
         _write(output / f"{state}.json", checked.extraction, is_state_file=False)
         yield Outcome(state, "extracted", **report)
@@ -250,7 +275,7 @@ def predict_all(
 def summarize(
     states: Iterable[str], outcomes: Sequence[Outcome], spent: Decimal
 ) -> dict[str, Any]:
-    """Results of one run. The cost covers every call, the tokens only answered ones."""
+    """Results of one run. The cost covers every call, the tokens only usable answers."""
 
     def names(result: str) -> list[str]:
         return [o.state for o in outcomes if o.result == result]
