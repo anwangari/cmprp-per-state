@@ -57,19 +57,31 @@ def _loose(pattern: str) -> str:
     return re.sub(rf"({_LETTER})(?={_LETTER})", rf"\1{_SPLIT}?", pattern)
 
 
+def _words(*words: str) -> str:
+    """Any of these words, whole or split. Every word looked for near a number is
+    built here."""
+    return rf"(?i:{'|'.join(map(_loose, words))})(?![A-Za-z0-9])"
+
+
 _SCALES = {"thousand": 1000, "k": 1000, "million": 10**6, "m": 10**6}
-_SCALE = "|".join(map(_loose, _SCALES))
-_UNREAD_SCALE = "|".join(
-    map(_loose, ("hundred", "billion", "trillion", "mil", "mm", "bn"))
-)
+_GAP = "(?: |- ?)?"  # before a scale word
+_LONG = r"(?:(?<=,\d\d\d)|(?<=\d\d\d\d))"  # just after "5,000" or "5000"
+_NOT_SCALE = rf"(?!{_LONG} (?i:[km])(?![A-Za-z0-9]))"  # "$5,000 M-F"
+_OPEN_ENDED = rf"(?!{_LONG})(?<!\.\d)(?<!\.\d\d)"  # nothing yet shows where it ends
+_SCALE = rf"{_NOT_SCALE}{_GAP}(?P<scale>{_words(*_SCALES)})"
+_UNREAD_SCALE = _words("hundred", "billion", "trillion", "mil", "mm", "bn")
 # A number cut short is another number: "$5" from "$5,000", "$5 000" or "$5 million".
 _GROUP = r"\d{3}(?!\d|,\d)"
 _NUMBER_ENDS = (
-    rf"(?!\w|[.,'/]\d|(?: ?[.,'] ?| |- ){_GROUP}| ?%| ?(?:\d/\d(?![\d/])|[\u00bc-\u00be])"
-    rf"|(?: |- ?)?(?i:{_SCALE}|{_UNREAD_SCALE})\b)"
+    rf"(?!\w|[.,']\d|(?: |- ){_GROUP}| ?[.,'] ?000(?!\d)| ?%"
+    # "$5, 100", but not the next sentence in "$5,000. 100 homes".
+    rf"|{_OPEN_ENDED} ?[.,'] ?{_GROUP}"
+    rf"|{_NOT_SCALE}{_GAP}{_words(*_SCALES)}|{_GAP}{_UNREAD_SCALE}"
+    # Part of a fraction or a date, unlike "$5,000/2 years".
+    rf"|{_OPEN_ENDED}(?<!\d\d\d)(?:/\d| ?(?:\d/\d(?![\d/])|[\u00bc-\u00be])))"
 )
 _NUMBER_STARTS = (
-    r"(?<!\w)(?<!\d[.,'/])"
+    r"(?<!\w)(?<!\d[.,'])(?<!(?<!\d\d)\d/)"
     rf"(?!(?:(?<=\d )|(?<=\d[.,'] )|(?<=\d [.,'])|(?<=\d- )){_GROUP})"
 )
 
@@ -138,36 +150,54 @@ def find_quote(quote: str, text: str) -> str | None:
 
 # Amounts
 
-_CURRENCY = r"(?:[$\u20ac\u00a3]|\b(?i:usd))"
+_CURRENCY = rf"(?:[$\u20ac\u00a3]|\b{_words('usd')})"
 _AMOUNT = re.compile(
     rf"(?P<sign>{_CURRENCY} ?)?{_NUMBER_STARTS}(?<![.,'])"
-    r"(?P<number>(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d\d?(?!\d))?)"
-    rf"(?:(?: |- ?)?(?P<scale>(?i:{_SCALE}))\b|{_NUMBER_ENDS})"
+    r"(?P<whole>\d{1,3}(?:,\d{3})+|\d+)(?P<decimals>\.\d+)?"
+    rf"(?:{_SCALE}|{_NUMBER_ENDS})"
     # "1,000 to $5,000" and "5,000 dollars" are money too.
-    rf"(?P<money>(?= ?(?:-|to|and) ?{_CURRENCY})| ?(?i:dollars|usd)\b)?"
+    rf"(?P<money>(?= ?(?:-|{_words('to', 'and')}) ?{_CURRENCY})"
+    rf"| ?{_words('dollars', 'dollar', 'usd')})?"
+    rf"|(?P<unread>{_CURRENCY} ?[.,]?\d)"
 )
 
 
-def _read_amounts(quote: str) -> Iterator[tuple[Decimal, bool]]:
-    """Each number a quote states, and whether it is clearly money."""
+def _read_amounts(quote: str) -> Iterator[tuple[Decimal | None, bool]]:
+    """Each number a quote states, and whether it is clearly money. None for a number
+    that cannot be read."""
     for found in _AMOUNT.finditer(_comparable(quote)[0]):
         scale = (found["scale"] or "").replace(_SPLIT, "").lower()
-        value = Decimal(found["number"].replace(",", "")) * _SCALES.get(scale, 1)
-        yield value, bool(scale or found["sign"] or found["money"] is not None)
+        decimals = found["decimals"] or ""
+        money = scale or found["sign"] or found["unread"] or found["money"] is not None
+        value = None
+        # Without a scale word, "5.000" may be 5,000 written another way.
+        if not found["unread"] and (scale or len(decimals) <= len(".00")):
+            value = Decimal(found["whole"].replace(",", "") + decimals)
+            value *= _SCALES.get(scale, 1)
+        yield value, bool(money)
 
 
 def amounts(quote: str) -> set[Decimal]:
     """Every number a quote states, with "$1.5 million" read as 1,500,000."""
-    return {value for value, _ in _read_amounts(quote)}
+    return {value for value, _ in _read_amounts(quote) if value is not None}
 
 
-def _states_only_the_cap(quote: str, cap: Decimal) -> bool:
-    """False when the quote has a smaller sum, or a sum that cannot be read."""
-    text = _comparable(quote)[0]
-    signs = len(re.findall(rf"{_CURRENCY} ?[.,]?\d", text))
-    read = sum(bool(found["sign"]) for found in _AMOUNT.finditer(text))
-    smaller = (money and 0 < value < cap for value, money in _read_amounts(quote))
-    return signs == read and not any(smaller)
+def _has_smaller_sum(quote: str, cap: Decimal) -> bool:
+    """True for a sum between zero and the cap, and for one that cannot be read."""
+    return any(
+        money and (value is None or 0 < value < cap)
+        for value, money in _read_amounts(quote)
+    )
+
+
+def _supports_zero(lowest: list[str], highest: list[str], cap: Decimal | None) -> bool:
+    """A minimum of 0 is stated, or only a cap is (the dictionary's rule)."""
+    limit = cap or Decimal(0)  # without a cap, no sum is known to be below it
+    if any(0 in amounts(q) and not _has_smaller_sum(q, limit) for q in lowest):
+        return True
+    return any(cap in amounts(quote) for quote in lowest) and not any(
+        _has_smaller_sum(quote, limit) for quote in lowest + highest
+    )
 
 
 # Checking an answer
@@ -241,14 +271,12 @@ def _check_amounts(
         if grant[field] is None:
             continue
         value = Decimal(str(grant[field]))
-        if field == "funding_min" and value == 0 and grant["funding_max"]:
-            # The dictionary: 0 when only a cap is given.
-            value = Decimal(str(grant["funding_max"]))
-            both = quotes["funding_min"] + quotes["funding_max"]
-            clear = all(_states_only_the_cap(quote, value) for quote in both)
+        if field == "funding_min" and value == 0:
+            cap = grant["funding_max"] and Decimal(str(grant["funding_max"]))
+            supported = _supports_zero(quotes[field], quotes["funding_max"], cap)
         else:
-            clear = True
-        if not clear or not any(value in amounts(q) for q in quotes[field]):
+            supported = any(value in amounts(quote) for quote in quotes[field])
+        if not supported:
             grant[field] = None
             drops.append(f"{field}_not_supported")
 

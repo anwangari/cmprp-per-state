@@ -107,6 +107,18 @@ def test_does_not_find_other_words(wanted, page):
         ("$50K or 3 thousand", {50_000, 3000}),
         ("50% of costs", set()),
         ("$25000", {25000}),
+        ("$1.125 million", {1_125_000}),
+        ("$1.1255 mil-\nlion or 0.0625 million", {1_125_500, 62_500}),
+        ("$5.125 thou-\nsand", {5125}),
+        ("$5.000 or 1.125", set()),
+        ("$5,000/2 years", {5000, 2}),
+        ("$5,000 7/1", {5000}),
+        ("$5,000. 100 homes", {5000}),
+        ("$5,000.00/2 years, $5,000.00, 100 homes", {5000}),
+        ("$5000 M-F", {5000}),
+        ("$500 K or $1.25 M", {500_000, 1_250_000}),
+        ("$5,000 M-F", {5000}),
+        ("$5 K¹", {5000}),
     ],
 )
 def test_amounts(text, expected):
@@ -337,6 +349,13 @@ def test_zero_minimum_rests_on_a_supported_cap(cap, expected):
         ("from 1 thou-\nsand to $5,000", 5000, None),
         ("from $1 000 to $5,000", 5000, None),  # cannot be read
         ("from $2 hundred to $5,000", 5000, None),
+        ("from $1.125 to $5,000", 5000, None),
+        ("from 1,000 dol-\nlars to $5,000", 5000, None),
+        ("from U-\nSD 1,000, at most $5,000", 5000, None),
+        ("from 1,000 U- SD, at most $5,000", 5000, None),
+        ("from 1,000 t-\no $5,000", 5000, None),
+        ("from 1,000 a-\nnd $5,000", 5000, None),
+        ("from 1 mil-\nlion to $5,000,000", 5_000_000, None),
     ],
 )
 @pytest.mark.parametrize("field", ["funding_min", "funding_max"])
@@ -346,6 +365,31 @@ def test_zero_minimum_needs_quotes_without_a_smaller_sum(text, cap, expected, fi
     quotes = [quote(name, words, [0]) for name, words in texts.items()]
     given = answer([grant(funding_min=0, funding_max=cap)], quotes=[title(), *quotes])
     pages = [*PAGES, Page(FORM, "\n".join(texts.values()))]
+    found = check_answer(given, pages).extraction["opportunities"][0]
+    assert (found["funding_min"], found["funding_max"]) == (expected, cap)
+
+
+@pytest.mark.parametrize(
+    ("low", "high", "cap", "expected"),
+    [
+        ("Minimum award $0", "Maximum award $5,000", 5000, 0),
+        ("Minimum award $0", "From $1,000 to $5,000", 5000, 0),  # stated directly
+        ("Minimum award 0", "Maximum award $5,000", 5000, 0),
+        ("$0 to $5,000", "$0 to $5,000", 5000, 0),
+        ("$0 to $6,000 by topic", None, None, 0),
+        ("Minimum award $0", None, None, 0),
+        ("$0 match, minimum $1,000", "Maximum award $5,000", 5000, None),
+        ("0 match, minimum 1,000 dol-\nlars", "Maximum award $5,000", 5000, None),
+        ("$0 match, minimum $1 000", "Maximum award $5,000", 5000, None),
+        ("0% match", "Maximum award $5,000", 5000, None),
+        ("No minimum award", "Maximum award $5,000", 5000, None),
+    ],
+)
+def test_explicit_zero_minimum(low, high, cap, expected):
+    quotes = [quote("funding_min", low, [0])]
+    quotes += [quote("funding_max", high, [0])] if high else []
+    given = answer([grant(funding_min=0, funding_max=cap)], quotes=[title(), *quotes])
+    pages = [*PAGES, Page(FORM, f"{low}\n{high}")]
     found = check_answer(given, pages).extraction["opportunities"][0]
     assert (found["funding_min"], found["funding_max"]) == (expected, cap)
 
