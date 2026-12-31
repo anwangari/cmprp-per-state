@@ -648,6 +648,10 @@ def test_zero_minimum_rests_on_a_supported_cap(cap, expected):
         ("from 1 to $5 million", 5_000_000, None),
         ("from $1-$5 million", 5_000_000, None),
         ("from 1,000 dol-\nlars to $5,000", 5000, None),
+        ("from 2000 dollars to $5,000", 5000, None),  # no year
+        ("from 2000 dol-\nlars to $5,000", 5000, None),
+        ("from 1999 USD to $5,000", 5000, None),
+        ("from 50 dollars to $5,000", 5000, None),
         ("from U-\nSD 1,000, at most $5,000", 5000, None),
         ("from 1,000 U- SD, at most $5,000", 5000, None),
         ("from 1,000 t-\no $5,000", 5000, None),

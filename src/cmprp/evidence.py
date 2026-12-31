@@ -90,6 +90,7 @@ _SUM = re.compile(
 )
 # Counts, years and dates next to a sum: "up to 2 awards of $5,000 in 2026".
 _NOT_A_SUM = re.compile(rf"[0-9][0-9]?|(?:19|20)[0-9][0-9]|{_DATE}")
+_DOLLARS = re.compile(rf"\d ?(?i:{_loose('dollar|usd')})")  # "2000 dollars" is no year
 
 
 @lru_cache(maxsize=64)
@@ -199,9 +200,10 @@ def _supports_zero(lowest: list[str], highest: list[str], cap: Decimal | None) -
     other sum could be the minimum."""
 
     def clear(quote: str) -> bool:
+        in_dollars = _DOLLARS.search(_comparable(quote)[0])
         return all(
             value == 0
-            or _NOT_A_SUM.fullmatch(cluster)
+            or (not in_dollars and _NOT_A_SUM.fullmatch(cluster))
             or (value is not None and cap is not None and value >= cap)
             for cluster, value in _read_clusters(quote)
         )
