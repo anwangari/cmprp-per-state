@@ -1,0 +1,28 @@
+# LLM providers, models, prices and spending cap. Everything is commented out
+# until the operator chooses; loading it as is raises ConfigError.
+# Keys never go here. The code does not read .env: run with
+#   uv run --env-file .env ...
+
+# [run]
+# max_cost_usd = 0.00                  # set by the operator
+
+# [providers.NAME]                     # NAME is the first half of extracted_by
+# base_url = "https://..."
+# api_key_env = "LLM_API_KEY"          # the variable's name, never the key
+
+# [models.ALIAS]
+# provider = "NAME"
+# model = "..."
+# output_mode = "json_schema"          # or "json_object", or "prompt"
+# max_tokens_field = "max_completion_tokens"   # or "max_tokens"
+# context_tokens = 0
+# max_output_tokens = 0                # includes reasoning tokens
+# timeout_seconds = 300
+# input_usd_per_mtok = 0.00            # highest rate for uncached input, including cache writes and long prompts
+# cached_input_usd_per_mtok = 0.00     # optional; defaults to the input rate
+# output_usd_per_mtok = 0.00
+
+# [roles]
+# extract = "ALIAS"
+# handbook = "ALIAS"
+# fallback = "ALIAS"                   # optional
