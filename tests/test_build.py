@@ -1,4 +1,4 @@
-"""Build stage: state files in, ten table files out. All data is synthetic."""
+"""Build stage: state files in, table and change files out. All data is synthetic."""
 
 import copy
 import csv
@@ -16,7 +16,8 @@ from cmprp.cli import main
 from cmprp.schema import create_tables
 
 TABLES = ["opportunities", "requirements", "states", "federal_caps", "evidence"]
-FILES = sorted(f"{t}.{ext}" for t in TABLES for ext in ("csv", "parquet"))
+TABLE_FILES = [f"{t}.{ext}" for t in TABLES for ext in ("csv", "parquet")]
+FILES = sorted([*TABLE_FILES, "changes.csv", "feed.xml"])
 CONTACTS = ("contact_email", "contact_phone", "mailing_address", "contact_page_url")
 MODEL = "example/model-1"
 STATES = Path(__file__).parent / "fixtures" / "states"
@@ -577,7 +578,10 @@ def test_same_input_after_a_release_is_byte_identical(runner):
     first = contents(runner.output)
     runner.next_release(runner.release)
     summary = runner.ok(*full_input())
-    assert contents(runner.output) == first
+    second = contents(runner.output)
+    # Only the feed differs: its "first release" entry is gone.
+    assert first.pop("feed.xml") != second.pop("feed.xml")
+    assert second == first
     assert summary["grant_ids"] == {
         "IN": {"kept": 1, "new": 0, "flagged": 0},
         "KY": {"kept": 2, "new": 0, "flagged": 0},
@@ -599,6 +603,7 @@ def test_repeated_rule_does_not_depend_on_page_order(runner, tmp_path):
     start, found = runner.output, []
     for name, order in (("one", pages), ("two", pages[::-1])):
         runner.previous, runner.output = None, start.with_name(name)
+        runner.release = "2026-01-05"
         runner.ok(state(*order))
         (row,) = runner.rows("requirements")
         assert (row["quote_verified"], row["source_url"], row["evidence_quote"]) == (
@@ -750,7 +755,6 @@ def test_later_columns_are_null(runner):
     )
     (opp,) = runner.rows("opportunities")
     for column in (
-        "last_changed",
         "review_status",
         "funding_max",
         "funding_source",
@@ -1295,7 +1299,7 @@ def full_input() -> list[dict]:
     ]
 
 
-def test_ten_files_with_csv_format(runner):
+def test_all_files_with_csv_format(runner):
     runner.ok(state(page(opps=[opportunity("Café, one")], rules=[rule()])))
     assert sorted(p.name for p in runner.output.iterdir()) == FILES
     (row,) = runner.csv("opportunities")
@@ -1343,11 +1347,11 @@ def test_failure_on_last_write_changes_nothing(runner, monkeypatch, error):
     before = contents(runner.output)
     real, calls = build_module._write_file, []
 
-    def fail_on_last(conn, table, path):
+    def fail_on_last(conn, texts, path):
         calls.append(path)
         if len(calls) == len(FILES):
             raise error
-        real(conn, table, path)
+        real(conn, texts, path)
 
     monkeypatch.setattr(build_module, "_write_file", fail_on_last)
     runner.write(state(page(opps=[opportunity("Changed")])))
@@ -1377,9 +1381,10 @@ def test_output_path_is_a_file(runner):
     assert runner.output.read_text() == "keep"
 
 
-def test_blocked_destination_changes_nothing(runner):
+@pytest.mark.parametrize("name", ["evidence.csv", "changes.csv", "feed.xml"])
+def test_blocked_destination_changes_nothing(runner, name):
     runner.ok(*full_input())
-    blocked = runner.output / "evidence.csv"
+    blocked = runner.output / name
     blocked.unlink()
     before = contents(runner.output)
     blocked.mkdir()
@@ -1387,7 +1392,7 @@ def test_blocked_destination_changes_nothing(runner):
     code, out, err = runner.run()
     assert (code, out) == (1, "")
     error = json.loads(err)
-    assert (error["error"], error["file"]) == ("write_failed", "evidence.csv")
+    assert (error["error"], error["file"]) == ("write_failed", name)
     assert blocked.is_dir()
     blocked.rmdir()
     assert contents(runner.output) == before
@@ -1399,7 +1404,7 @@ def test_other_output_files_are_left_alone(runner):
     (runner.output / "manifest.json").write_text("keep")
     runner.ok(state(page()))
     assert (runner.output / "manifest.json").read_text() == "keep"
-    assert len(list(runner.output.iterdir())) == 11
+    assert len(list(runner.output.iterdir())) == len(FILES) + 1
 
 
 def test_success_prints_row_counts(runner):

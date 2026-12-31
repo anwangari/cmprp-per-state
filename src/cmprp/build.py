@@ -1,4 +1,4 @@
-"""Build stage: load one JSON file per state and write the five tables."""
+"""Build stage: load one JSON file per state and write the tables and changes."""
 
 import json
 import math
@@ -14,6 +14,7 @@ from typing import Any, NamedTuple
 import duckdb
 from jsonschema import Draft202012Validator
 
+from .changes import KINDS, Tables, find_changes, last_changed, to_csv, to_feed
 from .dates import DATE_FIELDS, grant_dates, read_quote
 from .ids import OldGrant, OldRule, RuleKey, match_grants, match_rules, normalize
 from .schema import create_tables, load_extraction_schema, load_state_file_schema
@@ -53,6 +54,7 @@ class Previous(NamedTuple):
 
     grants: dict[str, list[OldGrant]]
     rules: dict[str, list[OldRule]]
+    tables: Tables | None  # None: first release
 
 
 # Reading and checking
@@ -218,11 +220,26 @@ def _check_filled(rows: list[tuple], table: str) -> None:
         raise BuildError("previous_invalid", f"{table}.parquet", "$")
 
 
+def _by_id(conn: duckdb.DuckDBPyConnection, table: str, key: str) -> dict[str, dict]:
+    found = conn.table(table)
+    rows = [dict(zip(found.columns, row, strict=True)) for row in found.fetchall()]
+    return {row[key]: row for row in rows}
+
+
+def _read_tables(conn: duckdb.DuckDBPyConnection) -> Tables:
+    """The rows to compare, as stored. Of `states`, only the names are read."""
+    names = conn.execute("SELECT state_abb, state_name FROM states").fetchall()
+    return Tables(
+        _by_id(conn, "opportunities", "opportunity_id"),
+        _by_id(conn, "requirements", "requirement_id"),
+        dict(names),
+    )
+
+
 def _load_previous(folder: Path | None) -> Previous:
     """Read the whole last release, so a damaged one never resets an ID."""
-    previous = Previous({}, {})
     if folder is None:
-        return previous
+        return Previous({}, {}, None)
     with duckdb.connect(":memory:") as conn:
         _load_release(conn, folder)
         grants = conn.execute(
@@ -242,6 +259,7 @@ def _load_previous(folder: Path | None) -> Previous:
             )
             if conn.execute(orphans).fetchone():
                 raise BuildError("previous_invalid", f"{table}.parquet", "$")
+        previous = Previous({}, {}, _read_tables(conn))
     for state_abb, *grant in grants:
         previous.grants.setdefault(state_abb, []).append(OldGrant(*grant))
     for state_abb, key, owner, kind, text, quote in rules:
@@ -468,7 +486,22 @@ def _insert(conn: duckdb.DuckDBPyConnection, row: Row) -> None:
         raise BuildError("rejected_value", row.file, row.location) from None
 
 
-def _write_file(conn: duckdb.DuckDBPyConnection, table: str, path: Path) -> None:
+def _set_last_changed(conn: duckdb.DuckDBPyConnection, days: dict[str, date]) -> None:
+    for key, day in days.items():
+        conn.execute(
+            "UPDATE opportunities SET last_changed = ? WHERE opportunity_id = ?",
+            [day, key],
+        )
+
+
+def _write_file(
+    conn: duckdb.DuckDBPyConnection, texts: dict[str, str], path: Path
+) -> None:
+    """Write one of the ready-made texts, else the table the file is named after."""
+    if path.name in texts:
+        path.write_bytes(texts[path.name].encode())
+        return
+    table = path.stem
     order = f"ORDER BY {_ORDER[table]} ASC NULLS LAST"
     if path.suffix == ".parquet":
         conn.sql(f"SELECT * FROM {table} {order}").write_parquet(str(path))
@@ -485,17 +518,20 @@ def _check_destination(path: Path) -> None:
         raise OSError("destination is not a regular file")
 
 
-def _write_all(conn: duckdb.DuckDBPyConnection, output_dir: Path) -> None:
+def _write_all(
+    conn: duckdb.DuckDBPyConnection, texts: dict[str, str], output_dir: Path
+) -> None:
     """Write everything to a temporary directory first, then move it into place."""
     output = output_dir.resolve()
     name = output.name
     try:
         output.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=output.parent, prefix=".build-") as tmp:
-            paths = [Path(tmp, f"{t}.{x}") for t in _ORDER for x in ("parquet", "csv")]
+            tables = [f"{t}.{x}" for t in _ORDER for x in ("parquet", "csv")]
+            paths = [Path(tmp, file) for file in (*tables, *texts)]
             for path in paths:
                 name = path.name
-                _write_file(conn, path.stem, path)
+                _write_file(conn, texts, path)
             name = output.name
             output.mkdir(exist_ok=True)
             for path in paths:
@@ -511,7 +547,7 @@ def _write_all(conn: duckdb.DuckDBPyConnection, output_dir: Path) -> None:
 def build(
     input_dir: Path, output_dir: Path, release_date: date, previous_dir: Path | None
 ) -> dict[str, dict]:
-    """Build the ten table files and return the counts to report.
+    """Build the tables, `changes.csv` and `feed.xml`. Returns the counts to report.
 
     `previous_dir` holds the last release's Parquet files. None: first release.
     """
@@ -533,10 +569,19 @@ def build(
         create_tables(conn)
         for row in rows:
             _insert(conn, row)
-        _write_all(conn, output_dir)
+        old, new = previous.tables, _read_tables(conn)
+        changes = find_changes(old, new, release_date)
+        _set_last_changed(conn, last_changed(old, new, changes, release_date))
+        texts = {
+            "changes.csv": to_csv(changes),
+            "feed.xml": to_feed(old, new, changes, release_date),
+        }
+        _write_all(conn, texts, output_dir)
     counts = Counter(row.table for row in rows)
+    kinds = Counter(change.change for change in changes)
     return {
         "rows": {table: counts[table] for table in _ORDER},
+        "changes": {kind: kinds[kind] for kind in KINDS},
         "grant_ids": {k: v for k, v in grant_ids.items() if any(v.values())},
         "unattached": {k: v for k, v in unattached.items() if v},
         "repeated_requirements": {k: v for k, v in repeated.items() if v},
