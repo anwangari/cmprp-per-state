@@ -9,7 +9,8 @@ from typing import NamedTuple
 
 from .build import CONTACTS
 from .ids import normalize
-from .people import Offices, find_url, plain
+from .people import Offices, is_web_address, one_line, readings, whole
+from .registry import STATE_NAMES
 
 CONTACT = "application_contact"
 AMOUNTS = ("funding_max", "funding_min")  # the smallest can rest on the cap
@@ -84,6 +85,13 @@ _PHONE = (
     r"[2-9][0-9]{2}[-.][0-9]{4}(?![\w%$\u00a3\u20ac\u00a5]|[^\w\s]\d)"
 )
 _POSTCODE = rf"[0-9]{{5}}(?:-[0-9]{{4}})?(?=,? {_PHONE})"
+# A postcode is no sum. A quote may not start with one: it would look like a sum.
+_IN_STATE = re.compile(
+    rf"(?<!\w)(?:{'|'.join(map(_loose, [*STATE_NAMES.values(), *STATE_NAMES]))})"
+    r"[.,]? (?=[0-9]{5}(?:-[0-9]{4})?(?!\w))"
+)
+_BEFORE_PHONE = re.compile(_POSTCODE)
+_NO_AMOUNT = re.compile(rf"{_PHONE}|{_POSTCODE}|[2-9][0-9]{{2}}[2-9][0-9]{{6}}")
 _CLUSTER = re.compile(
     rf"{_DATE}|{_ALONE}(?:{_PHONE}|{_POSTCODE})|(?:{_SIGN} ?[.,]?|[.,]|(?<!\w)\w*?)\d\w*"
     rf"(?:(?!{_SENTENCE_END})[^\w$\u00a3\u20ac\u00a5]*"
@@ -165,14 +173,31 @@ def _clusters(comparable: str) -> list[tuple[int, int]]:
     return clusters[::-1]
 
 
+@lru_cache(maxsize=64)
+def _postcodes(comparable: str) -> set[int]:
+    """Where the postcodes start: after a state, or before a phone number."""
+    after_state = {found.end() for found in _IN_STATE.finditer(comparable)}
+    before_phone = {
+        start
+        for start, _ in _clusters(comparable)
+        if _BEFORE_PHONE.match(comparable, start)
+    }
+    return after_state | before_phone
+
+
 def find_quote(quote: str, text: str) -> str | None:
     """The page's own wording of a quote, on one line. None when it is not there, or
     only as a cut through a cluster."""
     pattern = _pattern(quote)
     page, spans = _comparable(text)
     found = pattern.search(page) if pattern else None
-    while found and any(
-        start < edge < end for start, end in _clusters(page) for edge in found.span()
+    while found and (
+        found.start() in _postcodes(page)
+        or any(
+            start < edge < end
+            for start, end in _clusters(page)
+            for edge in found.span()
+        )
     ):
         found = pattern.search(page, found.start() + 1)
     if not found:
@@ -187,8 +212,12 @@ def find_quote(quote: str, text: str) -> str | None:
 def _read_clusters(quote: str) -> list[tuple[str, Decimal | None]]:
     """Each cluster and its value. None when it cannot be read."""
     text = _comparable(quote)[0]
-    clusters = [text[start:end].replace(_SPLIT, "") for start, end in _clusters(text)]
-    return [(cluster, _value(cluster)) for cluster in clusters]
+    read = []
+    for start, end in _clusters(text):
+        cluster = text[start:end].replace(_SPLIT, "")
+        no_sum = start in _postcodes(text) or _NO_AMOUNT.fullmatch(cluster)
+        read.append((cluster, None if no_sum else _value(cluster)))
+    return read
 
 
 def _value(cluster: str) -> Decimal | None:
@@ -318,12 +347,15 @@ def _check_amounts(
 # Contacts and names
 
 
-def _supports(quote: str, value: str, offices: Offices) -> bool:
-    """Does the quote hold the value, and nothing personal around it?"""
-    quote, value = (" ".join(plain(text).split()) for text in (quote, value))
+def _loss(quote: str, value: str | None, offices: Offices) -> str | None:
+    """Why a contact quote that is on a page cannot be kept with this value."""
     # The value is checked elsewhere: "5 Elm Dr. Exampleville" is no doctor.
-    rest = quote.replace(value, " ; ")
-    return value in quote and not offices.shows_person(rest, bare=True)
+    lines = [one_line(reading) for reading in readings(quote)]
+    rest = [whole(value).sub(" ; ", line) if value else line for line in lines]
+    if any(offices.shows_person(text, bare=True) for text in rest):
+        return "person_in_quote"
+    held = value and whole(value).search(one_line(quote))
+    return None if held else "quote_without_value"
 
 
 def _find_value(field: str, value: str, page: Page, offices: Offices) -> str | None:
@@ -331,31 +363,32 @@ def _find_value(field: str, value: str, page: Page, offices: Offices) -> str | N
     if not offices.has_form(field, value):
         return None
     if field == "mailing_address":
-        return find_quote(value, page.text)
-    value = plain(value).strip()
-    return value if offices.is_on_page(field, value, page.text) else None
+        value = find_quote(value, page.text) or ""
+    return (
+        one_line(value)
+        if value and offices.is_on_page(field, value, page.text)
+        else None
+    )
 
 
 def _contacts_on(
     page: Page, state: dict, quotes: list[dict], offices: Offices
-) -> dict[str, tuple[str, list[str]]]:
-    """The contact fields this page supports, each with its value and quotes."""
-    found = {}
-    for field in CONTACTS:
-        value = _find_value(field, state[field] or "", page, offices)
-        if not value:
-            continue
-        texts = [
-            find_quote(item["quote"], page.text) or ""
-            for item in quotes
-            if item["field"] == field
-        ]
-        texts = [
-            text for text in dict.fromkeys(texts) if _supports(text, value, offices)
-        ]
-        if texts:
-            found[field] = value, texts
-    return found
+) -> tuple[dict[str, str], list[dict], list[str]]:
+    """The contact fields this page supports, their quotes, and the quotes lost."""
+    found, kept, drops = {}, [], []
+    values = {
+        field: _find_value(field, state[field] or "", page, offices)
+        for field in CONTACTS
+    }
+    for item in quotes:
+        text, value = find_quote(item["quote"], page.text), values[item["field"]]
+        loss = _loss(text, value, offices) if text else "quote_not_found"
+        if loss:
+            drops.append(loss)
+        else:
+            found[item["field"]] = value
+            kept.append(item | {"quote": text, "opportunity_indexes": []})
+    return found, kept, drops
 
 
 def _check_contacts(
@@ -367,27 +400,21 @@ def _check_contacts(
 ) -> tuple[dict, list[tuple[str, dict]], str | None]:
     """The contacts of the one page that supports most, their evidence, its URL."""
     per_page = [_contacts_on(page, state, quotes, offices) for page in pages]
-    best = max(per_page, key=len)
+    best = max(range(len(pages)), key=lambda index: len(per_page[index][0]))
+    found, kept, lost = per_page[best]
+    drops += lost
     for field in CONTACTS:
-        if field in best:
+        if field in found or not (state[field] or "").strip():
             continue
-        if not (state[field] or "").strip():
-            asked = any(item["field"] == field for item in quotes)
-            drops += ["quote_without_value"] * asked
-        elif any(field in found for found in per_page):
+        if any(field in other for other, _, _ in per_page):
             drops.append(f"{field}_on_another_page")
         elif offices.has_form(field, state[field]):
             drops.append(f"{field}_not_supported")
         else:
             drops.append(f"{field}_not_office")
-    url = pages[per_page.index(best)].url
-    evidence = [
-        (url, {"field": field, "quote": text, "opportunity_indexes": []})
-        for field, (_, texts) in best.items()
-        for text in texts
-    ]
-    values = {field: best[field][0] if field in best else None for field in CONTACTS}
-    return values, evidence, url if best else None
+    url = pages[best].url
+    values = dict.fromkeys(CONTACTS) | found
+    return values, [(url, item) for item in kept], url if found else None
 
 
 def _check_agency(
@@ -415,59 +442,49 @@ def _check_grant_names(grant: dict, offices: Offices, drops: list[str]) -> None:
 _LIKE = {"email": "contact_email", "mail": "mailing_address"}
 
 
-def _check_application_contact(
-    index: int,
-    grant: dict,
+def _find_application_contact(grant: dict, page: Page, offices: Offices) -> str | None:
+    """The grant's contact as this page writes it, when it fits the method."""
+    value, method = grant[CONTACT], grant["application_method"]
+    if method in _LIKE:
+        return _find_value(_LIKE[method], value, page, offices)
+    is_portal = method == "online" and is_web_address(value)
+    return value if is_portal and whole(value).search(one_line(page.text)) else None
+
+
+def _check_application_contacts(
+    grants: list[dict],
     evidence: list[tuple[str, dict]],
     pages: Sequence[Page],
     offices: Offices,
     drops: list[str],
-) -> None:
-    """Blank a contact that does not fit the method or that no linked quote states."""
-    value, method = grant[CONTACT], grant["application_method"]
-    if value is None:
-        return
-    grant[CONTACT] = None
-    if method in _LIKE and not offices.has_form(_LIKE[method], value):
-        drops.append(f"{CONTACT}_not_office")
-        return
-    for url, item in evidence:
-        if item["field"] != CONTACT or index not in item["opportunity_indexes"]:
-            continue
-        page = next(page for page in pages if page.url == url)
-        if method == "online":
-            found = value if find_url(value, page.text) else None
-        elif method in _LIKE:
-            found = _find_value(_LIKE[method], value, page, offices)
-        else:
-            found = None
-        if found and _supports(item["quote"], found, offices):
-            grant[CONTACT] = found
-            return
-    drops.append(f"{CONTACT}_not_supported")
-
-
-def _without_unused_contacts(
-    evidence: list[tuple[str, dict]],
-    grants: list[dict],
-    offices: Offices,
-    drops: list[str],
 ) -> list[tuple[str, dict]]:
-    """Unlink a contact quote from the grants that do not have its contact."""
+    """Blank each contact that does not fit its method or that no linked quote states.
+    Returns the evidence without the contact quotes that support none."""
+    by_url = {page.url: page for page in pages}
+    found: dict[int, str] = {}
     kept = []
     for url, item in evidence:
-        if item["field"] == CONTACT:
-            links = [
-                index
-                for index in item["opportunity_indexes"]
-                if grants[index][CONTACT]
-                and _supports(item["quote"], grants[index][CONTACT], offices)
-            ]
-            if not links:
-                drops.append("quote_without_value")
-                continue
-            item = item | {"opportunity_indexes": links}
-        kept.append((url, item))
+        if item["field"] != CONTACT:
+            kept.append((url, item))
+            continue
+        links = []
+        for index in item["opportunity_indexes"]:
+            value = grants[index][CONTACT] and _find_application_contact(
+                grants[index], by_url[url], offices
+            )
+            if loss := _loss(item["quote"], value, offices):
+                drops.append(loss)
+            else:
+                found[index] = value
+                links.append(index)
+        if links:
+            kept.append((url, item | {"opportunity_indexes": links}))
+        elif not item["opportunity_indexes"]:
+            drops.append("quote_without_value")
+    for index, grant in enumerate(grants):
+        if grant[CONTACT] is not None and index not in found:
+            drops.append(f"{CONTACT}_not_supported")
+        grant[CONTACT] = found.get(index)
     return kept
 
 
@@ -539,8 +556,7 @@ def check_answer(answer: dict, pages: Sequence[Page]) -> Checked:
     for index, grant in enumerate(grants):
         _check_amounts(index, grant, quotes, drops)
         _check_grant_names(grant, offices, drops)
-        _check_application_contact(index, grant, evidence, pages, offices, drops)
-    evidence = _without_unused_contacts(evidence, grants, offices, drops)
+    evidence = _check_application_contacts(grants, evidence, pages, offices, drops)
 
     linked = {i for _, item in rules + evidence for i in item["opportunity_indexes"]}
     kept = _kept_grants(grants, linked, drops)

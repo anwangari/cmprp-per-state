@@ -1,5 +1,6 @@
 """Extract and predict commands with a fake provider. All pages are invented."""
 
+import csv
 import json
 import os
 from collections.abc import Iterator
@@ -380,7 +381,8 @@ def with_contact(mailbox: str) -> dict:
 def test_contact_day_follows_the_page_that_shows_it(world: World) -> None:
     world.run(GOOD)
     assert world.file()["contact_verified"] is None
-    world.fetched("KY", KY_FORM, f"{FORM_TEXT}\n{MAILBOX}")
+    form = f"{FORM_TEXT}\nEmail {MAILBOX}"
+    world.fetched("KY", KY_FORM, form)
     world.run(with_contact(MAILBOX))
     record = world.file()
     assert record["pages"][0]["source_urls"]["state"] == KY_FORM
@@ -392,7 +394,7 @@ def test_contact_day_follows_the_page_that_shows_it(world: World) -> None:
     record = world.file()
     assert (record["last_checked"], record["contact_verified"]) == (WEEK2, WEEK1)
 
-    world.fetched("KY", KY_FORM, f"{FORM_TEXT}\n{MAILBOX}", WEEK2)
+    world.fetched("KY", KY_FORM, form, WEEK2)
     world.run(day=WEEK2)
     assert world.sent == 0
     assert world.file()["contact_verified"] == WEEK2
@@ -415,29 +417,36 @@ def test_changed_contact_is_listed_without_its_old_value(
         assert cli.main([*args, "--release-date", day, *more]) == 0
         return built
 
-    world.fetched("KY", KY, f"{MAIN_TEXT}\n{MAILBOX}")
+    world.fetched("KY", KY, f"{MAIN_TEXT}\nEmail {MAILBOX}")
     world.run(with_contact(MAILBOX))
     first = build("first", WEEK1, "--first-release")
-    world.fetched("KY", KY, f"{MAIN_TEXT}\n{new or ''}", WEEK2)
+    world.fetched("KY", KY, f"{MAIN_TEXT}\nEmail {new or ''}", WEEK2)
     world.run(with_contact(new) if new else GOOD, day=WEEK2)
     second = build("second", WEEK2, "--previous", str(first))
-    for name in ("changes.csv", "feed.xml"):
-        text = (second / name).read_text("utf-8")
-        assert "application_contact" in text
-        assert (new or "removed" if name == "feed.xml" else new or "") in text
-        assert MAILBOX not in text
-    assert MAILBOX not in (second / "states.csv").read_text("utf-8")
+    with (second / "changes.csv").open(encoding="utf-8", newline="") as file:
+        (row,) = csv.DictReader(file)
+    assert (row["change"], row["field"]) == ("modified", "application_contact")
+    assert (row["old_value"], row["new_value"]) == ("", new or "")
+    line = f"application_contact: {f'changed to {new}' if new else 'removed'}<"
+    assert line in (second / "feed.xml").read_text("utf-8")
+    assert MAILBOX in (first / "states.csv").read_text("utf-8")
+    for name in ("changes.csv", "feed.xml", "states.csv", "evidence.csv"):
+        assert MAILBOX not in (second / name).read_text("utf-8")
 
 
 def test_drops_of_people_are_counted_without_their_text(world: World) -> None:
-    line = f"{SECRET.title()} Doe, Director, 217-555-0100"
+    line = f"{SECRET} Doe, Director, 217-555-0100"
     world.fetched("KY", KY, f"{MAIN_TEXT}\n{line}")
     bad = answer(TITLE, requirements=[rule(quote=line)])
     bad["state"]["contact_phone"] = "217-555-0100"
     bad["evidence"].append(quote("contact_phone", line))
-    _, lines, _, _ = world.run(bad, bad)  # `call` looks for SECRET in the output
-    expected = {"person_in_evidence_quote": 1, "contact_phone_not_supported": 1}
-    assert lines["KY"]["drops"] == expected
+    result = world.run(bad, bad)  # `call` looks for SECRET in the output
+    assert "Doe" not in str(result) and "555-0100" not in str(result)
+    assert result[1]["KY"]["drops"] == {
+        "person_in_evidence_quote": 1,
+        "person_in_quote": 1,
+        "contact_phone_not_supported": 1,
+    }
     text = (world.output / "KY.json").read_text("utf-8")
     assert "Doe" not in text and "555-0100" not in text
 
