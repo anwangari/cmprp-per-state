@@ -1276,10 +1276,12 @@ def test_association_and_vendor_applicants(st):
     assert ("commercial_vendor" in applicants) == ("contractors" in quote)
 
 
-def test_kentucky_handbook_omits_contact_table():
-    handbook = (STATES_DIR / "KY/sources/handbook/text.txt").read_text()
-    assert "Letters of Support Mandatory Documentation Requirement" in handbook
-    assert "State Agency Email Phone Address" not in handbook
+def test_cms_handbook_is_not_saved():
+    """Its PDF is marked "no copying or extracting text"."""
+    title = "APPLICATION HANDBOOK CIVIL MONEY PENALTY REINVESTMENT PROGRAM Volume"
+    for page in STATES_DIR.rglob("text.txt"):
+        assert title not in page.read_text(), page
+    assert not [p for p in STATES_DIR.rglob("*") if "handbook" in p.name.lower()]
 
 
 def test_cap_needs_amount_not_a_digit():
@@ -1338,55 +1340,27 @@ def test_contact_requires_its_own_evidence(field):
     assert score_state(exp, pred, text)[0].unverified == [field]
 
 
-@pytest.mark.parametrize("st", ["TN", "WV"])
-def test_standalone_requirement_quotes_score_in_full(st):
-    exp, _ = saved(st)
+def test_standalone_requirement_quote_scores_in_full():
+    exp, _ = saved("WV")
     pred = copy.deepcopy(exp)
-    directory = STATES_DIR / st
-    form = (directory / "sources/form/text.txt").read_text()
-    quotes = [
-        (
-            "Additionally, the applicant must submit project results to demonstrate "
-            "successful implementation before duplicating the project in other nursing homes."
-        ),
-        "Please identify the category applicable to this project.",
-    ]
-    for quote in quotes:
-        assert quote in form
-    if st == "WV":
-        quotes.append(
-            next(
-                line
-                for line in (directory / "text.txt").read_text().splitlines()
-                if line.endswith("direct care staff")
-            )
-        )
-    for quote in quotes:
-        (rule,) = [r for r in pred["requirements"] if quote in r["evidence_quote"]]
-        rule["evidence_quote"] = quote
-    pages = [p.read_text() for p in directory.rglob("text.txt")]
-    tally, extra, missing = score_state(exp, pred, pages)
+    lines = (STATES_DIR / "WV/text.txt").read_text().splitlines()
+    quote = next(line for line in lines if line.endswith("direct care staff"))
+    (rule,) = [r for r in pred["requirements"] if quote in r["evidence_quote"]]
+    rule["evidence_quote"] = quote
+    tally, extra, missing = score_state(exp, pred, saved_pages("WV"))
     assert tally.earned == tally.total and not extra and not missing
 
 
-@pytest.mark.parametrize("st", ["TN", "WV"])
-def test_application_form_rules(st):
-    exp, _ = saved(st)
+@pytest.mark.parametrize(("st", "count"), [("TN", 68), ("WV", 21)])
+def test_rules_only_in_the_federal_form_are_left_out(st, count):
+    rules = saved(st)[0]["requirements"]
+    pages = [p for p in (STATES_DIR / st).rglob("text.txt") if "form" not in p.parts]
+    own = [page.read_text() for page in pages]
     form = (STATES_DIR / st / "sources/form/text.txt").read_text()
-    for kind, phrase in [
-        ("budget_rule", "MUST be the same as the amount reflected"),
-        ("budget_rule", "detailed line-item budget"),
-        ("budget_rule", "certified bed count"),
-        ("budget_rule", "include justification in the budget spreadsheet"),
-        ("eligibility", "must target a different set of nursing homes"),
-        ("reporting", "reported using the CMS-approved criteria"),
-        ("submission_rule", "no later than six (6) months"),
-        ("submission_rule", "Objectives must be achievable"),
-        ("submission_rule", "implementation timeline"),
-        ("submission_rule", "physical items"),
-    ]:
-        (rule,) = [r for r in exp["requirements"] if phrase in r["evidence_quote"]]
-        assert rule["kind"] == kind and rule["evidence_quote"] in form
+    assert "MUST be the same as the amount reflected" in form
+    assert len(rules) == count
+    for rule in rules:
+        assert any(quote_in_text(rule["evidence_quote"], text) for text in own)
 
 
 @pytest.mark.parametrize(
@@ -1487,13 +1461,11 @@ def test_saved_answers_link_to_their_grants(st):
     [
         ("TN", "including shipping costs", [1]),
         ("TN", "list the type of equipment", [1]),
-        ("TN", "CMS-Approved Application Form", [0]),
         ("TN", "only one proposal per Request", [0]),
         ("TN", "existing statutory programs", []),
         ("TN", "For refreshments", []),
         ("WV", "$1,000 - $50,000", [2]),
         ("WV", "(at no cost)", [2]),
-        ("WV", "CMS-Approved Application Form", []),
         ("WV", "via mail or email", []),
         ("WV", "priority consideration", []),
         ("WV", "Only nursing facilities that participate in Medicaid", [0, 1]),
