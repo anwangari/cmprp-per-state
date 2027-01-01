@@ -6,6 +6,7 @@ import logging
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import date
 from pathlib import Path
 
 # Library log lines stay off stderr: on failure it must hold one JSON object.
@@ -53,11 +54,18 @@ def _fetch(url: str, snapshot_dir: Path | None) -> int:
     return 0
 
 
-def _build(input_dir: Path, output_dir: Path) -> int:
+def _iso_date(text: str) -> date:
+    value = date.fromisoformat(text)
+    if value.isoformat() != text:  # also accepts 20260401 and week dates
+        raise ValueError("not YYYY-MM-DD")
+    return value
+
+
+def _build(input_dir: Path, output_dir: Path, release_date: date) -> int:
     from .build import BuildError, build
 
     try:
-        summary = build(input_dir, output_dir)
+        summary = build(input_dir, output_dir, release_date)
     except BuildError as exc:
         print(json.dumps(exc.as_dict()), file=sys.stderr)
         return 1
@@ -81,11 +89,17 @@ def main(argv: list[str] | None = None) -> int:
         elif name == "build":
             p.add_argument("--input", type=Path, required=True)
             p.add_argument("--output", type=Path, required=True)
+            p.add_argument(
+                "--release-date",
+                type=_iso_date,
+                required=True,
+                metavar="YYYY-MM-DD",
+            )
     args = parser.parse_args(argv)
     if args.command == "fetch":
         return _fetch(args.url, args.snapshot_dir)
     if args.command == "build":
-        return _build(args.input, args.output)
+        return _build(args.input, args.output, args.release_date)
     if args.command == "eval":
         from .eval import DEFAULT_FIXTURES, run_eval
 

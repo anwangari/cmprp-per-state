@@ -19,6 +19,7 @@ TABLES = ["opportunities", "requirements", "states", "federal_caps", "evidence"]
 FILES = sorted(f"{t}.{ext}" for t in TABLES for ext in ("csv", "parquet"))
 CONTACTS = ("contact_email", "contact_phone", "mailing_address", "contact_page_url")
 MODEL = "example/model-1"
+STATES = Path(__file__).parent / "fixtures" / "states"
 
 
 def opportunity(title="Example Grant", **over):
@@ -102,6 +103,7 @@ class Runner:
         self.input = root / "in"
         self.output = root / "work" / "out"
         self.capsys = capsys
+        self.release = "2026-01-05"
 
     def write(self, *records) -> None:
         self.input.mkdir(exist_ok=True)
@@ -110,7 +112,8 @@ class Runner:
             path.write_text(json.dumps(record), encoding="utf-8")
 
     def run(self) -> tuple[int, str, str]:
-        code = main(["build", "--input", str(self.input), "--output", str(self.output)])
+        paths = ["--input", str(self.input), "--output", str(self.output)]
+        code = main(["build", *paths, "--release-date", self.release])
         captured = self.capsys.readouterr()
         return code, captured.out, captured.err
 
@@ -468,11 +471,6 @@ def test_later_columns_are_null(runner):
     )
     (opp,) = runner.rows("opportunities")
     for column in (
-        "open_date",
-        "close_date",
-        "open_date_basis",
-        "close_date_basis",
-        "status",
         "first_seen",
         "last_changed",
         "review_status",
@@ -481,7 +479,6 @@ def test_later_columns_are_null(runner):
     ):
         assert opp[column] is None, column
     (st,) = runner.rows("states")
-    assert st["open_count"] is None
     assert st["contact_verified"] is None
     assert runner.rows("requirements")[0]["quote_verified"] is None
     assert runner.rows("evidence")[0]["quote_verified"] is None
@@ -490,6 +487,167 @@ def test_later_columns_are_null(runner):
 def test_contact_verified_is_copied(runner):
     runner.ok(state(page(contact_phone="555-0100"), contact_verified="2026-01-04"))
     assert runner.rows("states")[0]["contact_verified"] == date(2026, 1, 4)
+
+
+# Dates and status
+
+
+def found_dates(runner) -> dict[str, tuple]:
+    def text(value):
+        return value and str(value)
+
+    return {
+        r["title"]: (
+            text(r["open_date"]),
+            r["open_date_basis"],
+            text(r["close_date"]),
+            r["close_date_basis"],
+            r["status"],
+        )
+        for r in runner.rows("opportunities")
+    }
+
+
+def dated_page(opps, quotes, verified=True):
+    flags = {"requirements": [], "evidence": [verified] * len(quotes)}
+    return page(opps=opps, quotes=quotes, verified=flags)
+
+
+NO_DATES = (None, "unknown", None, "unknown")
+
+
+def closes(day: str, status: str) -> tuple:
+    return (None, "unknown", day, "stated", status)
+
+
+@pytest.mark.parametrize(
+    ("release", "indiana"),
+    [
+        ("2026-12-31", ("2026-11-01", "derived", "2026-12-31", "derived", "open")),
+        ("2027-01-01", ("2027-03-01", "derived", "2027-04-30", "derived", "upcoming")),
+    ],
+)
+def test_saved_answers_give_the_agreed_dates(runner, release, indiana):
+    records = []
+    for folder in sorted(p for p in STATES.iterdir() if p.is_dir()):
+        answer = json.loads((folder / "expected.json").read_text())["expected"]
+        flags = {k: [True] * len(answer[k]) for k in ("requirements", "evidence")}
+        one = page(verified=flags) | {"extraction": answer}
+        records.append(state(one, abb=folder.name))
+    assert len(records) == 8
+    runner.release = release
+    summary = runner.ok(*records)
+    got = {}
+    dates = found_dates(runner)
+    for row in runner.rows("opportunities"):
+        got.setdefault(row["state_abb"], {})[row["title"]] = dates[row["title"]]
+    fans = "Portable Fans and Portable Air Cleaners Application"
+    unknown = (*NO_DATES, "unknown")
+    assert got["TN"].pop(fans) == unknown
+    assert {abb: set(rows.values()) for abb, rows in got.items()} == {
+        "KY": {(*NO_DATES, "open")},
+        "IN": {indiana},
+        "TN": {closes("2026-09-25", "closed")},
+        "MO": {closes("2026-04-01", "closed")},
+        "IL": {unknown},
+        "OH": {unknown},
+        "WV": {unknown},
+    }
+    counts = {r["state_abb"]: r["open_count"] for r in runner.rows("states")}
+    assert counts == dict.fromkeys(counts, 0) | {
+        "KY": 1,
+        "IN": int(indiana[-1] == "open"),
+    }
+    assert summary["unused_date_quotes"] == {}
+
+
+def test_each_grant_gets_its_own_quotes(runner):
+    opps = [opportunity(t, intake_type=None) for t in ("A", "B", "C", "D")]
+    quotes = [
+        quote("close_date", "January 4, 2026", grants=[0]),
+        quote("close_date", "January 31, 2026", grants=[1, 2]),
+        quote("open_date", "January 2, 2026", grants=[2]),
+    ]
+    summary = runner.ok(state(dated_page(opps, quotes)))
+    assert found_dates(runner) == {
+        "A": closes("2026-01-04", "closed"),
+        "B": closes("2026-01-31", "unknown"),
+        "C": ("2026-01-02", "stated", "2026-01-31", "stated", "open"),
+        "D": (*NO_DATES, "unknown"),
+    }
+    assert runner.rows("states")[0]["open_count"] == 1
+    assert summary["unused_date_quotes"] == {}
+
+
+@pytest.mark.parametrize("verified", [False, None])
+def test_unverified_date_is_not_used(runner, verified):
+    quotes = [quote("close_date", "January 4, 2026", grants=[0])]
+    source = dated_page([opportunity()], quotes, verified)
+    if verified is None:
+        source["quote_verified"] = None
+    summary = runner.ok(state(source))
+    assert found_dates(runner) == {"Example Grant": (*NO_DATES, "open")}
+    assert summary["unused_date_quotes"] == {"KY": 1}
+
+
+def test_unused_date_quotes_are_counted_without_their_text(runner):
+    opps = [opportunity("A", intake_type=None), opportunity("B", intake_type=None)]
+    quotes = [
+        quote("close_date", "January 31, 2026", grants=[0]),
+        quote("close_date", "January 31, 2026"),  # no grant
+        quote("close_date", "secret words", grants=[0, 1]),  # no date
+        quote("open_date", "March 1", grants=[1]),  # no year to give it
+        quote("title", "secret words", grants=[0]),  # not a date quote
+    ]
+    runner.write(state(dated_page(opps, quotes)), state(page(), abb="TN"))
+    code, out, err = runner.run()
+    assert (code, err) == (0, "")
+    assert json.loads(out)["unused_date_quotes"] == {"KY": 3}
+    assert "secret" not in out
+
+
+def test_quote_is_unused_when_its_own_column_is_blank(runner):
+    # 2027 has no February 29: only the closing stays blank.
+    quotes = [
+        quote("open_date", "February 1", grants=[0]),
+        quote("close_date", "February 29", grants=[0]),
+    ]
+    runner.release = "2027-01-01"
+    opps = [opportunity(intake_type="annual_cycle")]
+    summary = runner.ok(state(dated_page(opps, quotes)))
+    assert summary["unused_date_quotes"] == {"KY": 1}
+    both_ends = [quote("close_date", "February 1 to February 29", grants=[0])]
+    summary = runner.ok(state(dated_page(opps, both_ends)))
+    assert summary["unused_date_quotes"] == {}
+
+
+def test_closing_before_opening_is_not_repaired(runner):
+    quotes = [
+        quote("open_date", "May 1, 2026", grants=[0]),
+        quote("close_date", "April 1, 2026", grants=[0]),
+    ]
+    runner.ok(state(dated_page([opportunity()], quotes)))
+    (row,) = runner.rows("opportunities")
+    assert (row["open_date"], row["close_date"]) == (date(2026, 5, 1), date(2026, 4, 1))
+
+
+def test_failed_state_gets_its_status_from_the_new_release_date(runner):
+    quotes = [quote("close_date", "January 31, 2026", grants=[0])]
+    record = state(
+        dated_page([opportunity()], quotes),
+        fetch_status="failed",
+        last_checked="2025-12-01",
+    )
+    for release, expected, count in (
+        ("2026-01-31", "open", 1),
+        ("2026-02-01", "closed", 0),
+    ):
+        runner.release = release
+        runner.ok(record)
+        (row,) = runner.rows("opportunities")
+        assert (row["status"], row["close_date"]) == (expected, date(2026, 1, 31))
+        (st,) = runner.rows("states")
+        assert (st["open_count"], st["fetch_status"]) == (count, "failed")
 
 
 # Awkward cases
@@ -837,7 +995,13 @@ def full_input() -> list[dict]:
                 agency="Example Agency",
             )
         ),
-        state(page(2, opps=[opportunity()], quotes=[quote(grants=[0])]), abb="IN"),
+        state(
+            dated_page(
+                [opportunity(intake_type="annual_cycle")],
+                [quote("open_date", "March 1 to April 30", grants=[0])],
+            ),
+            abb="IN",
+        ),
         federal(page(3, caps=[cap("Z"), cap("A")], rules=[rule()])),
     ]
 
@@ -849,7 +1013,8 @@ def test_ten_files_with_csv_format(runner):
     assert row["title"] == "Café, one"
     assert row["last_checked"] == "2026-01-05"
     assert row["eligible_applicants"] == "nursing_facility|nonprofit"
-    assert row["status"] == ""
+    assert row["open_date"] == ""
+    assert row["status"] == "open"
     assert Decimal(row["funding_min"]) == 0
 
 

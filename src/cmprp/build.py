@@ -7,6 +7,7 @@ import tempfile
 import unicodedata
 from collections import Counter
 from collections.abc import Iterator
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -14,6 +15,7 @@ from typing import Any, NamedTuple
 import duckdb
 from jsonschema import Draft202012Validator
 
+from .dates import DATE_FIELDS, grant_dates, read_quote
 from .schema import create_tables, load_extraction_schema, load_state_file_schema
 
 CONTACTS = ("contact_email", "contact_phone", "mailing_address", "contact_page_url")
@@ -249,6 +251,31 @@ def _opportunity_rows(record: dict, file: str) -> list[Row]:
     return rows
 
 
+def _add_dates(record: dict, opportunities: list[Row], release: date) -> int:
+    """Fill the date columns and status. Returns how many date quotes went unused."""
+    readings = {row.values["opportunity_id"]: [] for row in opportunities}
+    quotes = []  # the columns each date quote speaks for
+    for page, i, item, _ in _items(record, "evidence"):
+        if item["field"] not in DATE_FIELDS:
+            continue
+        verified = _verified(page, "evidence", i)
+        reading = read_quote(item["field"], item["quote"]) if verified else None
+        columns = set()
+        for owner in filter(None, attach(record["state_abb"], page, item)):
+            if reading:
+                readings[owner].append(reading)
+                stated = zip(DATE_FIELDS, reading, strict=True)
+                columns |= {(owner, field) for field, day in stated if day}
+        quotes.append(columns)
+    filled = set()
+    for row in opportunities:
+        key = row.values["opportunity_id"]
+        dates = grant_dates(readings[key], row.values["intake_type"], release)
+        row.values.update(dates)
+        filled |= {(key, field) for field in DATE_FIELDS if dates[field]}
+    return sum(filled.isdisjoint(columns) for columns in quotes)
+
+
 def _columns(item: dict) -> dict:
     """The item without its grant indexes, which are not a table column."""
     return {k: v for k, v in item.items() if k != "opportunity_indexes"}
@@ -282,9 +309,10 @@ def _evidence_rows(record: dict, file: str) -> Iterator[Row]:
             yield Row("evidence", file, where, values)
 
 
-def _state_row(record: dict, file: str, count: int) -> Row:
+def _state_row(record: dict, file: str, opportunities: list[Row]) -> Row:
     values = {k: v for k, v in record.items() if k != "pages"}
-    values["opportunity_count"] = count
+    values["opportunity_count"] = len(opportunities)
+    values["open_count"] = sum(row.values["status"] == "open" for row in opportunities)
     for page in record["pages"]:
         found = {k: _clean(v) for k, v in page["extraction"]["state"].items()}
         agency = found.pop("agency")
@@ -310,7 +338,13 @@ def _unattached(rows: list[Row]) -> int:
     )
 
 
-def _record_rows(record: dict, unattached: Counter, repeated: Counter) -> list[Row]:
+def _record_rows(
+    record: dict,
+    release: date,
+    unattached: Counter,
+    repeated: Counter,
+    unused_dates: Counter,
+) -> list[Row]:
     state_abb = record["state_abb"]
     file = f"{state_abb}.json"
     if state_abb == "US":
@@ -321,10 +355,11 @@ def _record_rows(record: dict, unattached: Counter, repeated: Counter) -> list[R
         rules, repeated["US"] = _drop_repeats(_requirement_rows(record, file))
         return rows + rules
     opportunities = _opportunity_rows(record, file)
+    unused_dates[state_abb] = _add_dates(record, opportunities, release)
     rules, repeated[state_abb] = _drop_repeats(_requirement_rows(record, file))
     linked = rules + list(_evidence_rows(record, file))
     unattached[state_abb] = _unattached(linked)
-    return [_state_row(record, file, len(opportunities)), *opportunities, *linked]
+    return [_state_row(record, file, opportunities), *opportunities, *linked]
 
 
 # Database and files
@@ -382,12 +417,19 @@ def _write_all(conn: duckdb.DuckDBPyConnection, output_dir: Path) -> None:
         raise BuildError("write_failed", name, str(output)) from None
 
 
-def build(input_dir: Path, output_dir: Path) -> dict[str, dict[str, int]]:
+def build(
+    input_dir: Path, output_dir: Path, release_date: date
+) -> dict[str, dict[str, int]]:
     """Build the ten table files and return the counts to report."""
     unattached: Counter[str] = Counter()
     repeated: Counter[str] = Counter()
+    unused_dates: Counter[str] = Counter()
     records = _load_all(input_dir)
-    rows = [row for r in records for row in _record_rows(r, unattached, repeated)]
+    rows = [
+        row
+        for r in records
+        for row in _record_rows(r, release_date, unattached, repeated, unused_dates)
+    ]
     # One thread keeps the written bytes independent of the machine.
     with duckdb.connect(":memory:", config={"threads": 1}) as conn:
         create_tables(conn)
@@ -399,4 +441,5 @@ def build(input_dir: Path, output_dir: Path) -> dict[str, dict[str, int]]:
         "rows": {table: counts[table] for table in _ORDER},
         "unattached": {k: v for k, v in unattached.items() if v},
         "repeated_requirements": {k: v for k, v in repeated.items() if v},
+        "unused_date_quotes": {k: v for k, v in unused_dates.items() if v},
     }
