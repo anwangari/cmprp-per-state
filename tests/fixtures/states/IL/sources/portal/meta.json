@@ -1,0 +1,17 @@
+{
+  "content_type": "text/html",
+  "fetched_at": "2026-12-21T23:38:45.670773Z",
+  "final_url": "https://dph.illinois.gov/topics-services/health-care-regulation/nursing-homes/cmp-reinvestment-program/egrams.html",
+  "linked_pdfs": [
+    "https://www2.illinois.gov/sites/GATA/Grantee/GranteePortalFAQ/SAM-Registration.pdf"
+  ],
+  "method": "http",
+  "original_text_sha256": "f877af5a0d5894abf335633c55cc39682a804930b5a24122293c7e7d2f23c0a5",
+  "redacted": [
+    "Local snapshot path",
+    "Scripts, hidden content, comments and attributes except program links",
+    "Named officials"
+  ],
+  "sha256": "db8b9e02fc978433df35db1cd5bff5a52b45dddd827311f67566f915ba243dec",
+  "url": "https://dph.illinois.gov/topics-services/health-care-regulation/nursing-homes/cmp-reinvestment-program/egrams.html"
+}

@@ -139,12 +139,38 @@ def test_nullable_fields_accept_null_everywhere():
         lambda d: d["opportunities"][0].update(eligible_applicants="nonprofit"),
         lambda d: d["state"].update(name="Jane Doe"),
         lambda d: d["state"].pop("contact_email"),
+        lambda d: d["requirements"][0].pop("opportunity_indexes"),
+        lambda d: d["evidence"][0].pop("opportunity_indexes"),
+        lambda d: d["requirements"][0].update(opportunity_indexes=[-1]),
+        lambda d: d["evidence"][0].update(opportunity_indexes=[-1]),
+        lambda d: d["requirements"][0].update(opportunity_indexes=["0"]),
+        lambda d: d["evidence"][0].update(opportunity_indexes=[0.5]),
+        lambda d: d["evidence"][0].update(opportunity_indexes=[True]),
+        lambda d: d["evidence"][0].update(opportunity_indexes=[None]),
+        lambda d: d["evidence"][0].update(opportunity_indexes=None),
+        lambda d: d["requirements"][0].update(opportunity_indexes=0),
     ],
 )
 def test_more_invalid_cases(mutate):
     doc = copy.deepcopy(load("valid_page.json"))
     mutate(doc)
     assert errors(doc)
+
+
+@pytest.mark.parametrize("key", ["requirements", "evidence"])
+@pytest.mark.parametrize("indexes", [[], [0], [1], [0, 1]])
+def test_opportunity_indexes_is_a_list_of_positions(key, indexes):
+    doc = load("valid_page.json")
+    doc[key][0]["opportunity_indexes"] = indexes
+    assert errors(doc) == []
+
+
+@pytest.mark.parametrize("key", ["requirements", "evidence"])
+def test_opportunity_indexes_uses_only_basic_keywords(key):
+    # Strict-output providers may reject others, such as uniqueItems.
+    node = load_extraction_schema()["properties"][key]["items"]
+    spec = node["properties"]["opportunity_indexes"]
+    assert set(spec) | set(spec["items"]) <= {"type", "items", "minimum", "description"}
 
 
 def test_federal_caps_negative_and_float_months_rejected():

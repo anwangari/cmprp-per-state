@@ -128,6 +128,23 @@ def _check_page(page: dict, federal: bool, file: str, base: str) -> None:
     for key in banned:
         if extraction[key]:
             raise BuildError("not_allowed", file, f"{base}.extraction.{key}")
+    _check_indexes(extraction, federal, file, base)
+
+
+def _check_indexes(extraction: dict, federal: bool, file: str, base: str) -> None:
+    for key in ("requirements", "evidence"):
+        for i, item in enumerate(extraction[key]):
+            indexes = item["opportunity_indexes"]
+            where = f"{base}.extraction.{key}[{i}].opportunity_indexes"
+            if indexes and (federal or item.get("field") in CONTACTS):
+                raise BuildError("not_allowed", file, where)
+            for k, index in enumerate(indexes):
+                if index >= len(extraction["opportunities"]):
+                    kind = "opportunity_index_out_of_range"
+                    raise BuildError(kind, file, f"{where}[{k}]")
+                if index in indexes[:k]:
+                    kind = "repeated_opportunity_index"
+                    raise BuildError(kind, file, f"{where}[{k}]")
 
 
 def _load(path: Path, file_schema: dict, extraction_schema: dict) -> dict:
@@ -178,14 +195,12 @@ def requirement_id(owner: str, kind: str, requirement: str) -> str:
     return _hash(owner, kind, requirement)
 
 
-def attach(opportunity_ids: list[str], field: str | None = None) -> str | None:
-    """Opportunity a requirement or evidence row belongs to, null when unclear.
-
-    Contact evidence supports `states`, so it never gets one.
-    """
-    if field in CONTACTS or len(opportunity_ids) != 1:
-        return None
-    return opportunity_ids[0]
+def attach(state_abb: str, page: dict, item: dict) -> list[str | None]:
+    """IDs of the grants on the same page that an item names, or one null."""
+    grants = page["extraction"]["opportunities"]
+    # The schema accepts 0.0 as an integer.
+    titles = [grants[int(index)]["title"] for index in item["opportunity_indexes"]]
+    return [opportunity_id(state_abb, title) for title in titles] or [None]
 
 
 # Rows
@@ -234,31 +249,37 @@ def _opportunity_rows(record: dict, file: str) -> list[Row]:
     return rows
 
 
-def _requirement_rows(record: dict, file: str, ids: list[str]) -> Iterator[Row]:
+def _columns(item: dict) -> dict:
+    """The item without its grant indexes, which are not a table column."""
+    return {k: v for k, v in item.items() if k != "opportunity_indexes"}
+
+
+def _requirement_rows(record: dict, file: str) -> Iterator[Row]:
     state_abb = record["state_abb"]
     for page, i, item, where in _items(record, "requirements"):
-        owner = attach(ids)
-        values = item | {
-            "requirement_id": requirement_id(
-                owner or state_abb, item["kind"], item["requirement"]
-            ),
-            "opportunity_id": owner,
-            "state_abb": state_abb,
-            "scope": "federal" if state_abb == "US" else "state",
-            "quote_verified": _verified(page, "requirements", i),
-            "source_url": page["source_url"],
-        }
-        yield Row("requirements", file, where, values)
+        for owner in attach(state_abb, page, item):
+            values = _columns(item) | {
+                "requirement_id": requirement_id(
+                    owner or state_abb, item["kind"], item["requirement"]
+                ),
+                "opportunity_id": owner,
+                "state_abb": state_abb,
+                "scope": "federal" if state_abb == "US" else "state",
+                "quote_verified": _verified(page, "requirements", i),
+                "source_url": page["source_url"],
+            }
+            yield Row("requirements", file, where, values)
 
 
-def _evidence_rows(record: dict, file: str, ids: list[str]) -> Iterator[Row]:
+def _evidence_rows(record: dict, file: str) -> Iterator[Row]:
     for page, i, item, where in _items(record, "evidence"):
-        values = item | {
-            "opportunity_id": attach(ids, item["field"]),
-            "quote_verified": _verified(page, "evidence", i),
-            "source_url": page["source_url"],
-        }
-        yield Row("evidence", file, where, values)
+        for owner in attach(record["state_abb"], page, item):
+            values = _columns(item) | {
+                "opportunity_id": owner,
+                "quote_verified": _verified(page, "evidence", i),
+                "source_url": page["source_url"],
+            }
+            yield Row("evidence", file, where, values)
 
 
 def _state_row(record: dict, file: str, count: int) -> Row:
@@ -297,14 +318,13 @@ def _record_rows(record: dict, unattached: Counter, repeated: Counter) -> list[R
             Row("federal_caps", file, where, item | {"source_url": page["source_url"]})
             for page, _, item, where in _items(record, "federal_caps")
         ]
-        rules, repeated["US"] = _drop_repeats(_requirement_rows(record, file, []))
+        rules, repeated["US"] = _drop_repeats(_requirement_rows(record, file))
         return rows + rules
     opportunities = _opportunity_rows(record, file)
-    ids = [row.values["opportunity_id"] for row in opportunities]
-    rules, repeated[state_abb] = _drop_repeats(_requirement_rows(record, file, ids))
-    linked = rules + list(_evidence_rows(record, file, ids))
+    rules, repeated[state_abb] = _drop_repeats(_requirement_rows(record, file))
+    linked = rules + list(_evidence_rows(record, file))
     unattached[state_abb] = _unattached(linked)
-    return [_state_row(record, file, len(ids)), *opportunities, *linked]
+    return [_state_row(record, file, len(opportunities)), *opportunities, *linked]
 
 
 # Database and files

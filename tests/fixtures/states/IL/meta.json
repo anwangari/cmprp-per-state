@@ -1,0 +1,20 @@
+{
+  "content_type": "text/html",
+  "fetched_at": "2026-12-21T23:38:19.142752Z",
+  "final_url": "https://dph.illinois.gov/topics-services/health-care-regulation/nursing-homes/cmp-reinvestment-program/nofo.html",
+  "linked_pdfs": [],
+  "method": "http",
+  "original_text_sha256": "1f6ecc5f93e82ab122378cdeceb55053be9654e787fe12737198958e8e384d6a",
+  "redacted": [
+    "Local snapshot path",
+    "Scripts, hidden content, comments and attributes except program links",
+    "Named officials"
+  ],
+  "sha256": "cde31a98deedb952efc27f7cafa9186dd78a8553535c7561731ed86541c3a7e6",
+  "sources": [
+    "evaluation",
+    "portal",
+    "program"
+  ],
+  "url": "https://dph.illinois.gov/topics-services/health-care-regulation/nursing-homes/cmp-reinvestment-program/nofo.html"
+}

@@ -1,0 +1,27 @@
+{
+  "content_type": "text/html",
+  "fetched_at": "2026-12-21T23:38:41.674883Z",
+  "final_url": "https://www.tn.gov/hfc/division-of-licensure-and-regulation/tennessee-civil-monetary-penalty--cmp--reinvestment-program/how-to-apply.html",
+  "linked_pdfs": [
+    "https://www.tn.gov/content/dam/tn/hfc/documents/HFC-31607-27502_CMP_RFA_Overview.pdf",
+    "https://www.tn.gov/content/dam/tn/hfc/documents/HFC-CMPRP_Application_Form.pdf",
+    "https://www.tn.gov/content/dam/tn/hfc/documents/HFC-CMP-Sample_GR_Contact.pdf",
+    "https://www.tn.gov/content/dam/tn/hfc/documents/HFC-CMP-Sample_GG_Contact.pdf",
+    "https://www.tn.gov/content/dam/tn/hfc/documents/HFC-CMP-Sample_Interagency_Agreement.pdf",
+    "https://www.tn.gov/content/dam/tn/hfc/documents/HFC-CMPRP_Application_Handbook_June2026.pdf"
+  ],
+  "method": "http",
+  "original_text_sha256": "5cd8e7b844b1fb7fdb477810a2d76e287cb173d63537a6fdea1593e17fc92b0b",
+  "redacted": [
+    "Local snapshot path",
+    "Scripts, hidden content, comments and attributes except program links",
+    "Staff names, personal mailboxes and footer contacts"
+  ],
+  "sha256": "5a78bf4ba4b5bc3cbe19371b668d6b026e8918b0b051faa36548fd1d622050fc",
+  "sources": [
+    "form",
+    "overview",
+    "program"
+  ],
+  "url": "https://www.tn.gov/hfc/division-of-licensure-and-regulation/tennessee-civil-monetary-penalty--cmp--reinvestment-program/how-to-apply.html"
+}

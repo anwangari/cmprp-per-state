@@ -1,0 +1,16 @@
+{
+  "content_type": "application/pdf",
+  "fetched_at": "2026-12-30T22:14:42.511720Z",
+  "final_url": "https://www.tn.gov/content/dam/tn/hfc/documents/HFC-31607-27502_CMP_RFA_Overview.pdf",
+  "linked_pdfs": [],
+  "method": "pdf",
+  "original_text_sha256": "1f735f8d3c1ef827e06f83b6e7e43ea74993dada1b76f08ded78e0033a1b7d24",
+  "redacted": [
+    "Local snapshot path",
+    "Document and XMP metadata, annotations and form fields",
+    "Images replaced with a blank pixel",
+    "Webinar passcode and join link"
+  ],
+  "sha256": "01d971ba4bf9375177893b22b1180e114104e976a286f5aafe05c3d15f60249e",
+  "url": "https://www.tn.gov/content/dam/tn/hfc/documents/HFC-31607-27502_CMP_RFA_Overview.pdf"
+}

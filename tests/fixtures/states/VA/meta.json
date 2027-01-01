@@ -1,0 +1,22 @@
+{
+  "content_type": "text/html",
+  "fetched_at": "2026-12-21T23:38:29.331036Z",
+  "final_url": "https://dmas.virginia.gov/for-providers/benefits-services-for-providers/long-term-care/programs-and-initiatives/civil-money-penalty-reinvestment-program/",
+  "linked_pdfs": [
+    "https://dmas.virginia.gov/media/11nixmrz/cmp-rp-projects-sfy2027.pdf",
+    "https://dmas.virginia.gov/media/y0vjbcmq/cmp-rp-projects-sfy2026.pdf",
+    "https://dmas.virginia.gov/media/kqpkypea/cmp-rp-projects-sfy2025.pdf",
+    "https://dmas.virginia.gov/media/a03gy5mt/cmp-rp-projects-sfy2023.pdf",
+    "https://dmas.virginia.gov/media/5249/approved-projects-one-pager-updated-with-tmf.pdf",
+    "https://dmas.virginia.gov/media/1273/cmp_press_release-2019-projects.pdf",
+    "https://dmas.virginia.gov/media/1272/2018-cmp-press-release.pdf",
+    "https://dmas.virginia.gov/media/xvrb21qo/language-taglines-for-dmas-website-5-2024_revised.pdf"
+  ],
+  "method": "http",
+  "redacted": [
+    "Local snapshot path",
+    "Scripts, hidden content, comments and attributes except program links"
+  ],
+  "sha256": "cc3648a75172c3f45ca9996f42ac8327337666aa495ecdbcdfafeb8eb88db9a5",
+  "url": "https://dmas.virginia.gov/for-providers/benefits-services-for-providers/long-term-care/programs-and-initiatives/civil-money-penalty-reinvestment-program/"
+}
