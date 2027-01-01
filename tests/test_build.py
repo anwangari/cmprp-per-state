@@ -1,4 +1,4 @@
-"""Build stage: state files in, ten table files out. All data is synthetic."""
+"""Build stage: state files in, table and change files out. All data is synthetic."""
 
 import copy
 import csv
@@ -16,7 +16,8 @@ from cmprp.cli import main
 from cmprp.schema import create_tables
 
 TABLES = ["opportunities", "requirements", "states", "federal_caps", "evidence"]
-FILES = sorted(f"{t}.{ext}" for t in TABLES for ext in ("csv", "parquet"))
+TABLE_FILES = [f"{t}.{ext}" for t in TABLES for ext in ("csv", "parquet")]
+FILES = sorted([*TABLE_FILES, "changes.csv", "feed.xml"])
 CONTACTS = ("contact_email", "contact_phone", "mailing_address", "contact_page_url")
 MODEL = "example/model-1"
 STATES = Path(__file__).parent / "fixtures" / "states"
@@ -577,7 +578,10 @@ def test_same_input_after_a_release_is_byte_identical(runner):
     first = contents(runner.output)
     runner.next_release(runner.release)
     summary = runner.ok(*full_input())
-    assert contents(runner.output) == first
+    second = contents(runner.output)
+    # Only the feed differs: its "first release" entry is gone.
+    assert first.pop("feed.xml") != second.pop("feed.xml")
+    assert second == first
     assert summary["grant_ids"] == {
         "IN": {"kept": 1, "new": 0, "flagged": 0},
         "KY": {"kept": 2, "new": 0, "flagged": 0},
@@ -599,6 +603,7 @@ def test_repeated_rule_does_not_depend_on_page_order(runner, tmp_path):
     start, found = runner.output, []
     for name, order in (("one", pages), ("two", pages[::-1])):
         runner.previous, runner.output = None, start.with_name(name)
+        runner.release = "2026-01-05"
         runner.ok(state(*order))
         (row,) = runner.rows("requirements")
         assert (row["quote_verified"], row["source_url"], row["evidence_quote"]) == (
@@ -750,7 +755,6 @@ def test_later_columns_are_null(runner):
     )
     (opp,) = runner.rows("opportunities")
     for column in (
-        "last_changed",
         "review_status",
         "funding_max",
         "funding_source",
@@ -1295,7 +1299,7 @@ def full_input() -> list[dict]:
     ]
 
 
-def test_ten_files_with_csv_format(runner):
+def test_all_files_with_csv_format(runner):
     runner.ok(state(page(opps=[opportunity("Café, one")], rules=[rule()])))
     assert sorted(p.name for p in runner.output.iterdir()) == FILES
     (row,) = runner.csv("opportunities")
@@ -1343,11 +1347,11 @@ def test_failure_on_last_write_changes_nothing(runner, monkeypatch, error):
     before = contents(runner.output)
     real, calls = build_module._write_file, []
 
-    def fail_on_last(conn, table, path):
+    def fail_on_last(conn, texts, path):
         calls.append(path)
         if len(calls) == len(FILES):
             raise error
-        real(conn, table, path)
+        real(conn, texts, path)
 
     monkeypatch.setattr(build_module, "_write_file", fail_on_last)
     runner.write(state(page(opps=[opportunity("Changed")])))
@@ -1358,6 +1362,92 @@ def test_failure_on_last_write_changes_nothing(runner, monkeypatch, error):
     assert calls[0].parent.parent == runner.output.parent
     assert contents(runner.output) == before
     assert list(runner.output.parent.iterdir()) == [runner.output]
+
+
+def break_moves(monkeypatch, first: int, last: int, error, after=False) -> None:
+    """Make the moves numbered `first` to `last` fail, before or after moving."""
+    real, calls = Path.replace, []
+
+    def replace(self, target):
+        calls.append(target)
+        broken = first <= len(calls) <= last
+        if after or not broken:
+            real(self, target)
+        if broken:
+            raise error
+
+    monkeypatch.setattr(Path, "replace", replace)
+
+
+def earlier_output(runner) -> dict[str, bytes]:
+    """A last build without a feed, next to a file of someone else."""
+    runner.ok(*full_input())
+    (runner.output / "feed.xml").unlink()
+    (runner.output / "manifest.json").write_text("keep")
+    return contents(runner.output)
+
+
+@pytest.mark.parametrize("move", range(1, len(FILES) + 1))
+@pytest.mark.parametrize("earlier", [True, False])
+@pytest.mark.parametrize(
+    ("error", "after"),
+    [
+        (OSError("full"), False),
+        (KeyboardInterrupt(), False),
+        (KeyboardInterrupt(), True),
+    ],
+)
+def test_failed_move_changes_nothing(runner, monkeypatch, move, earlier, error, after):
+    before = earlier_output(runner) if earlier else None
+    runner.write(state(page(opps=[opportunity("Changed")])))
+    break_moves(monkeypatch, move, move, error, after)
+    if isinstance(error, OSError):
+        code, out, err = runner.run()
+        assert (code, out) == (1, "")
+        assert json.loads(err)["error"] == "write_failed"
+    else:
+        with pytest.raises(KeyboardInterrupt):
+            runner.run()
+    if earlier:
+        assert contents(runner.output) == before
+        assert list(runner.output.parent.iterdir()) == [runner.output]
+    else:
+        assert not runner.output.parent.exists()  # the build made this one too
+
+
+@pytest.mark.parametrize("undo_error", [OSError("full"), KeyboardInterrupt()])
+def test_failed_undo_keeps_the_earlier_files(runner, monkeypatch, undo_error):
+    before = earlier_output(runner)
+    runner.write(state(page(opps=[opportunity("Changed")])))
+    # Move 4 fails, then putting back the first of the 3 moved files.
+    break_moves(monkeypatch, 4, 5, undo_error)
+    code, out, err = runner.run()
+    assert (code, out) == (1, "")
+    (kept,) = (p for p in runner.output.parent.iterdir() if p != runner.output)
+    assert json.loads(err) == {
+        "error": "output_incomplete",
+        "file": "opportunities.parquet",
+        "location": kept.name,
+    }
+    assert str(runner.output.parent) not in err
+    now = contents(runner.output)
+    assert [name for name in before if now[name] != before[name]] == [
+        "opportunities.parquet"
+    ]
+    saved = kept / "old" / "opportunities.parquet"
+    assert saved.read_bytes() == before["opportunities.parquet"]
+
+
+def test_failed_undo_on_a_first_build(runner, monkeypatch):
+    def unlink(self, missing_ok=False):
+        raise PermissionError
+
+    runner.write(state(page()))
+    break_moves(monkeypatch, 2, 2, OSError("full"))
+    monkeypatch.setattr(Path, "unlink", unlink)
+    code, _, err = runner.run()
+    assert (code, json.loads(err)["error"]) == (1, "output_incomplete")
+    assert [p.name for p in runner.output.iterdir()] == ["opportunities.parquet"]
 
 
 def test_bad_input_leaves_old_files(runner):
@@ -1377,9 +1467,10 @@ def test_output_path_is_a_file(runner):
     assert runner.output.read_text() == "keep"
 
 
-def test_blocked_destination_changes_nothing(runner):
+@pytest.mark.parametrize("name", ["evidence.csv", "changes.csv", "feed.xml"])
+def test_blocked_destination_changes_nothing(runner, name):
     runner.ok(*full_input())
-    blocked = runner.output / "evidence.csv"
+    blocked = runner.output / name
     blocked.unlink()
     before = contents(runner.output)
     blocked.mkdir()
@@ -1387,7 +1478,7 @@ def test_blocked_destination_changes_nothing(runner):
     code, out, err = runner.run()
     assert (code, out) == (1, "")
     error = json.loads(err)
-    assert (error["error"], error["file"]) == ("write_failed", "evidence.csv")
+    assert (error["error"], error["file"]) == ("write_failed", name)
     assert blocked.is_dir()
     blocked.rmdir()
     assert contents(runner.output) == before
@@ -1399,7 +1490,7 @@ def test_other_output_files_are_left_alone(runner):
     (runner.output / "manifest.json").write_text("keep")
     runner.ok(state(page()))
     assert (runner.output / "manifest.json").read_text() == "keep"
-    assert len(list(runner.output.iterdir())) == 11
+    assert len(list(runner.output.iterdir())) == len(FILES) + 1
 
 
 def test_success_prints_row_counts(runner):
