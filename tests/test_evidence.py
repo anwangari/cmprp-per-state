@@ -510,7 +510,13 @@ def test_phone_numbers_add_no_amounts(text, expected):
     "phone", ["217 555 0100", "(217) 555-0100", "217-555-0100", "1-217-555-0100"]
 )
 @pytest.mark.parametrize(
-    "between", [" #", " # ", "#", " / ", ", ", " (", " - ", " ", "\n", ". ", " ext. #"]
+    "between",
+    [
+        *(" #", " # ", "#", " / ", ", ", " (", " - ", " ", "\n", ". ", " ext. #"),
+        *(" Ext. No. ", " extn. ", " extn ", " Extension Number: ", ", exten-\nsion "),
+        *(" EXT NO ", " (ext. no. ", "x", " x. ", " press ", ", then dial ", " or "),
+        *(" option ", ", mailbox ", " ext:", " Ext. #"),
+    ],
 )
 @pytest.mark.parametrize("number", ["1234", "1,234", "12345"])
 def test_number_after_a_phone_is_no_amount(phone, between, number):

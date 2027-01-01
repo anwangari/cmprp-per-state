@@ -88,9 +88,15 @@ _NUMBER = (
 _ENDS = r"(?![\w%$\u00a3\u20ac\u00a5]|[^\w\s]\d)"
 # A bare number after a phone number belongs to it: "217-555-0100 #1234". Not a sum
 # with a sign, a second phone number, or a street: "217-555-0100 5 Elm Street".
+# Words of an extension may stand between: "Ext. No. 1234", "extn. 1234", "press 2".
+_EXTENSION = (
+    rf"(?:(?i:x|{_loose('ext')}[a-z{_SPLIT}]*|no|nos|nr|num|{_loose('number')}|opt"
+    rf"|{_loose('option|press|dial|then|or|line|code|pin|mailbox|voicemail')})"
+    r"[^\w$\u00a3\u20ac\u00a5]*)"
+)
 _MORE = (
     rf"(?:(?!\W*{_NUMBER}{_ENDS})(?!,? [0-9]+[A-Za-z]?(?!\w) [A-Z])"
-    r"[^\w$\u00a3\u20ac\u00a5]+(?:(?i:x|ext|extension)[^\w$\u00a3\u20ac\u00a5]*)?"
+    rf"[^\w$\u00a3\u20ac\u00a5]*{_EXTENSION}{{0,4}}(?<!\d)"
     r"[0-9]\w*(?:[.,][0-9]+)*)"
 )
 _PHONE = rf"{_NUMBER}{_MORE}*{_ENDS}"
