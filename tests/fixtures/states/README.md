@@ -5,7 +5,7 @@ All nine drafts await individual approval. Each link opens the current answer.
 | State | What the saved sources support |
 |---|---|
 | [AZ](AZ/expected.json) | Rolling applications by email until the funds run out. The state checks them and forwards them to CMS. No award amount. The grant section shows only in a browser. The rule on electronic applications is for facility licences. The linked PDFs are not saved. |
-| [KY](KY/expected.json) | Rolling, year-round applications. No endpoints or visible submission mailbox. The linked handbook is the federal CMS handbook (November 2025). |
+| [KY](KY/expected.json) | Rolling, year-round applications. No endpoints or visible submission mailbox. |
 | [IL](IL/expected.json) | One FY2026 staff development notice, two training purposes. The program page states a yearly cycle. Individual notices set deadlines. No award amount or application portal URL in the text. |
 | [IN](IN/expected.json) | Three annual windows, March 1–April 30, July 1–August 31 and November 1–December 31. Email both worksheets during a window. |
 | [OH](OH/expected.json) | The PDF states at least annual solicitation, 60-day cycles, a budget spreadsheet and conditional support letters. No calendar endpoints. The program page the PDF links to is gone (404), so the PDF is the only source. |
@@ -14,13 +14,12 @@ All nine drafts await individual approval. Each link opens the current answer.
 | [TN](TN/expected.json) | How to Apply returned HTTP 4xx then succeeded. The RFA has a 2026-09-25 deadline and online submission. Its caps differ by topic ($6,000 per home yearly, $18,000 over three years, or $6,000 one time), so `funding_max` is null and each cap is a `budget_rule`. The program page lists a separate air equipment application capped at $3,000 per facility including shipping. The RFA overview is intermittently refused (HTTP 4xx) and downloaded on a later try. |
 | [MO](MO/expected.json) | Applications due 2026-04-01. Funding runs 2026-07-01 through 2027-06-30. No stated recurrence or award amount. |
 
-The KY handbook's rules are federal (`scope = federal`, B18), so they are not in
-KY's expected answers. Its state contact table (PDF pages 21-23) is removed:
-it names staff, and ADR-011 forbids copying contacts from the CMS handbook.
+The TN and WV application form is the same federal CMS form. Its rules apply in
+every state, so an answer holds a rule only when the state's own pages state it.
+The form stays among the saved pages to test that its rules are left out.
+The CMS handbook is not saved: its PDF is marked "no copying or extracting text".
 
-The TN and WV application PDFs require the approved form, budget spreadsheet
-and support letters for applicants other than nursing homes. Each PDF is
-stored under its own state. No successful page moved. Only AZ required browser
+No successful page moved. Only AZ required browser
 rendering: its `page.html` is the plain page, without the grant section, and
 `rendered.html` is the source of `text.txt`. B03 offline tests cover redirects
 and JavaScript rendering.
@@ -40,8 +39,8 @@ or failure record. Match a quote within one `text.txt` after collapsing
 whitespace. Never join files. Use one `<ST>/expected.json` and one prediction
 `<ST>.json` per state. Repeated amount evidence follows opportunity order.
 
-All requests were made on 2026-12-21 UTC, except KY / handbook and
-TN / overview on 2026-12-30, and AZ on 2026-12-31. Source links open metadata with
+All requests were made on 2026-12-21 UTC, except TN / overview on 2026-12-30,
+and AZ on 2026-12-31. Source links open metadata with
 requested and final URLs, redactions and any original text digest. Successful
 requests ended at the requested URL. No source is unresolved. Any future
 unresolved source blocks the baseline.
@@ -55,7 +54,6 @@ unresolved source blocks the baseline.
 | [IL / program](IL/sources/program/meta.json) | 23:44:44.437187 | http | 945ed1ef277db3d75affedbddb2db90b9b5e8680af754971fa3d92c17b00a35a |
 | [IN](IN/meta.json) | 23:38:20.194579 | http | 636b3a923066072ef552f5b8f1ae7eebe78475722a37a30f0df488cbe90a8ba7 |
 | [KY](KY/meta.json) | 23:38:22.273677 | http | e23637810eb61a5d23e79f8d65c06dfeb2eda8e27d737fde579d2cbd566ab523 |
-| [KY / handbook](KY/sources/handbook/meta.json) | 22:12:52.165539 (12-30) | pdf | 6a306f55dd1cdb238255021d5cf3ad127e7febc3f997dceacf128063cf986716 |
 | [MO](MO/meta.json) | 23:38:23.405937 | http | 18d849347786ebbd0fbad018b7d1291570c518e51f1298f82e72926245af522d |
 | [OH](OH/meta.json) | 23:38:24.645145 | pdf | fa84a24a425c374b2b7b8891a26e5e7ea7ae7f91070a5310d1480256a858c4cb |
 | [TN](TN/meta.json) | 23:38:41.674883 | http | 5a78bf4ba4b5bc3cbe19371b668d6b026e8918b0b051faa36548fd1d622050fc |

@@ -510,7 +510,13 @@ def test_phone_numbers_add_no_amounts(text, expected):
     "phone", ["217 555 0100", "(217) 555-0100", "217-555-0100", "1-217-555-0100"]
 )
 @pytest.mark.parametrize(
-    "between", [" #", " # ", "#", " / ", ", ", " (", " - ", " ", "\n", ". ", " ext. #"]
+    "between",
+    [
+        *(" #", " # ", "#", " / ", ", ", " (", " - ", " ", "\n", ". ", " ext. #"),
+        *(" Ext. No. ", " extn. ", " extn ", " Extension Number: ", ", exten-\nsion "),
+        *(" EXT NO ", " (ext. no. ", "x", " x. ", " press ", ", then dial ", " or "),
+        *(" option ", ", mailbox ", " ext:", " Ext. #"),
+    ],
 )
 @pytest.mark.parametrize("number", ["1234", "1,234", "12345"])
 def test_number_after_a_phone_is_no_amount(phone, between, number):
@@ -728,6 +734,19 @@ def test_zero_minimum_rests_on_a_supported_cap(cap, expected):
         ("from 2000 dol-\nlars to $5,000", 5000, None),
         ("from 1999 USD to $5,000", 5000, None),
         ("from 50 dollars to $5,000", 5000, None),
+        ("from 50 U.S. dollars to $5,000", 5000, None),
+        ("from 50 US dollars to $5,000", 5000, None),
+        ("from 2000 American dollars to $5,000", 5000, None),
+        ("from 50 to $5,000", 5000, None),
+        ("from 2000 to $5,000", 5000, None),
+        ("from 50 per home to $5,000", 5000, None),
+        ("in 2000 dollars, at most $5,000", 5000, None),
+        ("up to 2 awards of 5,000 dollars each", 5000, 0),
+        ("1 award of 5,000 U.S. dollars", 5000, 0),
+        ("from 50 award dollars to $5,000", 5000, None),
+        ("a 3-year project in 2026, up to 5,000 dollars", 5000, 0),
+        ("by April 1, 2026 up to 5,000 dollars", 5000, 0),
+        ("up to 5,000 dollars for 25 nursing homes in June 2026", 5000, 0),
         ("from U-\nSD 1,000, at most $5,000", 5000, None),
         ("from 1,000 U- SD, at most $5,000", 5000, None),
         ("from 1,000 t-\no $5,000", 5000, None),
