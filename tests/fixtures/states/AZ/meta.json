@@ -1,0 +1,21 @@
+{
+  "content_type": "text/html",
+  "fetched_at": "2026-12-31T12:30:54.272779Z",
+  "final_url": "https://www.azdhs.gov/licensing/ltc-facilities/index.php#cmp-reinvestment-program",
+  "linked_pdfs": [
+    "https://www.azdhs.gov/documents/licensing/ltc-facilities/cmp-public-posting-projects.pdf?v=20230316",
+    "https://www.azdhs.gov/documents/licensing/ltc-facilities/civil-money-penalty-program/cmp-reinvestment-application-template-september-2023.pdf",
+    "https://www.azdhs.gov/documents/licensing/ltc-facilities/civil-money-penalty-program/cmp-reinvestment-application-resource-guide-september-2023.pdf",
+    "https://www.azdhs.gov/documents/licensing/ltc-facilities/civil-money-penalty-program/faq-cmp-reinvestment-applications-september-2023.pdf",
+    "https://www.azdhs.gov/documents/licensing/ltc-facilities/civil-money-penalty-program/faq-cmp-reinvestment-general-information-september-2023.pdf",
+    "https://www.azdhs.gov/documents/licensing/ltc-facilities/civil-money-penalty-program/what-is-a-cmp-reinvestment-extension-project-october-2022.pdf",
+    "https://www.cms.gov/files/document/qso-23-23-nhs.pdf"
+  ],
+  "method": "browser",
+  "redacted": [
+    "Local snapshot path",
+    "Scripts, hidden content, comments and attributes except program links"
+  ],
+  "sha256": "e7d373b90c9e9708833a9b98e9a15e768c99ee4704d7804602677889ed584cfc",
+  "url": "https://www.azdhs.gov/licensing/ltc-facilities/index.php#cmp-reinvestment-program"
+}

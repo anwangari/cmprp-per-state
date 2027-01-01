@@ -1,9 +1,10 @@
 # B05 state fixtures
 
-All eight drafts await individual approval. Each link opens the current answer.
+All nine drafts await individual approval. Each link opens the current answer.
 
 | State | What the saved sources support |
 |---|---|
+| [AZ](AZ/expected.json) | Rolling applications by email until the funds run out. The state checks them and forwards them to CMS. No award amount. The grant section shows only in a browser. The rule on electronic applications is for facility licences. The linked PDFs are not saved. |
 | [KY](KY/expected.json) | Rolling, year-round applications. No endpoints or visible submission mailbox. |
 | [IL](IL/expected.json) | One FY2026 staff development notice, two training purposes. The program page states a yearly cycle. Individual notices set deadlines. No award amount or application portal URL in the text. |
 | [IN](IN/expected.json) | Three annual windows, March 1–April 30, July 1–August 31 and November 1–December 31. Email both worksheets during a window. |
@@ -18,8 +19,10 @@ every state, so an answer holds a rule only when the state's own pages state it.
 The form stays among the saved pages to test that its rules are left out.
 The CMS handbook is not saved: its PDF is marked "no copying or extracting text".
 
-No successful page moved or required browser
-rendering. B03 offline tests cover redirects and JavaScript rendering.
+No successful page moved. Only AZ required browser
+rendering: its `page.html` is the plain page, without the grant section, and
+`rendered.html` is the source of `text.txt`. B03 offline tests cover redirects
+and JavaScript rendering.
 
 ## Which grant a rule or quote belongs to
 
@@ -36,14 +39,15 @@ or failure record. Match a quote within one `text.txt` after collapsing
 whitespace. Never join files. Use one `<ST>/expected.json` and one prediction
 `<ST>.json` per state. Repeated amount evidence follows opportunity order.
 
-All requests were made on 2026-12-21 UTC, except TN / overview
-on 2026-12-30. Source links open metadata with
+All requests were made on 2026-12-21 UTC, except TN / overview on 2026-12-30,
+and AZ on 2026-12-31. Source links open metadata with
 requested and final URLs, redactions and any original text digest. Successful
 requests ended at the requested URL. No source is unresolved. Any future
 unresolved source blocks the baseline.
 
 | Source | UTC | B03 | Final text SHA-256 |
 |---|---|---|---|
+| [AZ](AZ/meta.json) | 12:30:54.272779 (12-31) | browser | e7d373b90c9e9708833a9b98e9a15e768c99ee4704d7804602677889ed584cfc |
 | [IL](IL/meta.json) | 23:38:19.142752 | http | cde31a98deedb952efc27f7cafa9186dd78a8553535c7561731ed86541c3a7e6 |
 | [IL / evaluation](IL/sources/evaluation/meta.json) | 23:38:47.015465 | http | 0991f9b6a8a8e9e03e580c7c95d76f37e9f99e9e1ad77d234a0c2841e4070abc |
 | [IL / portal](IL/sources/portal/meta.json) | 23:38:45.670773 | http | db8b9e02fc978433df35db1cd5bff5a52b45dddd827311f67566f915ba243dec |
@@ -86,5 +90,5 @@ unresolved source blocks the baseline.
    answers for operator review on #5. Only explicit approval of the current
    answers permits true. Corrections reset approval. Record decisions per state.
 6. Run `uv run cmprp eval --predictions DIR --report report.json`.
-   Only after all eight complete approvals may the operator workflow use
+   Only after all nine complete approvals may the operator workflow use
    `--write-baseline`. A failed or incomplete source blocks the baseline.

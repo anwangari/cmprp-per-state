@@ -816,7 +816,7 @@ def test_saved_answers_give_the_agreed_dates(runner, release, indiana):
         flags = {k: [True] * len(answer[k]) for k in ("requirements", "evidence")}
         one = page(verified=flags) | {"extraction": answer}
         records.append(state(one, abb=folder.name))
-    assert len(records) == 8
+    assert len(records) == 9
     runner.release = release
     summary = runner.ok(*records)
     got = {}
@@ -827,6 +827,7 @@ def test_saved_answers_give_the_agreed_dates(runner, release, indiana):
     unknown = (*NO_DATES, "unknown")
     assert got["TN"].pop(fans) == unknown
     assert {abb: set(rows.values()) for abb, rows in got.items()} == {
+        "AZ": {(*NO_DATES, "open")},
         "KY": {(*NO_DATES, "open")},
         "IN": {indiana},
         "TN": {closes("2026-09-25", "closed")},
@@ -837,6 +838,7 @@ def test_saved_answers_give_the_agreed_dates(runner, release, indiana):
     }
     counts = {r["state_abb"]: r["open_count"] for r in runner.rows("states")}
     assert counts == dict.fromkeys(counts, 0) | {
+        "AZ": 1,
         "KY": 1,
         "IN": int(indiana[-1] == "open"),
     }

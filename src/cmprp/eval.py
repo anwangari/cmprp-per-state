@@ -13,7 +13,7 @@ from jsonschema import Draft202012Validator
 from .schema import load_extraction_schema
 
 SCORER_VERSION = "7"
-SELECTED = frozenset({"KY", "IL", "IN", "OH", "WV", "VA", "TN", "MO"})
+SELECTED = frozenset({"AZ", "KY", "IL", "IN", "OH", "WV", "VA", "TN", "MO"})
 DEFAULT_FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "states"
 
 OPP_FIELDS = (

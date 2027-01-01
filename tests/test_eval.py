@@ -18,7 +18,7 @@ from cmprp.eval import _same_passage, quote_in_text, score_state
 from cmprp.fetch.text import decode_html, html_to_text, pdf_to_text
 from cmprp.schema import load_extraction_schema
 
-SELECTED = ["IL", "IN", "KY", "MO", "OH", "TN", "VA", "WV"]
+SELECTED = ["AZ", "IL", "IN", "KY", "MO", "OH", "TN", "VA", "WV"]
 STATES_DIR = Path(__file__).parent / "fixtures" / "states"
 
 TEXT = (
@@ -460,7 +460,7 @@ def test_baseline_preserved(tmp_path, capsys, gap):
     code, out = run(tmp_path, capsys, "--write-baseline")
     assert code and base.read_text() == "keep"
     if gap not in {"empty", "missing"}:
-        assert "7 states" in out
+        assert "8 states" in out
         assert (
             "refused unapproved: KY" if gap == "pending" else "refused incomplete: KY"
         ) in out
@@ -887,10 +887,13 @@ def test_fixture_privacy(st):
             "CMS-info@cms.hhs.gov",
             "DPH.HCR.CMPGRANT@illinois.gov",
             "INCMP@health.IN.gov",
+            "ltc.licensing@azdhs.gov",
             "slcrcmp@health.mo.gov",
             "(217) 782-5180",
             "(317) 233-1325",
             "(317) 233-7442",
+            "602-542-1025",
+            "602-542-0883",
             "1-800-457-8283",
             "1-888-311-1846",
             "304.558.0050",
@@ -1009,6 +1012,33 @@ def saved(st):
 
 def citations(exp, field):
     return [e["quote"] for e in exp["evidence"] if e["field"] == field]
+
+
+def test_arizona_grant_section_needs_a_browser():
+    exp, text = saved("AZ")
+    d = STATES_DIR / "AZ"
+    assert json.loads((d / "meta.json").read_text())["method"] == "browser"
+    plain, rendered = (
+        " ".join(html_to_text((d / name).read_text()).split())
+        for name in ("page.html", "rendered.html")
+    )
+    assert rendered == text
+    assert "Civil Money Penalty Reinvestment Program" in plain  # the menu entry
+    # Menu and footer, on both pages.
+    shared = {"title", "administering_agency", "contact_phone", "mailing_address"}
+    section = [e["quote"] for e in exp["evidence"] if e["field"] not in shared]
+    section += [r["evidence_quote"] for r in exp["requirements"]]
+    for quote in section:
+        assert quote_in_text(quote, rendered) and not quote_in_text(quote, plain)
+
+
+def test_arizona_takes_applications_by_email_all_year():
+    exp, text = saved("AZ")
+    (opp,) = exp["opportunities"]
+    assert opp["intake_type"] == "rolling" and opp["application_method"] == "email"
+    assert not citations(exp, "open_date") and not citations(exp, "close_date")
+    assert "submitted electronically using the LMS" in text  # facility licences only
+    assert not any("LMS" in r["evidence_quote"] for r in exp["requirements"])
 
 
 def test_kentucky_year_round():
