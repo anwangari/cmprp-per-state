@@ -1,5 +1,6 @@
 """Extract and predict commands with a fake provider. All pages are invented."""
 
+import csv
 import json
 import os
 from collections.abc import Iterator
@@ -25,7 +26,7 @@ KY, KY_FORM = "https://ky.gov/cmp", "https://ky.gov/form.pdf"
 OH = "https://oh.gov/cmp"
 SECRET = "ZEBRA"  # stands in every page, prompt and quote: must never be printed
 TITLE = f"{SECRET} Grant"
-MAIN_TEXT = f"{TITLE}\nAwards of up to $50,000. Apply by April 1, 2027."
+MAIN_TEXT = f"{TITLE}\nExample Agency\nAwards of up to $50,000. Apply by April 1, 2027."
 FORM_TEXT = f"The {SECRET} budget is required."
 AUTH, REFUSED = Reply({}, status=401), Reply({}, status=400)
 
@@ -243,6 +244,15 @@ def test_any_change_sends_the_state_again(world: World, what: str) -> None:
     assert (world.sent, summary["extracted"]) == (1, ["KY"])
 
 
+def test_changed_checks_send_the_state_again(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world.run(GOOD)
+    monkeypatch.setattr(extract, "CHECKS_VERSION", extract.CHECKS_VERSION + 1)
+    _, _, summary, _ = world.run(GOOD)
+    assert (world.sent, summary["extracted"]) == (1, ["KY"])
+
+
 def test_price_change_does_not_send_the_state_again(world: World) -> None:
     world.run(GOOD)
     text = config_text(world.provider.url, ("= 10.00", "= 11.00"))
@@ -349,6 +359,96 @@ def test_state_without_a_public_page_is_never_sent(world: World) -> None:
     code, _, summary, _ = world.run(states=["VT"])
     assert (code, world.sent, summary["no_public_page"]) == (0, 0, ["VT"])
     assert world.file("VT")["fetch_status"] == "no_public_page"
+
+
+# Contacts
+
+MAILBOX = "cmp@ky.gov"
+NEW_MAILBOX = "grants@ky.gov"
+
+
+def with_contact(mailbox: str) -> dict:
+    given = answer(TITLE)
+    given["state"]["contact_email"] = mailbox
+    given["opportunities"][0]["application_contact"] = mailbox
+    given["evidence"] += [
+        quote("contact_email", mailbox),
+        quote("application_contact", mailbox, [0]),
+    ]
+    return given
+
+
+def test_contact_day_follows_the_page_that_shows_it(world: World) -> None:
+    world.run(GOOD)
+    assert world.file()["contact_verified"] is None
+    form = f"{FORM_TEXT}\nEmail {MAILBOX}"
+    world.fetched("KY", KY_FORM, form)
+    world.run(with_contact(MAILBOX))
+    record = world.file()
+    assert record["pages"][0]["source_urls"]["state"] == KY_FORM
+    assert record["contact_verified"] == record["last_checked"] == WEEK1
+
+    # Unchanged, but the contact page itself could not be fetched again.
+    world.fetched("KY", KY, MAIN_TEXT, WEEK2)
+    world.run(day=WEEK2)
+    record = world.file()
+    assert (record["last_checked"], record["contact_verified"]) == (WEEK2, WEEK1)
+
+    world.fetched("KY", KY_FORM, form, WEEK2)
+    world.run(day=WEEK2)
+    assert world.sent == 0
+    assert world.file()["contact_verified"] == WEEK2
+
+    # A failed state keeps its contacts and their old date.
+    world.not_fetched("KY", KY)
+    world.run(day="2027-01-18")
+    record = world.file()
+    assert (record["fetch_status"], record["contact_verified"]) == ("failed", WEEK2)
+    assert record["pages"][0]["extraction"]["state"]["contact_email"] == MAILBOX
+
+
+@pytest.mark.parametrize("new", [NEW_MAILBOX, None])
+def test_changed_contact_is_listed_without_its_old_value(
+    world: World, new: str | None
+) -> None:
+    def build(name: str, day: str, *more: str) -> Path:
+        built = world.root / name
+        args = ["build", "--input", str(world.output), "--output", str(built)]
+        assert cli.main([*args, "--release-date", day, *more]) == 0
+        return built
+
+    world.fetched("KY", KY, f"{MAIN_TEXT}\nEmail {MAILBOX}")
+    world.run(with_contact(MAILBOX))
+    first = build("first", WEEK1, "--first-release")
+    world.fetched("KY", KY, f"{MAIN_TEXT}\nEmail {new or ''}", WEEK2)
+    world.run(with_contact(new) if new else GOOD, day=WEEK2)
+    second = build("second", WEEK2, "--previous", str(first))
+    with (second / "changes.csv").open(encoding="utf-8", newline="") as file:
+        (row,) = csv.DictReader(file)
+    assert (row["change"], row["field"]) == ("modified", "application_contact")
+    assert (row["old_value"], row["new_value"]) == ("", new or "")
+    line = f"application_contact: {f'changed to {new}' if new else 'removed'}<"
+    assert line in (second / "feed.xml").read_text("utf-8")
+    assert MAILBOX in (first / "states.csv").read_text("utf-8")
+    for name in ("changes.csv", "feed.xml", "states.csv", "evidence.csv"):
+        assert MAILBOX not in (second / name).read_text("utf-8")
+
+
+def test_drops_of_people_are_counted_without_their_text(world: World) -> None:
+    line = f"{SECRET} Doe, Director, 217-555-0100"
+    world.fetched("KY", KY, f"{MAIN_TEXT}\n{line}")
+    bad = answer(TITLE, requirements=[rule(quote=line)])
+    bad["state"]["contact_phone"] = "217-555-0100"
+    bad["evidence"].append(quote("contact_phone", line))
+    result = world.run(bad, bad)  # `call` looks for SECRET in the output
+    assert "Doe" not in str(result) and "555-0100" not in str(result)
+    assert result[1]["KY"]["drops"] == {
+        "person_in_evidence_quote": 1,
+        "contact_phone_not_confirmed": 1,
+        "contact_phone_quote": 1,
+    }
+    text = (world.output / "KY.json").read_text("utf-8")
+    assert "Doe" not in text and "555-0100" not in text
 
 
 # Stopping
@@ -572,7 +672,7 @@ def test_predict_writes_what_eval_reads(world: World) -> None:
     assert text in world.provider.requests[0].user
     saved = json.loads((out / "MO.json").read_text("utf-8"))
     assert saved["requirements"] == known["requirements"]
-    assert saved["state"]["contact_email"] is None
+    assert saved["state"] == known["state"]
 
     # An old prediction is never scored as a new one.
     for reply, kind in ((REFUSED, "bad_request"), (AUTH, "auth")):

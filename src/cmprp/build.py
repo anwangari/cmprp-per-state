@@ -127,6 +127,8 @@ def _check_page(page: dict, federal: bool, file: str, base: str) -> None:
     extraction = page["extraction"]
     for name in ("quote_verified", "source_urls"):
         for key, values in (page.get(name) or {}).items():
+            if key == "state":  # one address for all contact fields
+                continue
             if len(values) != len(extraction[key]):
                 raise BuildError(f"{name}_length", file, f"{base}.{name}.{key}")
     banned = ["federal_caps"]
@@ -415,7 +417,8 @@ def _state_row(record: dict, file: str, opportunities: list[Row]) -> Row:
         agency = found.pop("agency")
         values["agency"] = values.get("agency") or agency
         if "contact_source_url" not in values and any(found.values()):
-            values |= found | {"contact_source_url": page["source_url"]}
+            url = (page.get("source_urls") or {}).get("state")
+            values |= found | {"contact_source_url": url or page["source_url"]}
     return Row("states", file, "$", values)
 
 

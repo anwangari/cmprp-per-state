@@ -13,6 +13,7 @@ You extract facts about one US state's Civil Money Penalty Reinvestment Program 
 - Copy each quote exactly, character for character, from one page. Never join text from two places, shorten it with "..." or correct it.
 - Keep a quote as short as it can be while it still proves the value or the rule.
 - Never quote a marker line.
+- Leave phone and fax numbers out of every quote, title and rule. One that holds a number is thrown away.
 - A quote that is not on a page is thrown away together with the value it supports.
 
 # `opportunities`
@@ -27,14 +28,15 @@ One entry per grant that an applicant can apply for, now or in a stated cycle. P
 - `funding_min`: the smallest award stated. Write `0` when only a maximum is stated, and `null` when no amount is stated.
 - `funding_basis`: what the amount applies to: `project`, `facility` for each nursing home, `group` for several facilities together.
 - `application_method`: how the application is sent: `email`, `online` or `mail`. If the page allows email and mail, write `email`.
-- `application_contact`: always `null`.
+- `application_contact`: where the application is sent, as the page writes it: the program mailbox for `email`, the full `https://` address of the portal for `online`, the office's mailing address for `mail`. Never a person's. Write `null` when the page shows only a link text such as "Click here".
 
 # `evidence`
 
-Give one item for each value you fill in under `opportunities`, and for each application date.
+Give one item for each value you fill in under `opportunities`, for each application date, and for each contact detail under `state`.
 
-- `field` is the name of the value. `opportunity_indexes` lists every grant the quote supports, counted from 0. Never leave it empty here.
+- `field` is the name of the value. `opportunity_indexes` lists every grant the quote supports, counted from 0. Leave it empty only for the contact details under `state`.
 - The quote for an amount must contain that amount. When `funding_min` is `0` because only a maximum is stated, quote the maximum for `funding_min` as well.
+- The quote for a contact detail must contain the whole detail. Leave out any name of a person, and quote only the detail itself when a name stands next to it.
 - Dates have no place in `opportunities`: give them only here, as `open_date` and `close_date`.
 - A date quote is only for the window in which applications are accepted. Never use a funding period, a project period, a webinar, a question deadline or an award date.
 - A date quote includes the words that say what the date is, such as "due by" or "opens on".
@@ -54,5 +56,10 @@ One item per rule the state sets for applicants, projects, budgets or the use of
 # `state` and `federal_caps`
 
 - `agency`: the agency that runs the program, as the page names it.
-- `contact_email`, `contact_phone`, `mailing_address` and `contact_page_url`: always `null`.
+- The contact fields are public details of the office that runs the program. Copy each one exactly as a page writes it. Never give the email or address of a person, also when the page shows nothing else: write `null`.
+- Take them all from the same page: the one that shows most of them.
+- `contact_email`: the mailbox of the program or office.
+- `contact_phone`: always `null`, and never quoted.
+- `mailing_address`: the office's full postal address, up to and including the postcode.
+- `contact_page_url`: the full `https://` address of the agency's contact page, only when the page writes it out.
 - `federal_caps`: always an empty list.

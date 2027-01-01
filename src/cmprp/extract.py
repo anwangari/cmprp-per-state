@@ -20,6 +20,9 @@ from .registry import Entry
 from .schema import load_extraction_schema
 
 PROMPT_PATH = Path(__file__).resolve().parents[2] / "prompts" / "extract.md"
+# Raise this when a change in evidence.py or people.py must reach unchanged states,
+# such as a stricter check for names: every state is then sent again.
+CHECKS_VERSION = 1
 
 
 @dataclass(frozen=True)
@@ -46,7 +49,8 @@ def setting_sha256(config: LLMConfig, prompt: str) -> str:
     roles = [config.roles[r] for r in ("extract", "fallback") if r in config.roles]
     models = [config.models[alias] for alias in roles]
     used = [[m.extracted_by, m.output_mode, m.max_output_tokens] for m in models]
-    parts = json.dumps([prompt, load_extraction_schema(), used], sort_keys=True)
+    shaped_by = [prompt, load_extraction_schema(), used, CHECKS_VERSION]
+    parts = json.dumps(shaped_by, sort_keys=True)
     return sha256(parts.encode()).hexdigest()
 
 
@@ -130,6 +134,12 @@ def _page_entry(entry: Entry, checked: Checked, extracted_by: str) -> dict[str, 
     }
 
 
+def _contact_day(page: dict, state: str, store: Store) -> str | None:
+    """The day the contact page was last fetched well: every value is in that text."""
+    url = page["source_urls"].get("state")
+    return store.records[(state, url)].last_ok if url else None
+
+
 def _grant_count(record: dict) -> int:
     return sum(len(page["extraction"]["opportunities"]) for page in record["pages"])
 
@@ -183,6 +193,7 @@ def _extract_state(
     checked_today = {"fetch_status": "ok", "last_checked": today}
     if good and good.get("extracted_from") == source:
         record = good | _registry_fields(entry) | checked_today
+        record["contact_verified"] = _contact_day(good["pages"][0], state, store)
         return record, Outcome(state, "unchanged")
     spent = budget.spent
     try:
@@ -197,7 +208,8 @@ def _extract_state(
         return keep("no_grant", **report)
     page = _page_entry(entry, checked, report["extracted_by"])
     record = _registry_fields(entry) | checked_today
-    record |= {"contact_verified": None, "pages": [page], "extracted_from": source}
+    record |= {"pages": [page], "extracted_from": source}
+    record["contact_verified"] = _contact_day(page, state, store)
     return record, Outcome(state, "extracted", **report)
 
 

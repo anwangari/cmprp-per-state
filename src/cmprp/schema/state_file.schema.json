@@ -58,14 +58,15 @@
       "properties": {
         "source_url": {"$ref": "#/$defs/text"},
         "source_urls": {
-          "description": "One URL per item, used instead of source_url.",
+          "description": "One URL per item, used instead of source_url. `state` is the page of the contact details.",
           "type": "object",
           "additionalProperties": false,
           "required": ["opportunities", "requirements", "evidence"],
           "properties": {
             "opportunities": {"$ref": "#/$defs/urls"},
             "requirements": {"$ref": "#/$defs/urls"},
-            "evidence": {"$ref": "#/$defs/urls"}
+            "evidence": {"$ref": "#/$defs/urls"},
+            "state": {"$ref": "#/$defs/text"}
           }
         },
         "extracted_by": {"$ref": "#/$defs/text"},
