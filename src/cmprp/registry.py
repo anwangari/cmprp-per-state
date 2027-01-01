@@ -2,7 +2,7 @@
 
 import time
 import tomllib
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Container, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -49,6 +49,13 @@ class Entry:
     has_public_page: bool | None = None
     program_page_url: str | None = None
     browser: bool = False  # always render its pages
+    stand_in: str | None = None  # read while the program page has never loaded
+
+    def main_page(self, loaded: Container[str]) -> str | None:
+        """The page the state depends on, given the sources that ever loaded."""
+        if self.stand_in and self.program_page_url not in loaded:
+            return self.stand_in
+        return self.program_page_url
 
 
 _TYPES = {
@@ -59,9 +66,10 @@ _TYPES = {
     "has_public_page": (bool, "true or false"),
     "program_page_url": (str, "text"),
     "browser": (bool, "true or false"),
+    "stand_in": (str, "text"),
 }
 _US_KEYS = ("sources", "checked", "note")
-_OPTIONAL = {"note", "program_page_url", "browser"}
+_OPTIONAL = {"note", "program_page_url", "browser", "stand_in"}
 
 
 def _url_problem(value: Any, note: str) -> str | None:
@@ -133,6 +141,9 @@ def _check_state(key: str, table: dict) -> list[str]:
             problems.append(f"{key}.program_page_url: {problem}")
         if not sources or sources[0] != page:
             problems.append(f"{key}.sources: must start with program_page_url")
+    stand_in = table.get("stand_in")
+    if stand_in is not None and stand_in not in sources[1:]:
+        problems.append(f"{key}.stand_in: must be one of the other sources")
     return problems
 
 

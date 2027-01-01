@@ -120,13 +120,13 @@ def _without_pages(entry: Entry, status: str) -> dict[str, Any]:
     return _registry_fields(entry) | {"fetch_status": status} | empty
 
 
-def _page_entry(entry: Entry, checked: Checked, extracted_by: str) -> dict[str, Any]:
+def _page_entry(url: str, checked: Checked, extracted_by: str) -> dict[str, Any]:
     found = {
         key: [True] * len(checked.extraction[key])
         for key in ("requirements", "evidence")
     }
     return {
-        "source_url": entry.program_page_url,
+        "source_url": url,
         "source_urls": checked.source_urls,
         "extracted_by": extracted_by,
         "extraction": checked.extraction,
@@ -140,8 +140,13 @@ def _contact_day(page: dict, state: str, store: Store) -> str | None:
     return store.records[(state, url)].last_ok if url else None
 
 
-def _grant_count(record: dict) -> int:
-    return sum(len(page["extraction"]["opportunities"]) for page in record["pages"])
+def _lost(good: dict | None, answer: dict) -> str | None:
+    """What the last good file has and the new answer has none of."""
+    for key, reason in (("opportunities", "no_grant"), ("requirements", "no_rule")):
+        had = good and any(page["extraction"][key] for page in good["pages"])
+        if had and not answer[key]:
+            return reason
+    return None
 
 
 def _good_pages(entry: Entry, store: Store) -> tuple[list[Page], dict[str, str]]:
@@ -182,13 +187,15 @@ def _extract_state(
         record = good | _registry_fields(entry) | {"fetch_status": "failed"}
         return record, Outcome(state, "kept", reason, **report)
 
-    program = store.records.get((state, entry.program_page_url))
-    if program is None or program.result == "ok" and program.last_ok != today:
-        return keep("not_fetched")  # e.g. the fetch was cut short
-    if program.result != "ok":
-        return keep(f"fetch:{program.result}")
-
     pages, hashes = _good_pages(entry, store)
+    main_url = entry.main_page(hashes)
+    main = store.records.get((state, main_url))
+    if main is None or main.result == "ok" and main.last_ok != today:
+        return keep("not_fetched")  # e.g. the fetch was cut short
+    if main.result != "ok":
+        return keep(f"fetch:{main.result}")
+
+    pages.sort(key=lambda page: page.url != main_url)  # the main page goes first
     source = {"pages": hashes, "setting": setting}
     checked_today = {"fetch_status": "ok", "last_checked": today}
     if good and good.get("extracted_from") == source:
@@ -204,9 +211,9 @@ def _extract_state(
         return keep(f"model:{exc.kind}", sent=_was_sent(exc, budget, spent))
     if checked.all_rejected:
         return keep("all_grants_rejected", **report)
-    if good and _grant_count(good) and not checked.extraction["opportunities"]:
-        return keep("no_grant", **report)
-    page = _page_entry(entry, checked, report["extracted_by"])
+    if reason := _lost(good, checked.extraction):
+        return keep(reason, **report)
+    page = _page_entry(main_url, checked, report["extracted_by"])
     record = _registry_fields(entry) | checked_today
     record |= {"pages": [page], "extracted_from": source}
     record["contact_verified"] = _contact_day(page, state, store)

@@ -281,6 +281,72 @@ def test_failed_program_page_keeps_the_last_good_file(world: World, why: str) ->
     assert world.file() == before | {"last_checked": WEEK2}
 
 
+def with_stand_in(world: World) -> None:
+    ky = replace(entry("KY", KY, KY_FORM), stand_in=KY_FORM)
+    world.registry["KY"] = ky
+    for path in (world.root / "store").rglob("*"):
+        if path.is_file():
+            path.unlink()
+    world.not_fetched("KY", KY)
+    world.fetched("KY", KY_FORM, f"{MAIN_TEXT}\n{FORM_TEXT}")
+
+
+def test_stand_in_is_read_while_the_program_page_never_loaded(world: World) -> None:
+    with_stand_in(world)
+    _, lines, _, _ = world.run(GOOD)
+    assert lines["KY"]["result"] == "extracted"
+    file = world.file()
+    assert (file["fetch_status"], file["program_page_url"]) == ("ok", KY)
+    page = file["pages"][0]
+    assert page["source_url"] == KY_FORM
+    assert set(page["source_urls"]["opportunities"]) == {KY_FORM}
+
+
+def test_program_page_takes_over_once_it_loads(world: World) -> None:
+    with_stand_in(world)
+    world.run(GOOD)
+    world.fetched("KY", KY, MAIN_TEXT)
+    world.run(GOOD)
+    assert world.sent == 1
+    assert world.file()["pages"][0]["source_url"] == KY
+    good = world.file()
+    world.not_fetched("KY", KY)  # the stand-in still loads
+    _, lines, _, _ = world.run()
+    assert (world.sent, lines["KY"]["result"]) == (0, "kept")
+    assert world.file() == good | {"fetch_status": "failed"}
+
+
+@pytest.mark.parametrize("found", [NONE, answer(TITLE)])
+def test_program_page_never_wipes_the_rules_of_a_stand_in(
+    world: World, found: dict
+) -> None:
+    with_stand_in(world)
+    world.run(NONE)
+    good = world.file()
+    assert good["pages"][0]["extraction"]["requirements"]
+    world.fetched("KY", KY, MAIN_TEXT)
+    empty = found | {"requirements": []}
+    _, lines, _, _ = world.run(empty)
+    assert (lines["KY"]["result"], lines["KY"]["reason"]) == ("kept", "no_rule")
+    assert world.file() == good | {"fetch_status": "failed"}
+
+
+def test_failed_stand_in_keeps_the_last_good_file(world: World) -> None:
+    with_stand_in(world)
+    world.run(GOOD)
+    good = world.file()
+    world.not_fetched("KY", KY_FORM)
+    world.run()
+    assert world.file() == good | {"fetch_status": "failed"}
+
+
+def test_without_a_stand_in_another_page_is_not_enough(world: World) -> None:
+    with_stand_in(world)
+    world.registry["KY"] = entry("KY", KY, KY_FORM)
+    world.run()
+    assert (world.sent, world.file()["pages"]) == (0, [])
+
+
 def test_last_good_text_of_another_failed_source_is_used(world: World) -> None:
     world.not_fetched("KY", KY_FORM)
     world.run(GOOD)

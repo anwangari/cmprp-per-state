@@ -100,6 +100,16 @@ NO_PAGE: dict[str, str | None] = {
         ({"sources": f'"{PAGE}"'}, "KY.sources: must be a list"),
         ({"sources": f'["{PAGE}", 3]'}, "KY.sources[1]: must be a URL"),
         ({"browser": '"yes"'}, "KY.browser: must be true or false"),
+        ({"stand_in": "1"}, "KY.stand_in: must be text"),
+        ({"stand_in": f'"{PAGE}"'}, "KY.stand_in: must be one of the other sources"),
+        (
+            {"stand_in": '"https://ky.gov/x"'},
+            "KY.stand_in: must be one of the other sources",
+        ),
+        (
+            {**NO_PAGE, "stand_in": '"https://ky.gov/x"'},
+            "KY.stand_in: must be one of the other sources",
+        ),
         ({"note": '"a\\nb"'}, "KY.note: must be one line"),
         ({"state_name": '"Ohio"'}, "KY.state_name: must be Kentucky"),
         (
@@ -143,6 +153,14 @@ def test_rejects_bad_state(
 def test_browser_is_off_unless_set(tmp_path: Path) -> None:
     entries = load_registry(write(tmp_path, ky(browser="true")))
     assert [key for key, entry in entries.items() if entry.browser] == ["KY"]
+
+
+def test_real_file_has_two_stand_ins() -> None:
+    named = {key: entry for key, entry in load_registry().items() if entry.stand_in}
+    assert set(named) == {"IA", "OH"}
+    for entry in named.values():
+        assert entry.main_page(()) == entry.stand_in == entry.sources[1]
+        assert entry.main_page(entry.sources) == entry.program_page_url
 
 
 def test_real_file_renders_only_arizona() -> None:
