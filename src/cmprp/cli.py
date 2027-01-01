@@ -61,11 +61,13 @@ def _iso_date(text: str) -> date:
     return value
 
 
-def _build(input_dir: Path, output_dir: Path, release_date: date) -> int:
+def _build(
+    input_dir: Path, output_dir: Path, release_date: date, previous_dir: Path | None
+) -> int:
     from .build import BuildError, build
 
     try:
-        summary = build(input_dir, output_dir, release_date)
+        summary = build(input_dir, output_dir, release_date, previous_dir)
     except BuildError as exc:
         print(json.dumps(exc.as_dict()), file=sys.stderr)
         return 1
@@ -95,11 +97,23 @@ def main(argv: list[str] | None = None) -> int:
                 required=True,
                 metavar="YYYY-MM-DD",
             )
+            last = p.add_mutually_exclusive_group(required=True)
+            last.add_argument(
+                "--previous",
+                type=Path,
+                metavar="DIR",
+                help="the last release's Parquet files, to keep its IDs",
+            )
+            last.add_argument(
+                "--first-release",
+                action="store_true",
+                help="there is no last release: every ID is new",
+            )
     args = parser.parse_args(argv)
     if args.command == "fetch":
         return _fetch(args.url, args.snapshot_dir)
     if args.command == "build":
-        return _build(args.input, args.output, args.release_date)
+        return _build(args.input, args.output, args.release_date, args.previous)
     if args.command == "eval":
         from .eval import DEFAULT_FIXTURES, run_eval
 

@@ -104,6 +104,7 @@ class Runner:
         self.output = root / "work" / "out"
         self.capsys = capsys
         self.release = "2026-01-05"
+        self.previous: Path | None = None
 
     def write(self, *records) -> None:
         self.input.mkdir(exist_ok=True)
@@ -113,7 +114,9 @@ class Runner:
 
     def run(self) -> tuple[int, str, str]:
         paths = ["--input", str(self.input), "--output", str(self.output)]
-        code = main(["build", *paths, "--release-date", self.release])
+        last = ["--previous", str(self.previous)] if self.previous else []
+        last = last or ["--first-release"]
+        code = main(["build", *paths, "--release-date", self.release, *last])
         captured = self.capsys.readouterr()
         return code, captured.out, captured.err
 
@@ -132,6 +135,12 @@ class Runner:
         error = json.loads(err)
         assert set(error) == {"error", "file", "location"}
         return error
+
+    def next_release(self, day: str) -> None:
+        """Later builds compare with the output of the last one."""
+        self.previous = self.output
+        self.output = self.output.with_name(f"out-{day}")
+        self.release = day
 
     def rows(self, table: str) -> list[dict]:
         rel = duckdb.connect().read_parquet(str(self.output / f"{table}.parquet"))
@@ -456,6 +465,276 @@ def test_requirement_id_uses_opportunity_or_state(runner):
     }
 
 
+# The last release
+
+
+def grants_by_title(runner) -> dict[str, dict]:
+    return {r["title"]: r for r in runner.rows("opportunities")}
+
+
+def test_first_release_sets_first_seen(runner):
+    summary = runner.ok(state(page(opps=[opportunity()])), state(page(), abb="TN"))
+    (row,) = runner.rows("opportunities")
+    assert row["first_seen"] == date(2026, 1, 5)
+    assert summary["grant_ids"] == {"KY": {"kept": 0, "new": 1, "flagged": 0}}
+
+
+def test_kept_ids_still_join_the_tables(runner):
+    longer = "Nursing Home Staff Training Grant"
+
+    def source(title, text, *more):
+        return page(
+            opps=[opportunity(title), *more],
+            rules=[rule(text, grants=[0]), rule(text)],
+            quotes=[quote(text="q", grants=[0])],
+        )
+
+    us = page(9, rules=[rule("Federal, first wording.")])
+    runner.ok(state(source("Staff Training Grant", "First wording.")), federal(us))
+    before = {t: runner.rows(t) for t in TABLES}
+    runner.next_release("2026-01-12")
+    us = page(9, rules=[rule("Federal, second wording.")])
+    summary = runner.ok(
+        state(source(longer, "Second wording.", opportunity("Fans"))), federal(us)
+    )
+    rows = grants_by_title(runner)
+    (old,) = before["opportunities"]
+    assert rows[longer]["opportunity_id"] == old["opportunity_id"]
+    assert rows[longer]["first_seen"] == date(2026, 1, 5)
+    assert rows["Fans"]["first_seen"] == date(2026, 1, 12)
+    assert owners(runner, "evidence", "quote") == {"q": longer}
+    after = runner.rows("requirements")
+    assert {r["requirement_id"]: r["opportunity_id"] for r in after} == {
+        r["requirement_id"]: r["opportunity_id"] for r in before["requirements"]
+    }
+    assert {r["requirement"] for r in after} == {
+        "Second wording.",
+        "Federal, second wording.",
+    }
+    assert summary["grant_ids"] == {"KY": {"kept": 1, "new": 1, "flagged": 0}}
+
+
+def test_reworded_title_equal_to_another_states_title(runner):
+    longer = "Nursing Home Staff Training Grant"
+    runner.ok(
+        state(page(opps=[opportunity("Staff Training Grant")])),
+        state(page(opps=[opportunity(longer)]), abb="TN"),
+    )
+    before = {r["state_abb"]: r["opportunity_id"] for r in runner.rows("opportunities")}
+    runner.next_release("2026-01-12")
+    runner.ok(
+        state(page(opps=[opportunity(longer)])),
+        state(page(opps=[opportunity(longer)]), abb="TN"),
+    )
+    after = {r["state_abb"]: r["opportunity_id"] for r in runner.rows("opportunities")}
+    assert after == before
+    assert len(set(after.values())) == 2
+
+
+def test_flag_stays_and_is_counted_without_titles(runner):
+    runner.ok(state(page(opps=[opportunity("Secret Program FY2026")])))
+    runner.next_release("2026-01-12")
+    for day in ("2026-01-19", "2026-01-26"):
+        runner.write(state(page(opps=[opportunity("Secret Program FY2027")])))
+        code, out, err = runner.run()
+        assert (code, err) == (0, "")
+        assert json.loads(out)["grant_ids"] == {
+            "KY": {"kept": 1, "new": 0, "flagged": 1}
+        }
+        assert "Secret" not in out
+        (row,) = runner.rows("opportunities")
+        assert (row["review_status"], row["first_seen"]) == (
+            "flagged",
+            date(2026, 1, 5),
+        )
+        runner.next_release(day)
+
+
+def test_input_order_does_not_change_an_id(runner):
+    pages = [
+        page(1, opps=[opportunity("A")], rules=[rule("Old.", quote="one")]),
+        page(2, opps=[opportunity("B")], rules=[rule("Other.", quote="two")]),
+    ]
+    runner.ok(state(*pages))
+    runner.next_release("2026-01-12")
+    # The same reworded rule on both pages, but only one has the old quote.
+    pages[0]["extraction"]["requirements"] = [rule("New.", quote="one")]
+    pages[1]["extraction"]["requirements"] = [rule("New.", quote="three")]
+    found = []
+    for order in (pages, pages[::-1]):
+        runner.ok(state(*order))
+        ids = {
+            r["requirement"]: r["requirement_id"] for r in runner.rows("requirements")
+        }
+        titles = {t: r["opportunity_id"] for t, r in grants_by_title(runner).items()}
+        found.append((ids, titles))
+    assert found[0] == found[1]
+    assert found[0][0] == {"New.": sha16("KY", "budget_rule", "Old.")}
+
+
+def test_same_input_after_a_release_is_byte_identical(runner):
+    runner.ok(*full_input())
+    first = contents(runner.output)
+    runner.next_release(runner.release)
+    summary = runner.ok(*full_input())
+    assert contents(runner.output) == first
+    assert summary["grant_ids"] == {
+        "IN": {"kept": 1, "new": 0, "flagged": 0},
+        "KY": {"kept": 2, "new": 0, "flagged": 0},
+    }
+
+
+def test_repeated_rule_does_not_depend_on_page_order(runner, tmp_path):
+    def repeats(n, *rows):
+        flags = {"requirements": [flag for _, flag in rows], "evidence": []}
+        return page(n, rules=[rule("Old.", quote=q) for q, _ in rows], verified=flags)
+
+    unchecked = page(1, rules=[rule("Old.", quote="a")])
+    pages = [
+        unchecked,
+        repeats(1, ("a", False)),
+        repeats(3, ("b", True)),
+        repeats(2, ("d", True), ("c", True)),
+    ]
+    start, found = runner.output, []
+    for name, order in (("one", pages), ("two", pages[::-1])):
+        runner.previous, runner.output = None, start.with_name(name)
+        runner.ok(state(*order))
+        (row,) = runner.rows("requirements")
+        assert (row["quote_verified"], row["source_url"], row["evidence_quote"]) == (
+            True,
+            "https://example.org/page2",
+            "c",
+        )
+        now = contents(runner.output)
+        runner.next_release("2026-01-12")
+        runner.output = start.with_name(f"{name}-next")
+        runner.ok(state(page(rules=[rule("New.", quote="c")])))
+        (after,) = runner.rows("requirements")
+        assert after["requirement_id"] == row["requirement_id"]
+        found.append((now, contents(runner.output)))
+    assert found[0] == found[1]
+
+
+def test_unverified_repeats_do_not_depend_on_page_order(runner):
+    pages = [page(1, rules=[rule()]), page(1, rules=[rule()])]
+    pages[1]["quote_verified"] = {"requirements": [False], "evidence": []}
+    for order in (pages, pages[::-1]):
+        runner.ok(state(*order))
+        assert runner.rows("requirements")[0]["quote_verified"] is False
+
+
+def linked_input() -> list[dict]:
+    """Grants, rules and evidence that point to each other."""
+    source = page(
+        opps=[opportunity()],
+        rules=[rule(grants=[0]), rule()],
+        quotes=[quote(grants=[0]), quote()],
+    )
+    return [state(source), federal(page(caps=[cap()]))]
+
+
+# Columns that matching never uses: the whole file must still be read.
+UNUSED = {
+    "opportunities": "state_name",
+    "requirements": "scope",
+    "states": "state_name",
+    "federal_caps": "source_url",
+    "evidence": "field",
+}
+
+
+def flip_a_block(path: Path) -> None:
+    """Damage the data of one unused column. The footer stays intact."""
+    with duckdb.connect() as conn:
+        ((start, size),) = conn.execute(
+            "SELECT coalesce(dictionary_page_offset, data_page_offset), "
+            "total_compressed_size FROM parquet_metadata(?) WHERE path_in_schema = ?",
+            [str(path), UNUSED[path.stem]],
+        ).fetchall()
+    data = bytearray(path.read_bytes())
+    data[start : start + size] = b"\xff" * size
+    path.write_bytes(data)
+
+
+@pytest.mark.parametrize("table", TABLES)
+@pytest.mark.parametrize(
+    "damage", [Path.unlink, lambda path: path.write_bytes(b"PAR1"), flip_a_block]
+)
+def test_damaged_last_release_stops_the_build(runner, table, damage):
+    runner.ok(*linked_input())
+    runner.next_release("2026-01-12")
+    damage(runner.previous / f"{table}.parquet")
+    assert runner.fails(*linked_input()) == {
+        "error": "previous_unreadable",
+        "file": f"{table}.parquet",
+        "location": "$",
+    }
+
+
+def test_missing_last_release_folder_stops_the_build(runner, tmp_path):
+    runner.previous = tmp_path / "nowhere"
+    assert runner.fails(state(page()))["error"] == "previous_unreadable"
+
+
+@pytest.mark.parametrize(
+    ("table", "query"),
+    [
+        (table, query)
+        for table, queries in {
+            "opportunities": [
+                "SELECT * EXCLUDE (first_seen) FROM old",
+                "SELECT *, 1 AS extra FROM old",
+                "SELECT * REPLACE ('2026-01-05' AS first_seen) FROM old",
+                "SELECT * REPLACE ('maybe' AS review_status) FROM old",
+                "FROM old UNION ALL FROM old",
+                "SELECT * REPLACE (NULL::DATE AS first_seen) FROM old",
+                "SELECT * REPLACE ('' AS opportunity_id) FROM old",
+                "SELECT * REPLACE (' ' AS title) FROM old",
+                "SELECT * REPLACE (NULL::VARCHAR AS state_abb) FROM old",
+            ],
+            "requirements": [
+                "FROM old UNION ALL FROM old",
+                "SELECT * REPLACE ('maybe' AS kind) FROM old",
+                "SELECT * REPLACE (NULL::VARCHAR AS kind) FROM old",
+                "SELECT * REPLACE (' ' AS requirement) FROM old",
+                "SELECT * REPLACE (' ' AS requirement_id) FROM old LIMIT 1",
+                "SELECT * REPLACE ('gone' AS opportunity_id) FROM old",
+                "SELECT * REPLACE ('' AS opportunity_id) FROM old",
+            ],
+            "evidence": ["SELECT * REPLACE ('gone' AS opportunity_id) FROM old"],
+            "states": ["SELECT * EXCLUDE (state_name) FROM old"],
+        }.items()
+        for query in queries
+    ],
+)
+def test_last_release_with_wrong_content_stops_the_build(runner, table, query):
+    runner.ok(*linked_input())
+    runner.next_release("2026-01-12")
+    path = str(runner.previous / f"{table}.parquet")
+    with duckdb.connect() as conn:
+        conn.execute("CREATE TABLE old AS FROM read_parquet(?)", [path])
+        conn.sql(query).write_parquet(path)
+    assert runner.fails(*linked_input()) == {
+        "error": "previous_invalid",
+        "file": f"{table}.parquet",
+        "location": "$",
+    }
+
+
+@pytest.mark.parametrize(
+    ("name", "decoy"), [("v[1]", "v1"), ("v*", "vx"), ("v?", "vx")]
+)
+def test_special_characters_in_the_last_release_path(runner, name, decoy):
+    work = runner.output.parent
+    for folder, title in ((decoy, "Decoy"), (name, "Staff Training Grant")):
+        runner.output = work / folder
+        runner.ok(state(page(opps=[opportunity(title)])))
+    runner.next_release("2026-01-12")
+    summary = runner.ok(state(page(opps=[opportunity("Staff Training Grant")])))
+    assert summary["grant_ids"] == {"KY": {"kept": 1, "new": 0, "flagged": 0}}
+
+
 # Null until a later issue
 
 
@@ -471,7 +750,6 @@ def test_later_columns_are_null(runner):
     )
     (opp,) = runner.rows("opportunities")
     for column in (
-        "first_seen",
         "last_changed",
         "review_status",
         "funding_max",
@@ -869,6 +1147,17 @@ def test_blank_title(runner):
     error = runner.fails(state(page(opps=[opportunity(" \u00a0")])))
     assert error["error"] == "blank_title"
     assert error["location"] == "$.pages[0].extraction.opportunities[0].title"
+
+
+@pytest.mark.parametrize("abb", ["KY", "US"])
+def test_blank_rule_sentence(runner, abb):
+    bad = page(rules=[rule(), rule(" \u00a0")])
+    records = [state(bad)] if abb == "KY" else [state(page()), federal(bad)]
+    assert runner.fails(*records) == {
+        "error": "blank_requirement",
+        "file": f"{abb}.json",
+        "location": "$.pages[0].extraction.requirements[1].requirement",
+    }
 
 
 def test_same_opportunity_id_twice(runner):
