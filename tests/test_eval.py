@@ -1258,6 +1258,13 @@ def test_tennessee_deadlines():
         ),
         ("submission_rule", "may lead to rejection", "non-responsive and rejected"),
         ("submission_rule", "not considered", "Any later requests"),
+        ("required_document", "participating homes", "letters of support are required"),
+        ("budget_rule", "justify costs", "detailed line- item budget"),
+        ("budget_rule", "above the category cap", "exceeds the maximum category"),
+        ("submission_rule", "experience", "capacity to execute the proposed project"),
+        ("reporting", "sustained", "plan for sustaining the project"),
+        ("submission_rule", "need", "the problem, gap, or the nursing home need"),
+        ("submission_rule", "benefit", "directly benefit and enhance the well-being"),
         ("other", "cannot be appealed", "no appeal process"),
     ],
 )
@@ -1351,7 +1358,7 @@ def test_standalone_requirement_quote_scores_in_full():
     assert tally.earned == tally.total and not extra and not missing
 
 
-@pytest.mark.parametrize(("st", "count"), [("TN", 68), ("WV", 21)])
+@pytest.mark.parametrize(("st", "count"), [("TN", 75), ("WV", 21)])
 def test_rules_only_in_the_federal_form_are_left_out(st, count):
     rules = saved(st)[0]["requirements"]
     pages = [p for p in (STATES_DIR / st).rglob("text.txt") if "form" not in p.parts]
