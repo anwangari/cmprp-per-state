@@ -340,14 +340,14 @@ _DIGIT_GROUPS = re.compile(r"\d+(?:[\W_]+\d+)*")
 
 
 def _has_written_phone(text: str) -> bool:
-    """Digit groups like those of a phone number, or ten digits after "+1"."""
-    text = re.sub(r"\+[\W_]*1", "1-", text)
-    for found in _DIGIT_GROUPS.finditer(text):
-        sizes = tuple(map(len, re.findall(r"\d+", found[0])))
-        for groups in _PHONE_GROUPS:
-            for start in range(len(sizes) - len(groups) + 1):
-                if sizes[start : start + len(groups)] == groups:
-                    return True
+    """Digit groups like those of a phone number, as written or with "+1" as a group."""
+    for version in (text, re.sub(r"(\+[\W_]*1)", r"\1-", text)):
+        for found in _DIGIT_GROUPS.finditer(version):
+            sizes = tuple(map(len, re.findall(r"\d+", found[0])))
+            for groups in _PHONE_GROUPS:
+                for start in range(len(sizes) - len(groups) + 1):
+                    if sizes[start : start + len(groups)] == groups:
+                        return True
     return False
 
 
