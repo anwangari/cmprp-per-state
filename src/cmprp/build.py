@@ -275,6 +275,11 @@ def _load_previous(folder: Path | None) -> Previous:
     return previous
 
 
+def read_release(folder: Path) -> Tables:
+    """The parts of a release to compare a later one with. Raises BuildError."""
+    return _load_previous(folder).tables
+
+
 # The attach rule
 
 
@@ -514,7 +519,11 @@ def _write_file(
     if path.name in texts:
         path.write_bytes(texts[path.name].encode())
         return
-    table = path.stem
+    write_table(conn, path.stem, path)
+
+
+def write_table(conn: duckdb.DuckDBPyConnection, table: str, path: Path) -> None:
+    """Write one table as Parquet or CSV, by the path's suffix."""
     order = f"ORDER BY {_ORDER[table]} ASC NULLS LAST"
     if path.suffix == ".parquet":
         conn.sql(f"SELECT * FROM {table} {order}").write_parquet(str(path))

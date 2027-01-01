@@ -9,7 +9,7 @@ import re
 import unicodedata
 from collections.abc import Iterable, Sequence
 from typing import NamedTuple
-from urllib.parse import SplitResult, urlsplit
+from urllib.parse import SplitResult, unquote, urlsplit
 
 from .registry import STATE_NAMES
 
@@ -332,6 +332,32 @@ def is_web_address(value: str) -> bool:
     """A complete https address. One that ends in "-" or "=" may have been cut."""
     whole = re.fullmatch(r"https://[\w./?#=&%~+:,;-]*[^\W_]/?", value, re.ASCII)
     return bool(whole and _parse(value)) and not may_hold_phone(value)
+
+
+# How many digits the groups of a phone number have, however they are separated.
+_PHONE_GROUPS = ((3, 4), (3, 7), (6, 4), (1, 10), (4, 7), (7, 4))
+_DIGIT_GROUPS = re.compile(r"\d+(?:[\W_]+\d+)*")
+
+
+def _has_written_phone(text: str) -> bool:
+    """Digit groups like those of a phone number, as written or with "+1" as a group."""
+    for version in (text, re.sub(r"(\+[\W_]*1)", r"\1-", text)):
+        for found in _DIGIT_GROUPS.finditer(version):
+            sizes = tuple(map(len, re.findall(r"\d+", found[0])))
+            for groups in _PHONE_GROUPS:
+                for start in range(len(sizes) - len(groups) + 1):
+                    if sizes[start : start + len(groups)] == groups:
+                        return True
+    return False
+
+
+def code_shows_contact(value: str) -> bool:
+    """An email or a number written like a phone number in a URL or a model name.
+    A plain run of digits is a date or a document number there."""
+    before = None
+    while value != before:  # "%2540" is an "@" escaped twice
+        before, value = value, plain(unquote(value))
+    return "@" in value or _has_written_phone(value)
 
 
 # Whole values

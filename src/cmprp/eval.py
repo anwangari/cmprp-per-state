@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import sys
+import tempfile
 from collections import Counter, defaultdict, deque
 from decimal import Decimal
 from pathlib import Path
@@ -406,7 +407,8 @@ def _reject_constant(value: str) -> None:
     raise ValueError(value)
 
 
-def _load_json(path: Path):
+def load_json(path: Path):
+    """Parsed JSON. NaN and Infinity raise ValueError."""
     return json.loads(path.read_text(encoding="utf-8"), parse_constant=_reject_constant)
 
 
@@ -420,7 +422,7 @@ def _pages(d: Path) -> list[str]:
     pages = []
     linked = sorted((d / "sources").glob("*/"))
     for source in [d, *linked]:
-        meta = _load_json(source / "meta.json")
+        meta = load_json(source / "meta.json")
         if not isinstance(meta, dict) or meta.get("fetch_error"):
             return []
         if (
@@ -479,7 +481,7 @@ def evaluate(predictions: Path, fixtures: Path) -> tuple[dict, dict[str, list[st
     for d in load_fixtures(fixtures):
         reasons = []
         try:
-            doc = _load_json(d / "expected.json")
+            doc = load_json(d / "expected.json")
             if isinstance(doc, dict) and doc.get("approved") is False:
                 reasons.append("unapproved")
             pages = _pages(d)
@@ -506,7 +508,7 @@ def evaluate(predictions: Path, fixtures: Path) -> tuple[dict, dict[str, list[st
             t = _zero_tally(doc["expected"])
         else:
             try:
-                pred = _load_json(pfile)
+                pred = load_json(pfile)
             except (ValueError, OSError):
                 pred = None
             if validator.is_valid(pred):
@@ -570,6 +572,59 @@ def _zero_tally(expected: dict) -> _Tally:
         if e["field"] in ("open_date", "close_date"):
             t.zero(e["field"])
     return t
+
+
+def _least_report(fixtures: Path) -> dict:
+    """The report on answers without content: every report holds at least this."""
+    empty = ("opportunities", "requirements", "evidence", "federal_caps")
+    answer = {key: [] for key in empty} | {"state": dict.fromkeys(STATE_FIELDS)}
+    with tempfile.TemporaryDirectory() as tmp:
+        for d in load_fixtures(fixtures):
+            Path(tmp, f"{d.name}.json").write_text(json.dumps(answer))
+        return evaluate(Path(tmp), fixtures)[0]
+
+
+def is_score(value) -> bool:
+    return type(value) in (int, float) and 0 <= value <= 1
+
+
+def _has_shape(expected, found) -> bool:
+    if isinstance(expected, dict):
+        return isinstance(found, dict) and all(
+            key in found
+            and (
+                is_score(found[key]) if key == "score" else _has_shape(part, found[key])
+            )
+            for key, part in expected.items()
+        )
+    if type(expected) is int:
+        return type(found) is int and found >= 0
+    return type(found) is type(expected)
+
+
+def is_complete(report: dict, fixtures: Path) -> bool:
+    """Is this a whole report of this scorer on these fixtures? The slots and scores
+    of its fields, and of its states, must give the overall ones."""
+    least = _least_report(fixtures)
+    if not _has_shape(least, report) or report["scorer_version"] != SCORER_VERSION:
+        return False
+    if report["states"].keys() != least["states"].keys():
+        return False
+    counts = {state: entry["fields"] for state, entry in least["states"].items()}
+    if any(report["states"][state]["fields"] < n for state, n in counts.items()):
+        return False
+    field = least["fields"]["federal_caps"]  # some fields are not in every report
+    if not all(_has_shape(field, entry) for entry in report["fields"].values()):
+        return False
+    overall = report["overall"]
+    for part, count in (("fields", "slots"), ("states", "fields")):
+        entries = report[part].values()
+        total = sum(entry[count] for entry in entries)
+        mean = sum(entry["score"] * entry[count] for entry in entries) / max(total, 1)
+        # Each score is rounded to four digits.
+        if total != overall["fields"] or abs(mean - overall["score"]) > 0.00011:
+            return False
+    return overall["states"] == len(report["states"])
 
 
 def baseline_doc(report: dict, fixtures: Path) -> dict:
