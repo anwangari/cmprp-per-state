@@ -241,6 +241,8 @@ def _remove(folder: Path) -> None:
 
 
 def _remove_work(work: Path) -> None:
+    if not _is_folder(work):  # replaced by a link: what it points to is not ours
+        raise NotADirectoryError
     for name in ("new", "old"):
         if _is_folder(work / name):
             _remove(work / name)
@@ -316,8 +318,9 @@ def release(
             result = judge(r)
             if not result["passed"]:
                 return {"published": False, **done, **result}
+            work.mkdir()  # fails when anything is there: only an own folder is cleaned
             try:
-                (work / "new").mkdir(parents=True)
+                (work / "new").mkdir()
                 _fill(work / "new", source, r)
                 result = judge(load(work / "new"))
                 if result["passed"]:

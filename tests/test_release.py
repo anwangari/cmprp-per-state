@@ -728,6 +728,42 @@ def test_link_in_place_of_a_folder_is_refused(second, capsys, name, is_there):
     assert link.is_symlink() and contents(target) == before
 
 
+@pytest.mark.parametrize(
+    ("moment", "kind"),
+    [("first gate", "link"), ("first gate", "folder"), ("second gate", "link")],
+)
+def test_work_folder_of_another_program_stays(
+    replacing, monkeypatch, capsys, moment, kind
+):
+    """It appears during the run. It holds a release, so only its origin differs."""
+    target = replacing.root / "elsewhere"
+    shutil.copytree(replacing.previous, target / "new")
+    work = replacing.output.parent / ".latest.release"
+    before, others = contents(replacing.output), contents(target / "new")
+    real, calls = gate.judge, []
+
+    def judge(r):
+        calls.append(r)
+        if len(calls) == (1 if moment == "first gate" else 2):
+            if work.exists():
+                work.rename(replacing.root / "moved")
+            if kind == "link":
+                work.symlink_to(target)
+            else:
+                shutil.copytree(target, work)
+            if moment == "second gate":
+                raise OSError
+        return real(r)
+
+    monkeypatch.setattr(gate, "judge", judge)
+    assert run(replacing) == 2
+    assert json.loads(capsys.readouterr().err)["error"] == "write_failed"
+    assert contents(target / "new") == others
+    assert contents(replacing.output) == before
+    if moment == "first gate":
+        assert contents(work / "new") == others
+
+
 def test_file_added_during_the_run_stays(replacing, monkeypatch, capsys):
     """The release is out. What another program put beside it is not deleted."""
     real = release._swap
