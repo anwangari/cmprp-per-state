@@ -32,19 +32,42 @@
       "program_page_url": {"type": ["string", "null"]},
       "fetch_status": {"type": "string", "enum": ["ok", "failed", "no_public_page"]},
       "last_checked": {"$ref": "#/$defs/date"},
-      "contact_verified": {"$ref": "#/$defs/date"}
+      "contact_verified": {"$ref": "#/$defs/date"},
+      "extracted_from": {
+        "description": "What the pages were extracted from: sha256 of each page text by URL, and of the prompt and model setting. The build ignores it.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pages", "setting"],
+        "properties": {
+          "pages": {"type": "object", "additionalProperties": {"$ref": "#/$defs/sha256"}},
+          "setting": {"$ref": "#/$defs/sha256"}
+        }
+      }
     }
   },
   "$defs": {
     "text": {"type": "string", "pattern": "\\S"},
     "date": {"type": ["string", "null"], "format": "date"},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "flags": {"type": "array", "items": {"type": "boolean"}},
+    "urls": {"type": "array", "items": {"$ref": "#/$defs/text"}},
     "page": {
       "type": "object",
       "additionalProperties": false,
       "required": ["source_url", "extracted_by", "extraction", "quote_verified"],
       "properties": {
         "source_url": {"$ref": "#/$defs/text"},
+        "source_urls": {
+          "description": "One URL per item, used instead of source_url.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["opportunities", "requirements", "evidence"],
+          "properties": {
+            "opportunities": {"$ref": "#/$defs/urls"},
+            "requirements": {"$ref": "#/$defs/urls"},
+            "evidence": {"$ref": "#/$defs/urls"}
+          }
+        },
         "extracted_by": {"$ref": "#/$defs/text"},
         "extraction": {"type": "object"},
         "quote_verified": {

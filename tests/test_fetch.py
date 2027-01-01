@@ -136,6 +136,26 @@ def test_renderer_not_called_for_long_pages(srv, snap):
     assert r.method == "http" and calls == []
 
 
+def test_always_render_uses_the_browser_for_a_long_page(srv, snap):
+    rendered = (FIXTURES / "shell_rendered.html").read_text()
+    r = get(srv, "/basic", snap, always_render=True, renderer=fake_renderer(rendered))
+    assert r.method == "browser"
+    assert "Rendered Page" in r.text and "Basic Page" not in r.text
+
+
+def test_always_render_never_falls_back_to_the_plain_page(srv, snap):
+    def boom(url: str) -> str:
+        raise RuntimeError("no browser")
+
+    for renderer in (boom, fake_renderer("<p>Short</p>"), None):
+        e = err(srv, "/basic", snap, always_render=True, renderer=renderer)
+        assert e.kind == "empty"
+
+
+def test_always_render_reads_a_pdf_as_usual(srv, snap):
+    assert get(srv, "/sample.pdf", snap, always_render=True).method == "pdf"
+
+
 def test_still_thin_after_render_is_empty(srv, snap):
     srv.file("/thin", "thin.html", HTML)
     e = err(srv, "/thin", snap, renderer=fake_renderer("<p>Still short</p>"))
@@ -307,6 +327,26 @@ def test_ten_redirects_ok_eleven_loop(srv, snap):
 def test_redirect_loop(srv, snap):
     srv.routes["/loop"] = Route(status=302, headers={"Location": "/loop"})
     assert err(srv, "/loop", snap).kind == "redirect_loop"
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        "https://[broken",
+        "https://xn--abc.test",
+        "https://a.test:port/",
+        "http://127.0.0.1:99999/",
+        "https://a..test/",
+        f"https://{'a' * 64}.test/",
+        "https:///x",
+        "mailto:a",
+    ],
+)
+def test_malformed_redirect_one_request(srv, snap, location):
+    srv.routes["/old"] = Route(status=302, headers={"Location": location})
+    e = err(srv, "/old", snap)
+    assert (e.kind, e.url) == ("bad_redirect", srv.url("/old"))
+    assert srv.hits["/old"] == 1
 
 
 def test_404_one_request(srv, snap):

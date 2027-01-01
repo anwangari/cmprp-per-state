@@ -125,10 +125,10 @@ def _check_status(record: dict, file: str) -> None:
 
 def _check_page(page: dict, federal: bool, file: str, base: str) -> None:
     extraction = page["extraction"]
-    for key, flags in (page["quote_verified"] or {}).items():
-        if len(flags) != len(extraction[key]):
-            where = f"{base}.quote_verified.{key}"
-            raise BuildError("quote_verified_length", file, where)
+    for name in ("quote_verified", "source_urls"):
+        for key, values in (page.get(name) or {}).items():
+            if len(values) != len(extraction[key]):
+                raise BuildError(f"{name}_length", file, f"{base}.{name}.{key}")
     banned = ["federal_caps"]
     if federal:
         banned = ["opportunities", "evidence"]
@@ -173,6 +173,11 @@ def _load(path: Path, file_schema: dict, extraction_schema: dict) -> dict:
         )
         _check_page(page, federal, path.name, base)
     return record
+
+
+def load_state_file(path: Path) -> dict:
+    """One checked state file. Raises BuildError."""
+    return _load(path, load_state_file_schema(), load_extraction_schema())
 
 
 def _load_all(input_dir: Path) -> list[dict]:
@@ -301,10 +306,15 @@ def _verified(page: dict, key: str, index: int) -> bool | None:
     return flags[key][index] if flags else None
 
 
+def _source_url(page: dict, key: str, index: int) -> str:
+    urls = page.get("source_urls")
+    return urls[key][index] if urls else page["source_url"]
+
+
 def _opportunity_rows(record: dict, file: str) -> list[Row]:
     rows: list[Row] = []
     seen: set[str] = set()
-    for page, _, item, where in _items(record, "opportunities"):
+    for page, i, item, where in _items(record, "opportunities"):
         title = normalize(item["title"])
         if not title:
             raise BuildError("blank_title", file, f"{where}.title")
@@ -316,7 +326,7 @@ def _opportunity_rows(record: dict, file: str) -> list[Row]:
             "state_abb": record["state_abb"],
             "state_name": record["state_name"],
             "funding_source": "state_stated" if stated else None,
-            "source_url": page["source_url"],
+            "source_url": _source_url(page, "opportunities", i),
             "last_checked": record["last_checked"],
             "extracted_by": page["extracted_by"],
         }
@@ -380,7 +390,7 @@ def _requirement_rows(record: dict, file: str, ids: dict[str, str]) -> Iterator[
                 "state_abb": state_abb,
                 "scope": "federal" if state_abb == "US" else "state",
                 "quote_verified": _verified(page, "requirements", i),
-                "source_url": page["source_url"],
+                "source_url": _source_url(page, "requirements", i),
             }
             yield Row("requirements", file, where, values)
 
@@ -391,13 +401,13 @@ def _evidence_rows(record: dict, file: str, ids: dict[str, str]) -> Iterator[Row
             values = _columns(item) | {
                 "opportunity_id": owner,
                 "quote_verified": _verified(page, "evidence", i),
-                "source_url": page["source_url"],
+                "source_url": _source_url(page, "evidence", i),
             }
             yield Row("evidence", file, where, values)
 
 
 def _state_row(record: dict, file: str, opportunities: list[Row]) -> Row:
-    values = {k: v for k, v in record.items() if k != "pages"}
+    values = {k: v for k, v in record.items() if k not in ("pages", "extracted_from")}
     values["opportunity_count"] = len(opportunities)
     values["open_count"] = sum(row.values["status"] == "open" for row in opportunities)
     for page in record["pages"]:
