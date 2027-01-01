@@ -122,9 +122,20 @@ _SUM = re.compile(
     rf"(?:[$\u00a3\u20ac\u00a5]|(?i:usd))? ?(?:(?P<plain>{_WHOLE}(?:\.[0-9][0-9])?)"
     rf"|(?P<scaled>{_WHOLE}(?:\.[0-9]+)?)[ -](?P<scale>(?i:thousand|million)))"
 )
-# Counts, years and dates next to a sum: "up to 2 awards of $5,000 in 2026".
-_NOT_A_SUM = re.compile(rf"[0-9][0-9]?|(?:19|20)[0-9][0-9]|{_DATE}")
-_DOLLARS = re.compile(rf"\d ?(?i:{_loose('dollar|usd')})")  # "2000 dollars" is no year
+# Numbers next to a sum that are surely no sum: "up to 2 awards of $5,000 in 2026".
+# Any other number could be the minimum: "from 50 to $5,000", "from 50 U.S. dollars".
+_THINGS = "awards|grants|projects|homes|facilities|applications|applicants|residents"
+_COUNT = re.compile(
+    rf"[0-9][0-9]?(?: (?i:(?:nursing )?(?:{_THINGS})|years|months|weeks|days)"
+    r"|-(?i:year|month|week|day))(?![A-Za-z])"
+    r"|1 (?i:award|grant|project|(?:nursing )?(?:home|facility))(?![A-Za-z])"
+    r"(?! (?i:dollar|usd|fund|money|amount))"
+)
+_YEAR = re.compile(
+    rf"(?<![A-Za-z])(?i:in|by|during|since|until|year|fy|{_MONTHS.replace(' ', '|')})"
+    r"\.? (?P<year>(?:19|20)[0-9][0-9])(?=$|[.,;:)]|"
+    r" (?!(?i:to|or|and|through|up|u\.? ?s|american|dollar|usd))[A-Za-z])"
+)
 
 
 @lru_cache(maxsize=64)
@@ -255,13 +266,20 @@ def _supports_zero(lowest: list[str], highest: list[str], cap: Decimal | None) -
     other sum could be the minimum."""
 
     def clear(quote: str) -> bool:
-        in_dollars = _DOLLARS.search(_comparable(quote)[0])
-        return all(
-            value == 0
-            or (not in_dollars and _NOT_A_SUM.fullmatch(cluster))
-            or (value is not None and cap is not None and value >= cap)
-            for cluster, value in _read_clusters(quote)
-        )
+        text = _comparable(quote)[0]
+        years = {found.span("year") for found in _YEAR.finditer(text)}
+        for start, end in _clusters(text):
+            cluster = text[start:end].replace(_SPLIT, "")
+            value = _value(cluster)
+            is_sum = not (
+                (start, end) in years
+                or re.fullmatch(_DATE, cluster)
+                or (re.fullmatch("[0-9]+", cluster) and _COUNT.match(text, start))
+            )
+            at_cap = value is not None and cap is not None and value >= cap
+            if is_sum and value != 0 and not at_cap:
+                return False
+        return True
 
     if cap is None:
         return any(0 in amounts(quote) and clear(quote) for quote in lowest)
