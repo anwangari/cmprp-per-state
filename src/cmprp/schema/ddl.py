@@ -38,6 +38,7 @@ _VOCAB = {
 class Column(NamedTuple):
     kind: str  # DuckDB type
     values: list[str] | None  # the fixed list, if it has one
+    meaning: str
 
 
 def _columns(body: str) -> dict[str, tuple[str, str]]:
@@ -138,7 +139,8 @@ def read_columns(dictionary: str) -> dict[str, dict[str, Column]]:
     for table, columns in tables.items():
         vocab = _vocabulary(table, columns, listed)
         result[table] = {
-            name: Column(kind, vocab.get(name)) for name, (kind, _) in columns.items()
+            name: Column(kind, vocab.get(name), meaning)
+            for name, (kind, meaning) in columns.items()
         }
     return result
 

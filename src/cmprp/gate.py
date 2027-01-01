@@ -6,6 +6,7 @@ What a check cannot decide is a problem. Problems never repeat a value of the da
 import csv
 import io
 import json
+import os
 import re
 import shutil
 import tempfile
@@ -15,6 +16,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import date
 from functools import cached_property
+from hashlib import sha256
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -51,6 +53,15 @@ from .evidence import (
 from .fetch_all import Store, StoreError
 from .people import Offices, code_shows_contact
 from .registry import STATE_NAMES
+from .release import (
+    MANIFEST,
+    PACKAGE,
+    RELEASE_FILES,
+    datapackage,
+    digests,
+    is_regular,
+    manifest,
+)
 from .schema import KEYS, Column, load_columns, load_extraction_schema
 
 MAX_AGE_DAYS = 7
@@ -126,7 +137,10 @@ CHANGE_COLUMNS = {
 }
 _FORMS = {"DATE": r"\d{4}-\d\d-\d\d", "DECIMAL(14,2)": r"-?\d+\.\d\d"}
 _ID = re.compile(r"[0-9a-f]{16}")
-_MODEL = re.compile(r"[A-Za-z0-9._:-]+(?:/[A-Za-z0-9._:-]+)+")
+# provider/model, or provider/vendor/model as OpenRouter, Groq and Together name them.
+# A path on a disk has an empty part ("name//home/...") or more parts.
+_PART = "[A-Za-z0-9](?:[A-Za-z0-9._:-]*[A-Za-z0-9])?"
+_MODEL = re.compile(rf"{_PART}(?:/{_PART}){{1,2}}")
 
 
 class GateError(Exception):
@@ -155,8 +169,10 @@ class Release:
     columns: dict[str, list[tuple[str, str]]]
     tables: dict[str, list[dict[str, Any]]]
     files: dict[str, bytes]
+    digests: dict[str, dict[str, Any]]  # of every file but the manifest
     as_csv: dict[str, bytes | None]  # each Parquet table as the build writes it
     inputs: dict[str, dict]
+    input_hashes: dict[str, str]
     old: Tables | None
     old_inputs: dict[str, dict]
     pages: dict[str, list[Page]]
@@ -243,6 +259,13 @@ def _urls(records: dict[str, dict], stored: dict[str, dict]) -> dict[str, set[st
 # Reading
 
 
+def _refuse_links(folder: Path, names: Iterable[str]) -> None:
+    """A link would be read from elsewhere, or be taken for a missing file."""
+    for name in names:
+        if os.path.lexists(folder / name) and not is_regular(folder / name):
+            raise GateError("not_a_regular_file", name)
+
+
 def _read_tables(folder: Path, schema: dict) -> tuple[dict, dict, dict]:
     """Columns and rows of each Parquet file, and its rows as the build's CSV."""
     columns, tables, as_csv = {}, {}, {}
@@ -279,6 +302,7 @@ def _expected(columns: dict) -> list[tuple[str, str]]:
 
 
 def _read_inputs(folder: Path) -> dict[str, dict]:
+    _refuse_links(folder, (path.name for path in sorted(folder.glob("*.json"))))
     try:
         records = {p.stem: load_state_file(p) for p in sorted(folder.glob("*.json"))}
     except BuildError as exc:
@@ -320,14 +344,25 @@ def load(
     if (previous is None) != (previous_inputs is None):
         raise GateError("incomplete_previous", "previous")
     schema = load_columns()
-    columns, tables, as_csv = _read_tables(release, schema)
     names = [*CHANGE_FILES, *(f"{table}.csv" for table in KEYS)]
+    parquet = [f"{table}.parquet" for table in KEYS]
+    _refuse_links(release, [*parquet, *names, *RELEASE_FILES])
+    if previous:
+        _refuse_links(previous, parquet)
+    columns, tables, as_csv = _read_tables(release, schema)
     files = {}
     for name in names:
         try:
             files[name] = (release / name).read_bytes()
         except OSError:
             raise GateError("unreadable", name) from None
+    for name in RELEASE_FILES:  # a release that is not published yet has none
+        if is_regular(release / name):
+            try:
+                load_json(release / name)
+                files[name] = (release / name).read_bytes()
+            except (OSError, ValueError, RecursionError):
+                raise GateError("unreadable", name) from None
     try:
         old = read_release(previous) if previous else None
     except BuildError as exc:
@@ -344,8 +379,13 @@ def load(
         columns=columns,
         tables=tables,
         files=files,
+        digests=digests(release),
         as_csv=as_csv,
         inputs=_read_inputs(inputs),
+        input_hashes={
+            path.stem: sha256(path.read_bytes()).hexdigest()
+            for path in sorted(inputs.glob("*.json"))
+        },
         old=old,
         old_inputs=_read_inputs(previous_inputs) if previous_inputs else {},
         pages=pages,
@@ -426,6 +466,8 @@ def _schema(r: Release) -> Iterator[Problem]:
                     yield _at("repeated_id", table, {key: value}, key)
         if r.files[f"{table}.csv"] != r.as_csv[table]:
             yield Problem("csv_differs", table)
+    if r.names & {*RELEASE_FILES}:  # both or none
+        expected_files |= {*RELEASE_FILES}
     if r.names != expected_files:
         yield Problem("unexpected_file")
     yield from _links(r)
@@ -433,6 +475,21 @@ def _schema(r: Release) -> Iterator[Problem]:
         yield Problem("differs_from_tables", "changes.csv")
     if r.files["feed.xml"] != r.feed.encode():
         yield Problem("differs_from_tables", "feed.xml")
+    yield from _release_files(r)
+
+
+def _release_files(r: Release) -> Iterator[Problem]:
+    """Both files must be what this release and the dictionary give."""
+    if PACKAGE in r.files and r.files[PACKAGE] != datapackage(r.schema):
+        yield Problem("differs_from_dictionary", PACKAGE)
+    if MANIFEST in r.files:
+        wanted = manifest(r, r.digests)
+        if r.files[MANIFEST] != wanted:
+            found, wanted = json.loads(r.files[MANIFEST]), json.loads(wanted)
+            found = found if isinstance(found, dict) else {}
+            wrong = [key for key in wanted if found.get(key) != wanted[key]]
+            for key in wrong or [None]:
+                yield Problem("differs_from_release", MANIFEST, column=key)
 
 
 def _links(r: Release) -> Iterator[Problem]:
@@ -663,6 +720,20 @@ def _freshness(r: Release) -> Iterator[Problem]:
 # People
 
 
+def _model_problem(value: str) -> str | None:
+    if code_shows_contact(value):
+        return "person"
+    return None if _MODEL.fullmatch(value) else "not_a_model"
+
+
+def _input_models(r: Release) -> Iterator[Problem]:
+    """The manifest names every model, also of a page that gave no grant."""
+    for state, record in r.inputs.items():
+        for page in record["pages"]:
+            if reason := _model_problem(page["extracted_by"]):
+                yield Problem(reason, state=_known_state(state), column="extracted_by")
+
+
 def _text_problem(
     r: Release,
     kind: str,
@@ -685,11 +756,11 @@ def _text_problem(
         fields = evidence["items"]["properties"]["field"]["enum"]
         return None if value in fields else "not_a_field"
     is_portal = kind == CONTACT and row["application_method"] == "online"
-    is_code = kind in ("url", "model") or column == "contact_page_url" or is_portal
+    if kind == "model":
+        return _model_problem(value)
+    is_code = kind == "url" or column == "contact_page_url" or is_portal
     if is_code and code_shows_contact(value):
         return "person"
-    if kind == "model":
-        return None if _MODEL.fullmatch(value) else "not_a_model"
     if kind == "url":
         urls = r.urls.get(state, set()) | (
             r.old_urls.get(state, set()) if old else set()
@@ -833,6 +904,34 @@ def _feed_people(r: Release) -> Iterator[Problem]:
                 yield Problem("person_or_unknown_text", "feed.xml", column=name)
 
 
+def _json_texts(value: Any) -> set[str]:
+    if isinstance(value, str):
+        return {value}
+    if isinstance(value, dict):
+        value = [*value, *value.values()]
+    return set().union(*map(_json_texts, value)) if isinstance(value, list) else set()
+
+
+def _release_people(r: Release) -> Iterator[Problem]:
+    """Every text of the two files but the release date and the dictionary's."""
+    known = {*r.schema, r.day.isoformat()}
+    for columns in r.schema.values():
+        for name, column in columns.items():
+            known |= {name, column.meaning, *(column.values or [])}
+    for file in RELEASE_FILES:
+        data = json.loads(r.files.get(file, b"{}"))
+        models = set()
+        if file == MANIFEST and isinstance(data, dict):
+            models = _json_texts(data.get("models"))
+        for model in models:
+            if reason := _model_problem(model):
+                yield Problem(reason, file, column="models")
+        for text in _json_texts(data) - known - models:
+            is_hash = re.fullmatch("[0-9a-f]{64}", text)
+            if not is_hash and Offices([], []).shows_person(text, bare=True):
+                yield Problem("person", file)
+
+
 def _xml_texts(data: bytes) -> set[str]:
     found = set()
     for element in ET.fromstring(data).iter():
@@ -861,6 +960,8 @@ def _people(r: Release) -> Iterator[Problem]:
     yield from _evidence_people(r)
     yield from _changes_people(r)
     yield from _feed_people(r)
+    yield from _input_models(r)
+    yield from _release_people(r)
 
 
 # Eval

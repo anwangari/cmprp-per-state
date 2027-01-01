@@ -25,13 +25,6 @@ def test_help_lists_subcommands() -> None:
         assert name in result.stdout
 
 
-@pytest.mark.parametrize("name", ["release"])
-def test_stub_not_implemented(name: str) -> None:
-    result = run(name)
-    assert result.returncode == 1
-    assert f"{name}: not implemented" in result.stderr
-
-
 @pytest.mark.parametrize(
     "value", [None, "", "2026-02-30", "20260401", "2026-W01-1", "4/1/2026", "today"]
 )
