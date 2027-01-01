@@ -351,21 +351,64 @@ def test_gate_reads_both_files_for_personal_details(published, name, text):
     assert ("people", "person", name) in found
 
 
-def test_model_with_a_contact_is_not_published(replacing, capsys):
-    """It stands only in the manifest: the state has no grant."""
+MODELS = [
+    ("example/502-555-0142", "person"),
+    ("example//home/demo/models/local.gguf", "not_a_model"),
+    ("/home/demo/models/local.gguf", "not_a_model"),
+    ("example/a/b/c", "not_a_model"),
+    ("example/model?api_key=canary", "not_a_model"),
+    ("example/../model", "not_a_model"),
+    ("nameonly", "not_a_model"),
+]
+
+
+@pytest.mark.parametrize(("model", "reason"), MODELS)
+def test_wrong_model_name_is_not_published(replacing, capsys, model, reason):
+    """It stands in no table: the state has no grant."""
     before = contents(replacing.output)
     replacing.edit_json(
         replacing.input / "AL.json",
-        lambda r: r["pages"][0].update(extracted_by="example/502-555-0142"),
+        lambda r: r["pages"][0].update(extracted_by=model),
     )
-    assert replacing.judge()["passed"]
     assert run(replacing) == 1
     out = capsys.readouterr().out
     found = json.loads(out)["problems"]
-    assert [(p["reason"], p["table"]) for p in found] == [("person", MANIFEST)]
-    assert "0142" not in out
+    places = [(p["check"], p["reason"], p["state"], p["column"]) for p in found]
+    assert places == [("people", reason, "AL", "extracted_by")]
+    assert model not in out
     assert contents(replacing.output) == before
     assert beside(replacing) == {"latest"}
+
+
+@pytest.mark.parametrize(("model", "reason"), MODELS)
+def test_gate_reads_the_models_of_the_manifest(published, model, reason):
+    change_file(MANIFEST, lambda m: m["models"].append(model))(published)
+    problems = published.judge()["problems"]
+    found = [(p["reason"], p["table"], p["column"]) for p in problems]
+    assert (reason, MANIFEST, "models") in found
+
+
+def test_model_of_a_vendor_at_another_provider_is_accepted(replacing):
+    replacing.edit_json(
+        replacing.input / "AL.json",
+        lambda r: r["pages"][0].update(extracted_by="example/vendor/model-4.1:free"),
+    )
+    assert run(replacing) == 0
+    assert "example/vendor/model-4.1:free" in manifest(replacing)["models"]
+
+
+@pytest.mark.parametrize("target", ["missing", "real"])
+@pytest.mark.parametrize("names", [RELEASE_FILES, ["states.csv"], ["states.parquet"]])
+def test_link_in_the_release_is_exit_code_2(published, capsys, names, target):
+    """A link to nothing was taken for a file that is not there yet."""
+    capsys.readouterr()
+    for name in names:
+        path = published.release / name
+        real = path.rename(published.root / name)
+        path.symlink_to(real if target == "real" else published.root / "missing")
+    assert cli.main(published.args()) == 2
+    error = json.loads(capsys.readouterr().err)
+    assert error == {"error": "not_a_regular_file", "file": names[0]}
 
 
 @pytest.mark.parametrize("name", RELEASE_FILES)
@@ -484,11 +527,14 @@ def fail_at(
 
     def fake(*args, **kwargs):
         calls.append(1)
-        names = [Path(a).name for a in args if isinstance(a, (str, Path))]
+        places = args[1:] if name == "rename" else args  # where it goes, not from
+        names = [Path(a).name for a in places if isinstance(a, (str, Path))]
         is_it = (
             len(calls) == 2
             if wanted == "second"
-            else not wanted or wanted in names and _is_staged(args)
+            else not wanted
+            or wanted in names
+            and (name == "write_table" or _is_staged(args))
         )
         if hits or not is_it:
             return real(*args, **kwargs)
@@ -627,13 +673,83 @@ def test_repair_deletes_nothing_it_does_not_understand(second, capsys, folders):
     assert contents(work / "old") == contents(second.previous)
 
 
-@pytest.mark.parametrize("name", ["notes.txt", "sub"])
-def test_folder_with_other_files_is_not_replaced(replacing, capsys, name):
-    (replacing.output / name).mkdir()
-    assert run(replacing) == 2
+def foreign(place: Path, kind: str) -> Path:
+    """Something that is not of this program. Returns the file that must stay."""
+    kept = place / "sub" / "notes.txt" if kind == "folder" else place / "notes.txt"
+    if kind == "named folder":  # the name of a release file
+        kept = place / "states.csv" / "notes.txt"
+    if kind == "link":
+        kept = place.parent.parent / "notes.txt"
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text("mine")
+    if kind == "link":
+        place.mkdir(parents=True, exist_ok=True)
+        (place / "feed.xml").unlink(missing_ok=True)
+        (place / "feed.xml").symlink_to(kept)
+    return kept
+
+
+@pytest.mark.parametrize("kind", ["file", "folder", "named folder", "link"])
+def test_folder_with_other_files_is_not_replaced(second, capsys, kind):
+    kept = foreign(second.output, kind)
+    assert run(second) == 2
     error = json.loads(capsys.readouterr().err)
     assert error == {"error": "output_is_no_release", "file": "latest"}
-    assert (replacing.output / name).exists()
+    assert kept.read_text() == "mine"
+    assert beside(second) == {"latest"}
+
+
+@pytest.mark.parametrize("kind", ["file", "folder", "named folder", "link"])
+@pytest.mark.parametrize("inside", ["", "new", "old"])
+def test_work_folder_with_other_files_is_not_deleted(replacing, capsys, kind, inside):
+    """Nothing is deleted, moved or published, also when the folder has no `old`."""
+    before = contents(replacing.output)
+    work = replacing.output.parent / ".latest.release"
+    kept = foreign(work / inside, kind)
+    assert run(replacing) == 2
+    error = json.loads(capsys.readouterr().err)
+    assert error == {"error": "cannot_repair", "file": work.name}
+    assert kept.read_text() == "mine"
+    assert contents(replacing.output) == before
+
+
+@pytest.mark.parametrize("name", ["latest", ".latest.release"])
+@pytest.mark.parametrize("is_there", [True, False])
+def test_link_in_place_of_a_folder_is_refused(second, capsys, name, is_there):
+    target = second.root / "elsewhere"
+    if is_there:
+        shutil.copytree(second.previous, target)
+    before = contents(target)
+    link = second.output.parent / name
+    link.symlink_to(target)
+    assert run(second) == 2
+    wanted = "cannot_repair" if name.startswith(".") else "output_is_no_release"
+    assert json.loads(capsys.readouterr().err)["error"] == wanted
+    assert link.is_symlink() and contents(target) == before
+
+
+def test_file_added_during_the_run_stays(replacing, monkeypatch, capsys):
+    """The release is out. What another program put beside it is not deleted."""
+    real = release._swap
+
+    def swap(work, output):
+        real(work, output)
+        (work / "old" / "notes.txt").write_text("mine")
+
+    monkeypatch.setattr(release, "_swap", swap)
+    assert run(replacing) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert (result["published"], result["left_over"]) == (True, ".latest.release")
+    left = replacing.output.parent / ".latest.release" / "old" / "notes.txt"
+    assert left.read_text() == "mine"
+    assert contents(replacing.output).keys() == ALL_FILES
+
+
+def test_output_inside_the_release_is_refused(second, capsys):
+    before = contents(second.release)
+    assert run(second, second.release / "latest") == 2
+    assert json.loads(capsys.readouterr().err)["error"] == "output_inside_release"
+    assert contents(second.release) == before
 
 
 def test_second_release_at_the_same_time_is_busy(replacing, capsys):

@@ -4,9 +4,10 @@ import fcntl
 import json
 import os
 import shutil
+import stat
 import tempfile
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -61,11 +62,20 @@ def _dump(data: dict) -> bytes:
     return (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode()
 
 
+def is_regular(path: Path) -> bool:
+    """A file itself, not a link to one."""
+    return os.path.lexists(path) and stat.S_ISREG(path.lstat().st_mode)
+
+
+def _is_folder(path: Path) -> bool:
+    return os.path.lexists(path) and stat.S_ISDIR(path.lstat().st_mode)
+
+
 def digests(folder: Path) -> dict[str, dict[str, Any]]:
     """SHA-256 and size of every file but the manifest, which cannot hold its own."""
     found = {}
     for path in sorted(folder.iterdir()):
-        if path.name != MANIFEST and path.is_file():
+        if path.name != MANIFEST and is_regular(path):
             data = path.read_bytes()
             found[path.name] = {
                 "sha256": sha256(data).hexdigest(),
@@ -168,18 +178,21 @@ def datapackage(schema: dict[str, dict[str, Column]]) -> bytes:
 def _pass_grants(folder: Path) -> None:
     """The gate passed: every grant without a review status gets `auto_passed`."""
     name = "opportunities.parquet"
+    # DuckDB reads [ and * as a pattern, and writes through files with other names.
     with (
-        tempfile.TemporaryDirectory() as tmp,  # DuckDB reads [ and * as a pattern
+        tempfile.TemporaryDirectory() as tmp,
         duckdb.connect(":memory:", config={"threads": 1}) as conn,  # as the build
     ):
-        copy = shutil.copyfile(folder / name, Path(tmp, name))
+        copy = shutil.copyfile(folder / name, Path(tmp, "old.parquet"))
         conn.read_parquet(str(copy)).create("opportunities")
         conn.execute(
             "UPDATE opportunities SET review_status = 'auto_passed' "
             "WHERE review_status IS NULL"
         )
         for suffix in ("parquet", "csv"):
-            write_table(conn, "opportunities", folder / f"opportunities.{suffix}")
+            new = Path(tmp, f"opportunities.{suffix}")
+            write_table(conn, "opportunities", new)
+            shutil.copyfile(new, folder / new.name)
 
 
 def _fill(folder: Path, source: Path, r: "Release") -> None:
@@ -209,6 +222,42 @@ def _lock(parent: Path) -> Iterator[None]:
         os.close(fd)
 
 
+def _is_release(folder: Path) -> bool:
+    """A real folder with nothing but regular files of a release, or a part of them:
+    this program may delete it. No link is followed."""
+    known = {*BUILT_FILES, *RELEASE_FILES, ".gitkeep"}
+    return _is_folder(folder) and all(
+        path.name in known and is_regular(path) for path in folder.iterdir()
+    )
+
+
+def _remove(folder: Path) -> None:
+    """Delete the files of a release one by one. Any other file stays, and with it the
+    folder: that is an OSError."""
+    for name in (*BUILT_FILES, *RELEASE_FILES, ".gitkeep"):
+        if is_regular(folder / name):
+            (folder / name).unlink()
+    folder.rmdir()
+
+
+def _remove_work(work: Path) -> None:
+    for name in ("new", "old"):
+        if _is_folder(work / name):
+            _remove(work / name)
+    work.rmdir()
+
+
+def _check(work: Path, output: Path) -> None:
+    """Stop, before anything is changed, at whatever this program did not make."""
+    if os.path.lexists(output) and not _is_release(output):
+        raise ReleaseError("output_is_no_release", output.name)
+    if os.path.lexists(work) and not (
+        _is_folder(work)
+        and all(p.name in ("new", "old") and _is_release(p) for p in work.iterdir())
+    ):
+        raise ReleaseError("cannot_repair", work.name)
+
+
 def _repair(work: Path, output: Path) -> str | None:
     """Clean up after a run that was killed. Returns what was done."""
     if not work.exists():
@@ -222,16 +271,8 @@ def _repair(work: Path, output: Path) -> str | None:
         if new.exists():
             old.rename(output)
             result = "restored_old"
-    shutil.rmtree(work)
+    _remove_work(work)
     return result
-
-
-def _check_output(output: Path) -> None:
-    """Replacing removes the whole folder, so it may hold only a release."""
-    if output.exists():
-        known = {*BUILT_FILES, *RELEASE_FILES, ".gitkeep"}
-        if not output.is_dir() or {path.name for path in output.iterdir()} - known:
-            raise ReleaseError("output_is_no_release", output.name)
 
 
 def _swap(work: Path, output: Path) -> None:
@@ -262,30 +303,43 @@ def release(
     """
     from .gate import judge
 
-    output = output.resolve()
-    work = output.parent / f".{output.name}.release"
     try:
+        output = _real_place(output)
+        if source.resolve() in output.parents:
+            raise ReleaseError("output_inside_release", output.name)
+        work = output.parent / f".{output.name}.release"
         with _lock(output.parent):
+            _check(work, output)
             repaired = _repair(work, output)
-            _check_output(output)
             done = {"repaired": repaired} if repaired else {}
             r = load(source)
             result = judge(r)
             if not result["passed"]:
                 return {"published": False, **done, **result}
-            keep = False
             try:
                 (work / "new").mkdir(parents=True)
                 _fill(work / "new", source, r)
                 result = judge(load(work / "new"))
                 if result["passed"]:
                     _swap(work, output)
-                return {"published": result["passed"], **done, **result}
             except ReleaseError:
-                keep = True  # it holds the old folder; the next run puts it back
+                raise  # `work` holds the old folder; the next run puts it back
+            except BaseException:
+                with suppress(OSError):  # the next run tries again
+                    _remove_work(work)
                 raise
-            finally:
-                if not keep:
-                    shutil.rmtree(work, ignore_errors=True)
+            try:
+                _remove_work(work)
+            except OSError:  # too late to go back, and nothing unknown is deleted
+                done["left_over"] = work.name
+            return {"published": result["passed"], **done, **result}
     except (OSError, duckdb.Error):
         raise ReleaseError("write_failed", output.name) from None
+
+
+def _real_place(output: Path) -> Path:
+    """Without links in the folders above it. The last name stays: a link there would
+    be replaced, not what it points to, so `_check` refuses it."""
+    if output.name in ("", ".."):
+        return output.resolve()
+    return output.parent.resolve() / output.name
