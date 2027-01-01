@@ -728,10 +728,8 @@ def test_link_in_place_of_a_folder_is_refused(second, capsys, name, is_there):
     assert link.is_symlink() and contents(target) == before
 
 
-@pytest.mark.parametrize(
-    ("moment", "kind"),
-    [("first gate", "link"), ("first gate", "folder"), ("second gate", "link")],
-)
+@pytest.mark.parametrize("moment", ["first gate", "second gate", "failed second gate"])
+@pytest.mark.parametrize("kind", ["link", "folder", "link to new"])
 def test_work_folder_of_another_program_stays(
     replacing, monkeypatch, capsys, moment, kind
 ):
@@ -743,25 +741,29 @@ def test_work_folder_of_another_program_stays(
     real, calls = gate.judge, []
 
     def judge(r):
+        result = real(r)
         calls.append(r)
         if len(calls) == (1 if moment == "first gate" else 2):
             if work.exists():
                 work.rename(replacing.root / "moved")
             if kind == "link":
                 work.symlink_to(target)
-            else:
+            elif kind == "folder":
                 shutil.copytree(target, work)
-            if moment == "second gate":
+            else:
+                work.mkdir()
+                (work / "new").symlink_to(target / "new")
+            if moment == "failed second gate":
                 raise OSError
-        return real(r)
+        return result
 
     monkeypatch.setattr(gate, "judge", judge)
     assert run(replacing) == 2
     assert json.loads(capsys.readouterr().err)["error"] == "write_failed"
     assert contents(target / "new") == others
+    assert contents(work / "new") == others
     assert contents(replacing.output) == before
-    if moment == "first gate":
-        assert contents(work / "new") == others
+    assert not replacing.output.is_symlink()
 
 
 def test_file_added_during_the_run_stays(replacing, monkeypatch, capsys):
@@ -778,6 +780,25 @@ def test_file_added_during_the_run_stays(replacing, monkeypatch, capsys):
     assert (result["published"], result["left_over"]) == (True, ".latest.release")
     left = replacing.output.parent / ".latest.release" / "old" / "notes.txt"
     assert left.read_text() == "mine"
+    assert contents(replacing.output).keys() == ALL_FILES
+
+
+def test_link_that_appears_after_publishing_is_not_followed(
+    replacing, monkeypatch, capsys
+):
+    target = replacing.root / "elsewhere"
+    shutil.copytree(replacing.previous, target / "old")
+    others, real = contents(target / "old"), release._swap
+
+    def swap(work, output):
+        real(work, output)
+        work.rename(replacing.root / "moved")
+        work.symlink_to(target)
+
+    monkeypatch.setattr(release, "_swap", swap)
+    assert run(replacing) == 0
+    assert json.loads(capsys.readouterr().out)["left_over"] == ".latest.release"
+    assert contents(target / "old") == others
     assert contents(replacing.output).keys() == ALL_FILES
 
 

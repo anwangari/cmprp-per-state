@@ -240,13 +240,23 @@ def _remove(folder: Path) -> None:
     folder.rmdir()
 
 
+def _identity(folder: Path) -> tuple[int, int]:
+    """Tells a folder from any other, or a link, that took its name."""
+    found = folder.lstat()
+    return found.st_dev, found.st_ino
+
+
 def _remove_work(work: Path) -> None:
-    if not _is_folder(work):  # replaced by a link: what it points to is not ours
-        raise NotADirectoryError
     for name in ("new", "old"):
         if _is_folder(work / name):
             _remove(work / name)
     work.rmdir()
+
+
+def _remove_own(work: Path, own: tuple[int, int]) -> None:
+    if _identity(work) != own:
+        raise FileNotFoundError
+    _remove_work(work)
 
 
 def _check(work: Path, output: Path) -> None:
@@ -318,21 +328,26 @@ def release(
             result = judge(r)
             if not result["passed"]:
                 return {"published": False, **done, **result}
-            work.mkdir()  # fails when anything is there: only an own folder is cleaned
+            new = work / "new"
+            work.mkdir()  # fails when anything is there
+            own = _identity(work)
             try:
-                (work / "new").mkdir()
-                _fill(work / "new", source, r)
-                result = judge(load(work / "new"))
+                new.mkdir()
+                checked = _identity(new)
+                _fill(new, source, r)
+                result = judge(load(new))
+                if (_identity(work), _identity(new)) != (own, checked):
+                    raise FileNotFoundError  # another program took the place
                 if result["passed"]:
                     _swap(work, output)
             except ReleaseError:
                 raise  # `work` holds the old folder; the next run puts it back
             except BaseException:
                 with suppress(OSError):  # the next run tries again
-                    _remove_work(work)
+                    _remove_own(work, own)
                 raise
             try:
-                _remove_work(work)
+                _remove_own(work, own)
             except OSError:  # too late to go back, and nothing unknown is deleted
                 done["left_over"] = work.name
             return {"published": result["passed"], **done, **result}
