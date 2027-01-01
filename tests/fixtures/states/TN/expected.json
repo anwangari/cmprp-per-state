@@ -128,6 +128,22 @@
         "opportunity_indexes": []
       },
       {
+        "kind": "required_document",
+        "requirement": "Applicants other than nursing homes must include support letters from participating homes.",
+        "evidence_quote": "If the organization applying for a CMP project is not a nursing home, letters of support are required from all participating nursing homes.",
+        "opportunity_indexes": [
+          0
+        ]
+      },
+      {
+        "kind": "reporting",
+        "requirement": "Describe performance measures and how results will be sustained.",
+        "evidence_quote": "Describe how the project’s performance will be monitored and evaluated throughout its duration (including specific outcome metrics that will be used to assess the progress towards the goals). This section should describe the organization’s plan for sustaining the project or its outcomes beyond the conclusion of the project.",
+        "opportunity_indexes": [
+          0
+        ]
+      },
+      {
         "kind": "budget_rule",
         "requirement": "Include shipping in the facility equipment cap.",
         "evidence_quote": "A maximum use of $3,000 per facility including shipping costs may be requested.",
@@ -140,6 +156,46 @@
         "requirement": "Support activities that benefit residents and protect or improve their care or quality of life.",
         "evidence_quote": "Tennessee CMP funds are reinvested to support activities that benefit nursing home residents and that protect or improve their quality of care or quality of life.",
         "opportunity_indexes": []
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Describe experience, expertise and quality improvement work demonstrating capacity to carry out the project.",
+        "evidence_quote": "Provide a summary of the organization’s experience, expertise, and quality improvement work that demonstrates the organization’s capacity to execute the proposed project.",
+        "opportunity_indexes": [
+          0
+        ]
+      },
+      {
+        "kind": "budget_rule",
+        "requirement": "Itemize and justify costs by budget category.",
+        "evidence_quote": "This budget spreadsheet will reflect a comprehensive, detailed line- item budget outlining specific cost requirements with justification within each of the budget categories.",
+        "opportunity_indexes": [
+          0
+        ]
+      },
+      {
+        "kind": "budget_rule",
+        "requirement": "Justify requests above the category cap in the budget spreadsheet.",
+        "evidence_quote": "If an applicant requests funding that exceeds the maximum category funding amount (i.e. budget cap), please include justification in the budget spreadsheet for consideration.",
+        "opportunity_indexes": [
+          0
+        ]
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Explain how the project will directly benefit nursing home residents.",
+        "evidence_quote": "Project describes the manner in which it will directly benefit and enhance the well-being of nursing home residents.",
+        "opportunity_indexes": [
+          0
+        ]
+      },
+      {
+        "kind": "submission_rule",
+        "requirement": "Describe the need and set clear, realistic goals aligned with the project purpose.",
+        "evidence_quote": "Describe the problem, gap, or the nursing home need that the project is aiming to address. o Project Goals (10 points): Describe clear, realistic project goals that align with the overall purpose of the initiative.",
+        "opportunity_indexes": [
+          0
+        ]
       },
       {
         "kind": "submission_rule",
